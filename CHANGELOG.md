@@ -6,7 +6,13 @@
 
 - **Add a stop by typing it.** In the Routes tab, the active route has a **Cue** and **Answer** row. Type both and press Enter: the answer becomes a new node under everything on the canvas, added as the route's next stop, and the cue is what a review asks. The cursor goes back to the cue, ready for the next one. Drag the nodes to their places whenever you like.
 - **On the phone, Notes is now Add.** Pick a route, type a cue and an answer, and **Add stop** puts it on that route. The phone remembers the route for the next card. Leave it on **Inbox** for a note to place later, as before.
-- A stop added this way is first asked a day later, like any other new stop.
+- A stop added this way is due straight away and is learned the same day (see below). A stop you place on the canvas is still first asked a day later.
+
+### Learning steps
+
+- **A failed card comes back the same day.** **Again** used to send a card to tomorrow. It now returns in 10 minutes, and once you pass it, it goes back to days. How often a card you knew was failed is counted.
+- **A new quick-added card is learned in steps.** It is due at once, then 10 minutes after a **Good**, then a day later. **Again** restarts the steps a minute out, **Hard** repeats the step, **Easy** ends them.
+- **On the phone, Recall repeats it for you.** A card on its steps is asked again in the same session, after the rest of the queue, and each rating button shows when it would bring the card back (10m, 1d, 6d).
 
 ### Sync through Google Drive
 

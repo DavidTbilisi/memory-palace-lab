@@ -199,6 +199,13 @@ export interface Locus {
   nextReviewAt?: string;
   repetitions?: number;
   lastReviewedAt?: string | null;
+  /**
+   * The learning step the stop's own card is on, while it is repeated minutes apart on the day
+   * it is new or was failed. Unset once it has moved to days.
+   */
+  step?: number;
+  /** How often the stop's own card was failed after it had been known. */
+  lapses?: number;
   /** What a walk shows at this stop; without one it zooms to the node. */
   view?: StopView | null;
   /** Starts a named section of the route at this stop. */
@@ -218,6 +225,9 @@ export interface SlotSchedule {
   repetitions: number;
   nextReviewAt: string;
   lastReviewedAt: string | null;
+  /** As `Locus.step` and `Locus.lapses`, for this card. */
+  step?: number;
+  lapses?: number;
 }
 
 /**

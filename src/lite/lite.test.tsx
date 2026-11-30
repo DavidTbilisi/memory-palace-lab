@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { buildDueQueue, type GlobalDueItem } from "../domain/services/dueQueue";
 import type { PalaceSnapshot } from "../domain/entities/types";
 import { getPalaceRepository } from "../infrastructure/palaceRepositoryProvider";
@@ -37,7 +37,7 @@ describe("quick capture", () => {
 });
 
 describe("quick add", () => {
-  it("adds a card to the picked route as its next stop, and Recall asks its cue a day later", async () => {
+  it("adds a card to the picked route as its next stop, and Recall asks its cue straight away", async () => {
     const repo = getPalaceRepository();
     const palace = await repo.createPalace("Capitals");
     const snap = (await repo.loadPalace(palace.id))!;
@@ -60,9 +60,9 @@ describe("quick add", () => {
     expect(saved.loci).toMatchObject([{ routeId: "r-cap", nodeId: saved.nodes[0]!.id, orderIndex: 0, label: "Capital of Georgia" }]);
     expect(saved.palace.editorSnapshot).toContain("Tbilisi");
 
-    const tomorrow = new Date(Date.now() + 25 * 3600_000).toISOString();
-    expect(buildDueQueue([saved]).items).toHaveLength(0);
-    const due = buildDueQueue([saved], tomorrow).items;
+    // Typed rather than encoded on the canvas, so it starts on the learning steps, due now.
+    expect(saved.loci[0]!.step).toBe(0);
+    const due = buildDueQueue([saved]).items;
     expect(cardFor(due[0]!, saved)).toMatchObject({ cue: "Capital of Georgia", answer: "Tbilisi — on the Kura" });
   });
 });
@@ -105,6 +105,12 @@ describe("recall cards", () => {
 });
 
 describe("recall on the phone", () => {
+  // Earlier tests leave due cards behind; each of these counts its own.
+  beforeEach(async () => {
+    const repo = getPalaceRepository();
+    for (const palace of await repo.listPalaces()) await repo.purgePalace(palace.id);
+  });
+
   it("rates a due stop, saves its schedule, and counts the review", async () => {
     const repo = getPalaceRepository();
     const palace = await repo.createPalace("Recall test");
@@ -118,7 +124,7 @@ describe("recall on the phone", () => {
 
     render(<LiteRecall version={0} />);
     fireEvent.click(await screen.findByRole("button", { name: "Show answer" }));
-    fireEvent.click(screen.getByRole("button", { name: "Good" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Good/ }));
     await screen.findByText(/Nothing else is due/);
 
     const saved = (await repo.loadPalace(palace.id))!.loci[0];
@@ -126,5 +132,36 @@ describe("recall on the phone", () => {
     const events = await repo.listAnalyticsEvents();
     expect(events.some((e) => e.eventType === "walk_recall_rated" && e.nodeId === "n9")).toBe(true);
     await waitFor(() => expect(screen.getByRole("button", { name: "Check again" })).toBeTruthy());
+  });
+
+  it("asks a failed card again in the same session until it is passed", async () => {
+    const repo = getPalaceRepository();
+    const palace = await repo.createPalace("Steps test");
+    const snap = (await repo.loadPalace(palace.id))!;
+    await repo.savePalace({
+      ...snap,
+      nodes: [{ id: "n7", objectId: "o7", title: "Lamp", content: "" } as PalaceSnapshot["nodes"][number]],
+      routes: [{ id: "r7", palaceId: palace.id, name: "Hall", inReview: true }],
+      loci: [{ id: "l7", routeId: "r7", nodeId: "n7", orderIndex: 0, label: "Shelf", repetitions: 3, interval: 15, nextReviewAt: "2020-01-01T00:00:00.000Z" }],
+    });
+    const stop = async () => (await repo.loadPalace(palace.id))!.loci[0]!;
+
+    render(<LiteRecall version={0} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Show answer" }));
+    // Each button says when its rating brings the card back.
+    expect(screen.getByRole("button", { name: /^Again/ })).toHaveTextContent("10m");
+    expect(screen.getByRole("button", { name: /^Good/ })).toHaveTextContent("1mo");
+    fireEvent.click(screen.getByRole("button", { name: /^Again/ }));
+
+    // Failed: the same card is next, 2 of 2, on a learning step.
+    await screen.findByText(/^2 of 2/);
+    expect(await stop()).toMatchObject({ step: 1, lapses: 1 });
+    fireEvent.click(screen.getByRole("button", { name: "Show answer" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Good/ }));
+
+    await screen.findByText(/Nothing else is due/);
+    const passed = await stop();
+    expect(passed).not.toHaveProperty("step");
+    expect(Date.parse(passed.nextReviewAt!)).toBeGreaterThan(Date.now() + 23 * 3600_000);
   });
 });

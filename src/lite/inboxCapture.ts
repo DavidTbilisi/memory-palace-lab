@@ -4,6 +4,7 @@ import { createBaselineSnapshotJson, SnapshotEditor } from "../../mcp-server/src
 import { createGeoMemoryNode, pointBelowContent } from "../canvas/createMemoryShapes";
 import type { PalaceSnapshot } from "../domain/entities/types";
 import { appendStops } from "../domain/services/routeEditing";
+import { newCardSchedule } from "../domain/services/spacedRepetition";
 import { getPalaceRepository } from "../infrastructure/palaceRepositoryProvider";
 import { INBOX_NAME, splitCapture, type CaptureRoute } from "./inbox";
 
@@ -37,13 +38,14 @@ export async function captureToInbox(text: string): Promise<void> {
 
 /**
  * Save a card as the next stop of a route: the text becomes a new node in the route's palace,
- * and the cue is the stop's label, which is what a review asks. Returns the stop's number.
+ * and the cue is the stop's label, which is what a review asks. Typed rather than placed and
+ * encoded, it is asked today on the learning steps. Returns the stop's number.
  */
 export async function captureStop(text: string, cue: string, route: CaptureRoute): Promise<number> {
   requireText(text);
   const { rows, nodeId } = await withNewNode(route.palaceId, text);
   if (!rows.routes.some((candidate) => candidate.id === route.routeId)) throw new Error("That route is gone.");
   const stop = appendStops(rows.loci, route.routeId, [nodeId]).added[0]!;
-  await getPalaceRepository().savePalace({ ...rows, loci: [...rows.loci, { ...stop, label: cue.trim() }] });
+  await getPalaceRepository().savePalace({ ...rows, loci: [...rows.loci, { ...stop, ...newCardSchedule(), label: cue.trim() }] });
   return rows.loci.filter((locus) => locus.routeId === route.routeId).length;
 }

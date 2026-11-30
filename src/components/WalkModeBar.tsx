@@ -91,7 +91,7 @@ function RecallRatingButtons({
         type="button"
         className="border-rose-800/70 bg-rose-950/30 text-rose-100 hover:bg-rose-900/40"
         onClick={() => rateWalkRecall("again")}
-        onMouseEnter={() => onHoverHintChange?.("Rate recall as Again. This marks a miss and keeps the weakness visible.")}
+        onMouseEnter={() => onHoverHintChange?.("Rate recall as Again. This marks a miss; the stop is due again in 10 minutes.")}
         onMouseLeave={() => onHoverHintChange?.(null)}
       >
         1 Again

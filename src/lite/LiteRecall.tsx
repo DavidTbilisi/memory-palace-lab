@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { PalaceSnapshot, RecallRating } from "../domain/entities/types";
+import type { Locus, PalaceSnapshot, RecallRating } from "../domain/entities/types";
 import { createAnalyticsEvent } from "../domain/services/analyticsService";
 import { confusionNeighbours } from "../domain/services/confusion";
 import { buildDueQueue, type GlobalDueItem } from "../domain/services/dueQueue";
@@ -13,6 +13,7 @@ import {
   type NedfCardText,
 } from "../domain/services/nedf";
 import { isDeckPaused } from "../domain/services/reviewDecks";
+import { formatGap, isLearning } from "../domain/services/spacedRepetition";
 import { dueStopName, hiddenStopCue } from "../domain/services/walkReveal";
 import { getPalaceRepository } from "../infrastructure/palaceRepositoryProvider";
 import { loadPausedDecks, RECALL_RATING_VALUES } from "../store/palaceStoreHelpers";
@@ -117,6 +118,14 @@ export function LiteRecall({ version }: { version: number }) {
   }
   const snap = session.snapshots.get(item.palaceId)!;
   const card = cardFor(item, snap);
+  const scheduleOf = (locus: Locus | undefined) => (item.slot ? locus?.slotSchedules?.[item.slot] : locus);
+  // When each rating would bring the card back, shown on its button.
+  const stop = snap.loci.find((locus) => locus.id === item.locusId);
+  const shownIso = new Date().toISOString();
+  const gapFor = (rating: RecallRating) => {
+    const next = stop && scheduleOf(rateStopCard(stop, item.slot, rating, shownIso))?.nextReviewAt;
+    return next ? formatGap(shownIso, next) : "";
+  };
 
   const reveal = (at: number) => {
     revealedAt.current = at;
@@ -140,6 +149,9 @@ export function LiteRecall({ version }: { version: number }) {
       };
       await repo.savePalace(next);
       session.snapshots.set(item.palaceId, next);
+      // A card on its learning steps is asked again in this session, after the rest of the queue.
+      const schedule = scheduleOf(next.loci.find((locus) => locus.id === item.locusId));
+      if (isLearning(schedule)) session.items.push({ ...item, nextReviewAt: schedule!.nextReviewAt! });
       await repo.appendAnalyticsEvents([
         createAnalyticsEvent({
           eventType: "walk_recall_rated",
@@ -192,10 +204,12 @@ export function LiteRecall({ version }: { version: number }) {
                 key={rating}
                 type="button"
                 disabled={busy}
+                aria-label={`${label}, back in ${gapFor(rating)}`}
                 onClick={(event) => void rate(rating, event.timeStamp)}
-                className={`h-12 rounded-md text-base font-medium ${tone}`}
+                className={`flex h-14 flex-col items-center justify-center rounded-md text-base font-medium ${tone}`}
               >
                 {label}
+                <span className="text-xs font-normal opacity-75">{gapFor(rating)}</span>
               </button>
             ))}
           </div>

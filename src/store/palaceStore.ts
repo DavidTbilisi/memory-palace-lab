@@ -62,7 +62,7 @@ import {
   nextRouteName,
   uniqueRouteName,
 } from "../domain/services/routeBuilder";
-import { defaultLocusSchedule } from "../domain/services/spacedRepetition";
+import { defaultLocusSchedule, newCardSchedule } from "../domain/services/spacedRepetition";
 import {
   normalizeNedf,
   cardNodeOf,
@@ -1469,7 +1469,10 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
       });
       get().addStopsToRoute(routeId, [nodeId]);
       const stop = get().loci.find((locus) => locus.routeId === routeId && locus.nodeId === nodeId);
-      if (stop && cue.trim()) get().updateLocusLabel(stop.id, cue.trim());
+      if (!stop) return;
+      // Typed, not placed and encoded: it is asked today on the learning steps, not a day later.
+      set({ loci: get().loci.map((locus) => (locus.id === stop.id ? { ...locus, ...newCardSchedule() } : locus)) });
+      if (cue.trim()) get().updateLocusLabel(stop.id, cue.trim());
     },
 
     addStopsToRoute(routeId, nodeIds, options = {}) {
@@ -2650,7 +2653,7 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
       const loci = get().loci.map((locus) => {
         if (locus.nodeId !== target.nodeId) return locus;
         restarted += 1;
-        return { ...locus, ...defaultLocusSchedule(now), slotSchedules: undefined };
+        return { ...locus, ...defaultLocusSchedule(now), step: undefined, lapses: undefined, slotSchedules: undefined };
       });
       if (restarted > 0) {
         set({ loci });

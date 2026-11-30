@@ -9,6 +9,7 @@ import {
   type StopView,
 } from "../entities/types";
 import { decodeSlotSchedules } from "./nedf";
+import { learningFields } from "./spacedRepetition";
 
 /** Route fields stored together in the `routes.settings_json` column. */
 export type RouteSettings = Pick<
@@ -17,7 +18,7 @@ export type RouteSettings = Pick<
 >;
 
 /** Stop fields stored together in the `loci.settings_json` column. */
-export type StopSettings = Pick<Locus, "view" | "section" | "slotSchedules">;
+export type StopSettings = Pick<Locus, "view" | "section" | "slotSchedules" | "step" | "lapses">;
 
 function isRouteColor(value: unknown): value is RouteColor {
   return typeof value === "string" && (ROUTE_COLORS as readonly string[]).includes(value);
@@ -111,8 +112,11 @@ export function encodeStopSettings(stop: StopSettings): string {
   if (section) settings.section = section;
   const slotSchedules = decodeSlotSchedules(stop.slotSchedules);
   if (slotSchedules) settings.slotSchedules = slotSchedules;
+  // The stop's own learning step and lapse count have no column of their own.
+  Object.assign(settings, learningFields(stop));
   return JSON.stringify(settings);
 }
+
 
 /** Tolerant reader: malformed JSON, an invalid view, or a blank section read as unset. */
 export function decodeStopSettings(json: string | null | undefined): StopSettings {
@@ -127,5 +131,5 @@ export function decodeStopSettings(json: string | null | undefined): StopSetting
   if (section) settings.section = section;
   const slotSchedules = decodeSlotSchedules(raw.slotSchedules);
   if (slotSchedules) settings.slotSchedules = slotSchedules;
-  return settings;
+  return { ...settings, ...learningFields(raw) };
 }

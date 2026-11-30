@@ -426,6 +426,9 @@ describe("RoutesPanel", () => {
     expect([made.x, made.y]).toEqual([400, 140]);
     const stop = store().loci.find((locus) => locus.nodeId === made.meta.mpNodeId);
     expect(stop).toMatchObject({ routeId: "route-a", orderIndex: 3, label: "Capital of Georgia" });
+    // Typed, not encoded on the canvas: due now, on the first learning step.
+    expect(stop!.step).toBe(0);
+    expect(Date.parse(stop!.nextReviewAt!)).toBeLessThanOrEqual(Date.now());
     // Ready for the next card.
     expect(screen.getByRole("textbox", { name: "Cue for a new stop" })).toHaveFocus();
     expect(screen.getByRole("textbox", { name: "Answer for a new stop" })).toHaveValue("");
