@@ -9,6 +9,12 @@
 - **A forgotten passphrase is not a dead end.** A locked folder vault now says what to do: disconnect, and your palaces stay on this device, then sign in with Google or start a new vault.
 - Setup for builders: the app needs your own Google OAuth client. See `docs/google-drive-sync.md`.
 
+### Android (first build)
+
+- **The app builds for Android.** A debug APK installs on a phone. It has not had a touch-screen pass yet.
+- Phones skip the self-updater: a new version is a new APK.
+- Setup for builders: `npx tauri android build --apk` needs the Android SDK, NDK and JDK 21, with `ANDROID_HOME`, `NDK_HOME` and `JAVA_HOME` set. On Windows, build with the MSVC toolchain.
+
 ## v0.26.0 — 2026-11-04
 
 ### What to fix when reviewing again is not working

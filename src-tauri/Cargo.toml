@@ -12,10 +12,10 @@ edition = "2021"
 # to make the lib name unique and wouldn't conflict with the bin name.
 # This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
 name = "memory_palace_lab"
-# staticlib/cdylib are only needed for mobile targets and cannot link with the
-# windows-gnu toolchain (PE export ordinal limit, ~65k symbols). Restore them
-# when building for mobile (requires MSVC on Windows).
-crate-type = ["rlib"]
+# cdylib is the Android app's native library, staticlib the iOS one. Neither links with
+# the windows-gnu toolchain (PE export ordinal limit, ~65k symbols), so on Windows build
+# with MSVC, as the release workflow does.
+crate-type = ["staticlib", "cdylib", "rlib"]
 
 [features]
 default = []
@@ -38,7 +38,9 @@ serde_json = "1"
 rusqlite = { version = "0.33", features = ["bundled"] }
 uuid = { version = "1", features = ["v4", "serde"] }
 chrono = { version = "0.4", features = ["serde"] }
-tauri-plugin-updater = "2.10.1"
-tauri-plugin-process = "2.3.1"
 tauri-plugin-http = "2"
 
+# Desktop only: phones update through a new APK or the store, and cannot relaunch themselves.
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-updater = "2.10.1"
+tauri-plugin-process = "2.3.1"
