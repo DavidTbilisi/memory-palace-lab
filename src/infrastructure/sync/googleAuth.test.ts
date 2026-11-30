@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { loadGoogleAccount, saveGoogleAccount } from "../../domain/services/syncPreferences";
 import { createGoogleAuth, GoogleSignInRequiredError, type GoogleAuthDeps } from "./googleAuth";
 
@@ -97,6 +97,23 @@ describe("Google sign-in", () => {
 
     expect(account).toEqual({ refreshToken: "refresh-1", email: "me@example.com" });
     expect(loadGoogleAccount()).toEqual(account);
+  });
+
+  it("waits until the app is on screen before exchanging the code", async () => {
+    const google = fakeGoogle();
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    try {
+      const signingIn = createGoogleAuth(google.deps).signIn();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(google.tokenRequests).toHaveLength(0);
+
+      visibility.mockReturnValue("visible");
+      document.dispatchEvent(new Event("visibilitychange"));
+      await expect(signingIn).resolves.toMatchObject({ refreshToken: "refresh-1" });
+      expect(google.tokenRequests).toHaveLength(1);
+    } finally {
+      visibility.mockRestore();
+    }
   });
 
   it("rejects a redirect that does not carry its own state", async () => {
