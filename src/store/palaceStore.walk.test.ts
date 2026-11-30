@@ -5,7 +5,7 @@
  * bypassing async repo/analytics I/O so we can assert synchronous state changes
  * in isolation. Analytics fire-and-forget calls are harmless in jsdom (in-memory repo).
  */
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Locus, MemoryNode, MemoryRoute, Palace } from "../domain/entities/types";
 import { usePalaceStore } from "./palaceStore";
 
@@ -63,6 +63,8 @@ function resetWalkState(overrides: Partial<ReturnType<typeof usePalaceStore.getS
     walkRevealLatencyMs: null,
     walkRevealedNodeIds: [],
     walkRevealedSessionId: null,
+    walkQuitPrompt: null,
+    walkEnergy: null,
     ...overrides,
   });
 }
@@ -658,5 +660,68 @@ describe("hydrateFromSnapshot walk reset", () => {
   it("sets walkRouteId to null when snapshot has no routes", () => {
     usePalaceStore.getState().hydrateFromSnapshot({ palace, nodes, edges: [], routes: [], loci: [] });
     expect(usePalaceStore.getState().walkRouteId).toBeNull();
+  });
+});
+
+// ── Review habits (backlog 21) ──────────────────────────────────────────────
+
+describe("walk check-in", () => {
+  const eventsOf = (type: string) => usePalaceStore.getState().analyticsEvents.filter((event) => event.eventType === type);
+
+  it("asks why when a walk is closed before its last stop, and logs the answer", async () => {
+    const store = usePalaceStore.getState;
+    store().setWalkOpen(true);
+    store().rateWalkRecall("good");
+    store().setWalkOpen(false);
+    expect(store().walkQuitPrompt).toMatchObject({ routeId: "route-a", stepIndex: 1, routeLength: 3, ratedCount: 1 });
+
+    store().explainWalkQuit("bored");
+    expect(store().walkQuitPrompt).toBeNull();
+    await vi.waitFor(() => expect(eventsOf("walk_quit_explained")).toHaveLength(1));
+    expect(JSON.parse(eventsOf("walk_quit_explained")[0]!.payloadJson)).toMatchObject({ reason: "bored", stepIndex: 1, ratedCount: 1 });
+  });
+
+  it("does not ask when the walk is completed, and a new walk clears an unanswered question", () => {
+    const store = usePalaceStore.getState;
+    store().setWalkOpen(true);
+    store().rateWalkRecall("good");
+    store().rateWalkRecall("good");
+    store().rateWalkRecall("good");
+    expect(store().walkOpen).toBe(false);
+    expect(store().walkQuitPrompt).toBeNull();
+
+    store().setWalkOpen(true);
+    store().setWalkOpen(false);
+    expect(store().walkQuitPrompt).not.toBeNull();
+    store().setWalkOpen(true);
+    expect(store().walkQuitPrompt).toBeNull();
+  });
+
+  it("dismissing logs nothing", async () => {
+    const store = usePalaceStore.getState;
+    store().setWalkOpen(true);
+    store().setWalkOpen(false);
+    store().explainWalkQuit(null);
+    expect(store().walkQuitPrompt).toBeNull();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(eventsOf("walk_quit_explained")).toHaveLength(0);
+  });
+
+  it("logs energy and stamps it on the walk's ratings; a skip logs nothing", async () => {
+    const store = usePalaceStore.getState;
+    store().setWalkOpen(true);
+    store().rateWalkEnergy(2);
+    store().rateWalkRecall("hard");
+    await vi.waitFor(() => expect(eventsOf("walk_recall_rated")).toHaveLength(1));
+    expect(eventsOf("walk_energy_rated")).toHaveLength(1);
+    expect(JSON.parse(eventsOf("walk_recall_rated")[0]!.payloadJson).energy).toBe(2);
+
+    store().rateWalkEnergy(null);
+    expect(store().walkEnergy?.value).toBeNull();
+    store().rateWalkRecall("good");
+    await vi.waitFor(() => expect(eventsOf("walk_recall_rated")).toHaveLength(2));
+    expect(eventsOf("walk_energy_rated")).toHaveLength(1);
+    const good = eventsOf("walk_recall_rated").find((event) => JSON.parse(event.payloadJson).rating === "good");
+    expect(JSON.parse(good!.payloadJson).energy).toBeNull();
   });
 });

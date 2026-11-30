@@ -7,6 +7,7 @@ import {
   pagesInGroup,
   type AppPage,
 } from "../app/pages";
+import { useDailyQueueSnapshot } from "./hooks/useDailyQueueSnapshot";
 import { useDueQueue } from "./hooks/useDueQueue";
 import { cn } from "../utils/cn";
 
@@ -25,7 +26,10 @@ export function PageNavigationBar({
 }) {
   // Due loci across every palace; nudges the user toward Review without
   // having to remember to check.
-  const { dueCountAll: dueCount } = useDueQueue();
+  const dueQueue = useDueQueue();
+  const dueCount = dueQueue.dueCountAll;
+  // The nav bar is always mounted, so it is where the day's queue gets logged.
+  useDailyQueueSnapshot(dueQueue);
 
   const activeGroup = pageById(currentPage).group;
 

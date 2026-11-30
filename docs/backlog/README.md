@@ -123,3 +123,9 @@ Distinguishers, and hotspots on the Strength tab.
     and the app had none. A palace holds what happened; it does not hold when. This is a third
     generated store: dated events on a scaled axis with eras as rooms, a typed image for each
     date, cards in both directions, and an order drill. Two sequential PRs.
+
+21. [Review Habit Logging](./21-review-habit-logging.feature)
+    Why: the app measured recall but not why review stops. On one learner's data only 2 of 11 walks
+    were finished, most early closes came within the first four stops, and the queue had grown to nearly every stop, with nothing to
+    say whether boredom, tiredness or interruptions caused it. Three small events answer that:
+    a daily queue snapshot, energy at the start of a walk, and a one-tap reason when a walk ends early.

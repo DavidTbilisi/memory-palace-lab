@@ -12,6 +12,7 @@ import { PalaceToolbar } from "./PalaceToolbar";
 import { RightPanel } from "./RightPanel";
 import { WalkModeBar } from "./WalkModeBar";
 import { RecallMissPrompt } from "./RecallMissPrompt";
+import { WalkCheckIn } from "./WalkCheckIn";
 import { StormBar } from "./StormBar";
 import type { AssessHint } from "./hooks/useAssessHint";
 
@@ -70,6 +71,7 @@ export function GraphWorkspace({
       <PalaceToolbar onHoverHintChange={onHoverHintChange} onOpenRepresent={onOpenRepresent} />
       <WalkModeBar onHoverHintChange={onHoverHintChange} />
       <RecallMissPrompt placement="walk" />
+      <WalkCheckIn />
       <StormBar />
       <ExternalChangeBanner />
       <ReEncodeBanner />
