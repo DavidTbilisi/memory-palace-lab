@@ -4,7 +4,7 @@
  */
 export const IS_TAURI_RUNTIME = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 /** Phones update through a new APK or the store; the mobile build leaves the updater out. */
-const IS_MOBILE = typeof navigator !== "undefined" && /Android|iPhone|iPad/i.test(navigator.userAgent);
+export const IS_MOBILE = typeof navigator !== "undefined" && /Android|iPhone|iPad/i.test(navigator.userAgent);
 
 export type UpdateCheckResult =
   | { status: "unsupported" }

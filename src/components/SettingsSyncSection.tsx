@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useSyncStore, type FolderCheck } from "../store/syncStore";
-import { IS_TAURI_RUNTIME } from "../infrastructure/appUpdater";
+import { IS_MOBILE, IS_TAURI_RUNTIME } from "../infrastructure/appUpdater";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
 import { SyncConflictList } from "./SyncConflictDialog";
@@ -116,6 +116,9 @@ function SyncSetup() {
     // Connecting without syncing leaves the user wondering whether anything happened.
     if (useSyncStore.getState().unlocked) await syncNow();
   };
+
+  // A phone app cannot open a folder that Dropbox or Syncthing fills, so phones get Drive only.
+  if (IS_MOBILE) return <GoogleDriveOption />;
 
   return (
     <div className="flex flex-col gap-3">

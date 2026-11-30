@@ -30,7 +30,7 @@ export function PageNavigationBar({
   const activeGroup = pageById(currentPage).group;
 
   return (
-    <nav className="flex items-center justify-center gap-1">
+    <nav className="flex items-center justify-center gap-1 max-md:shrink-0">
       {PRIMARY_GROUPS.map((group) => {
         const pages = pagesInGroup(group);
         const primary = pageById(defaultPageForGroup(group));

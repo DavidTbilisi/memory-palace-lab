@@ -22,6 +22,14 @@
                 <!-- AndroidTV support -->
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
+            <!-- The "Back to Memory Palace Lab" button on the Google sign-in page (src-tauri/src/oauth.rs).
+                 A browser only opens apps that declare BROWSABLE, so the launcher filter is not enough. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="com.memorypalace.lab" />
+            </intent-filter>
         </activity>
 
         <provider

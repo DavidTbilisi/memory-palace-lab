@@ -21,7 +21,7 @@ export function ComprehendOverlay() {
   const encodeNode = usePalaceStore((s) => s.encodeNode);
 
   return (
-    <aside className="flex w-72 shrink-0 flex-col border-l border-zinc-800 bg-zinc-950/80">
+    <aside className="flex w-72 shrink-0 flex-col border-l border-zinc-800 bg-zinc-950/80 max-md:absolute max-md:inset-y-0 max-md:right-0 max-md:z-30 max-md:max-w-[85vw] max-md:shadow-2xl max-md:bg-zinc-950">
       <header className="flex items-center gap-2 border-b border-zinc-800 px-3 py-2.5">
         <Telescope className="h-4 w-4 text-violet-300" />
         <div className="text-sm font-semibold text-zinc-100">Comprehend</div>
