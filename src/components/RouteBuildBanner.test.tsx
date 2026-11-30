@@ -55,9 +55,9 @@ describe("RouteBuildBanner", () => {
   });
 
   it("shows the latest route message instead", () => {
-    act(() => usePalaceStore.getState().showRouteNotice("Added Front door as stop 1"));
+    act(() => usePalaceStore.getState().showRouteNotice("Added Front door as stop 0"));
     render(<RouteBuildBanner />);
-    expect(screen.getByRole("status")).toHaveTextContent("Added Front door as stop 1");
+    expect(screen.getByRole("status")).toHaveTextContent("Added Front door as stop 0");
   });
 
   it("ends Route mode with Done or Escape", () => {

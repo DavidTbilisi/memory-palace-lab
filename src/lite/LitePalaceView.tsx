@@ -51,7 +51,7 @@ export function LitePalaceView({ palaceId }: { palaceId: string }) {
         const node = byId.get(locus.nodeId);
         if (!node) return;
         placed.add(node.id);
-        rows.push({ key: locus.id, number: i + 1, label: locus.label, node });
+        rows.push({ key: locus.id, number: i, label: locus.label, node });
       });
       if (rows.length > 0) out.push({ title: route.name, rows });
     }

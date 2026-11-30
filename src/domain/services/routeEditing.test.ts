@@ -102,8 +102,8 @@ describe("appendStops", () => {
 
     expect(result.added.map((entry) => entry.nodeId)).toEqual(["node-z"]);
     expect(result.skipped).toEqual([
-      { nodeId: "node-b", position: 2 },
-      { nodeId: "node-z", position: 3 },
+      { nodeId: "node-b", position: 1 },
+      { nodeId: "node-z", position: 2 },
     ]);
   });
 

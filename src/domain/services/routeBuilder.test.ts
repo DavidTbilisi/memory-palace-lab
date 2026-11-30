@@ -81,8 +81,8 @@ describe("routesContainingNode", () => {
     ];
 
     expect(routesContainingNode(routes, loci, "n2").map((m) => [m.route.id, m.routeIndex, m.positions])).toEqual([
-      ["r1", 0, [1]],
-      ["r3", 2, [2, 3]],
+      ["r1", 0, [0]],
+      ["r3", 2, [1, 2]],
     ]);
     expect(routesContainingNode(routes, loci, "n9")).toEqual([]);
   });

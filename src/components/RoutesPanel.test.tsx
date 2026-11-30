@@ -68,7 +68,7 @@ describe("RoutesPanel", () => {
     const inactive = screen.getByRole("region", { name: "Route Evening review" });
     expect(within(active).getByRole("list", { name: "Stops" })).toBeInTheDocument();
     expect(within(inactive).queryByRole("list", { name: "Stops" })).toBeNull();
-    expect(stopRows()).toEqual(["1Front door", "2Coat hook· Hallway mirror", "3Kitchen sinkdue"]);
+    expect(stopRows()).toEqual(["0Front door", "1Coat hook· Hallway mirror", "2Kitchen sinkdue"]);
     expect(within(active).getByText("· 1 due")).toBeInTheDocument();
   });
 
@@ -109,15 +109,15 @@ describe("RoutesPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Evening review" }));
 
     expect(store().walkRouteId).toBe("route-b");
-    expect(stopRows()).toEqual(["1Kitchen sink"]);
+    expect(stopRows()).toEqual(["0Kitchen sink"]);
   });
 
   it("removes a stop and brings it back with Undo", () => {
     render(<RoutesPanel />);
-    fireEvent.click(screen.getByRole("button", { name: "Remove stop 2, Coat hook" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove stop 1, Coat hook" }));
 
     expect(stopOrder("route-a")).toEqual(["l1", "l3"]);
-    expect(screen.getByRole("status")).toHaveTextContent("Removed Hallway mirror (stop 2)");
+    expect(screen.getByRole("status")).toHaveTextContent("Removed Hallway mirror (stop 1)");
 
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
     expect(stopOrder("route-a")).toEqual(["l1", "l2", "l3"]);
@@ -126,12 +126,12 @@ describe("RoutesPanel", () => {
 
   it("moves a stop with the arrow keys and keeps focus on it", () => {
     render(<RoutesPanel />);
-    const grip = screen.getByRole("button", { name: "Move stop 1, Front door" });
+    const grip = screen.getByRole("button", { name: "Move stop 0, Front door" });
     grip.focus();
     fireEvent.keyDown(grip, { key: "ArrowDown" });
 
     expect(stopOrder("route-a")).toEqual(["l2", "l1", "l3"]);
-    expect(document.activeElement).toHaveAccessibleName("Move stop 2, Front door");
+    expect(document.activeElement).toHaveAccessibleName("Move stop 1, Front door");
 
     fireEvent.keyDown(document.activeElement!, { key: "End" });
     expect(stopOrder("route-a")).toEqual(["l2", "l3", "l1"]);
@@ -146,7 +146,7 @@ describe("RoutesPanel", () => {
       const index = rows.indexOf(this as HTMLLIElement);
       return { top: index * 20, height: 20, bottom: index * 20 + 20, left: 0, right: 200, width: 200, x: 0, y: index * 20, toJSON: () => ({}) } as DOMRect;
     });
-    const grip = screen.getByRole("button", { name: "Move stop 1, Front door" });
+    const grip = screen.getByRole("button", { name: "Move stop 0, Front door" });
 
     fireEvent.pointerDown(grip, { button: 0, pointerId: 1, clientY: 10 });
     fireEvent.pointerMove(grip, { pointerId: 1, clientY: 55 });
@@ -171,11 +171,11 @@ describe("RoutesPanel", () => {
     const user = userEvent.setup();
     render(<RoutesPanel />);
     await user.dblClick(screen.getByRole("button", { name: "Front door" }));
-    await user.type(screen.getByRole("textbox", { name: "Label for stop 1" }), "Door knocker{Enter}");
+    await user.type(screen.getByRole("textbox", { name: "Label for stop 0" }), "Door knocker{Enter}");
     expect(store().loci.find((locus) => locus.id === "l1")!.label).toBe("Door knocker");
 
     await user.dblClick(screen.getByRole("button", { name: /^Door knocker/ }));
-    const input = screen.getByRole("textbox", { name: "Label for stop 1" });
+    const input = screen.getByRole("textbox", { name: "Label for stop 0" });
     expect(input).toHaveAttribute("placeholder", "Front door");
     await user.clear(input);
     await user.keyboard("{Enter}");
@@ -264,11 +264,11 @@ describe("RoutesPanel", () => {
       seedWithCanvas();
       render(<RoutesPanel />);
 
-      await user.click(screen.getByRole("button", { name: "Save the current view for stop 1, Front door" }));
+      await user.click(screen.getByRole("button", { name: "Save the current view for stop 0, Front door" }));
       expect(viewOf("l1")).toEqual(view);
-      expect(screen.getByRole("status")).toHaveTextContent("Saved the view for stop 1");
+      expect(screen.getByRole("status")).toHaveTextContent("Saved the view for stop 0");
 
-      const saved = screen.getByRole("button", { name: "Saved view of stop 1, Front door" });
+      const saved = screen.getByRole("button", { name: "Saved view of stop 0, Front door" });
       await user.click(saved);
       await user.click(await screen.findByRole("menuitem", { name: "Show saved view" }));
       expect(store()).toMatchObject({ focusNodeId: "n1", focusView: view });
@@ -291,7 +291,7 @@ describe("RoutesPanel", () => {
       viewport = { x: 5000, y: 5000, w: 800, h: 600 };
       render(<RoutesPanel />);
 
-      await user.click(screen.getByRole("button", { name: "Save the current view for stop 2, Coat hook" }));
+      await user.click(screen.getByRole("button", { name: "Save the current view for stop 1, Coat hook" }));
       expect(viewOf("l2")).toBeUndefined();
       expect(screen.getByRole("status")).toHaveTextContent(
         "Move the canvas so Coat hook is in view, then save the view",
@@ -310,7 +310,7 @@ describe("RoutesPanel", () => {
 
     it("cannot take a view without the canvas", () => {
       render(<RoutesPanel />);
-      expect(screen.getByRole("button", { name: "Save the current view for stop 1, Front door" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Save the current view for stop 0, Front door" })).toBeDisabled();
     });
   });
 
@@ -328,7 +328,7 @@ describe("RoutesPanel", () => {
     seed({ editorRef: editor as never });
     render(<RoutesPanel />);
 
-    expect(stopRows()).toEqual(["1Front door (painted)", "2Missing node", "3Missing nodedue"]);
+    expect(stopRows()).toEqual(["0Front door (painted)", "1Missing node", "2Missing nodedue"]);
   });
 
   it("sets the walk direction and takes a route out of review from its menu", async () => {
@@ -348,7 +348,7 @@ describe("RoutesPanel", () => {
     const card = screen.getByRole("region", { name: "Route Morning walk" });
     expect(within(card).getByText("Draft")).toBeInTheDocument();
     expect(within(card).queryByText("· 1 due")).toBeNull();
-    expect(stopRows()).toEqual(["1Front door", "2Coat hook· Hallway mirror", "3Kitchen sink"]);
+    expect(stopRows()).toEqual(["0Front door", "1Coat hook· Hallway mirror", "2Kitchen sink"]);
   });
 
   it("edits the open route's notes and shows them on a closed card", async () => {
@@ -378,16 +378,16 @@ describe("RoutesPanel", () => {
     seed({ loci: long });
     render(<RoutesPanel />);
 
-    await user.click(screen.getByRole("button", { name: "Start a section at stop 6" }));
+    await user.click(screen.getByRole("button", { name: "Start a section at stop 5" }));
     const name = screen.getByRole("textbox", { name: "Section name" });
     expect(name).toHaveValue("Section 1");
     await user.clear(name);
     await user.type(name, "Upstairs{Enter}");
     expect(store().loci.find((locus) => locus.id === "s5")!.section).toBe("Upstairs");
     expect(stopRows().slice(4, 7)).toEqual([
-      expect.stringMatching(/^5Stop 5/),
+      expect.stringMatching(/^4Stop 5/),
       "Upstairs",
-      expect.stringMatching(/^6Stop 6/),
+      expect.stringMatching(/^5Stop 6/),
     ]);
 
     await user.click(screen.getByRole("button", { name: "Remove section Upstairs" }));

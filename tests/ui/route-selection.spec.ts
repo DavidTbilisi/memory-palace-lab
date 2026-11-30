@@ -74,7 +74,7 @@ test("double-clicking empty canvas in Route mode adds a new node as the next sto
   // The banner shows "Added ... as stop N" for only 4s before reverting to the standing hint
   // (RouteBuildBanner's auto-dismiss). Check it first: the snapshot polls below wait on a
   // debounced draft save and can eat that whole window under load, racing the banner closed.
-  await expect(page.getByTestId("route-build-banner")).toContainText("Added New node as stop 2");
+  await expect(page.getByTestId("route-build-banner")).toContainText("Added New node as stop 1");
   await expect.poll(() => countSnapshotNodes(page)).toBe(2);
   await expect.poll(async () => (await routeSummary(page))[0]?.stops).toEqual(["Gate", "New node"]);
 

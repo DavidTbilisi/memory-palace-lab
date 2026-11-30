@@ -33,7 +33,7 @@ export type GlobalDueItem = {
   slot: CardKey | null;
   /** How many of the stop's cards are due; 1 for a stop without slots. */
   dueCards: number;
-  /** The stop's place on its route, from 1: names a stop with no label without giving away its node. */
+  /** The stop's place on its route, from 0: names a stop with no label without giving away its node. */
   stopNumber: number;
 };
 
@@ -117,7 +117,7 @@ export function buildDueQueue(snapshots: readonly DueQueueSnapshot[], nowIso = n
       snapshot.loci
         .filter((locus) => locus.routeId === route.id)
         .sort((a, b) => a.orderIndex - b.orderIndex)
-        .forEach((locus, index) => stopNumberById.set(locus.id, index + 1));
+        .forEach((locus, index) => stopNumberById.set(locus.id, index));
     }
     cards.push(...loci.flatMap((locus) => stopCards(locus, cardsOf(locus.nodeId), nowIso)));
     for (const locus of loci) {
@@ -138,7 +138,7 @@ export function buildDueQueue(snapshots: readonly DueQueueSnapshot[], nowIso = n
         nextReviewAt: due[0]!.schedule.nextReviewAt,
         slot: due[0]!.slot,
         dueCards: due.length,
-        stopNumber: stopNumberById.get(locus.id) ?? locus.orderIndex + 1,
+        stopNumber: stopNumberById.get(locus.id) ?? locus.orderIndex,
       });
       countByPalace.set(snapshot.palace.id, (countByPalace.get(snapshot.palace.id) ?? 0) + 1);
       countByRoute.set(route.id, (countByRoute.get(route.id) ?? 0) + 1);

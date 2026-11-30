@@ -34,8 +34,8 @@ beforeEach(() => {
 describe("NodeRouteMemberships", () => {
   it("lists the routes a node is on with its stop numbers", () => {
     render(<NodeRouteMemberships nodeId="n1" />);
-    expect(screen.getByRole("button", { name: /Morning walk/ })).toHaveTextContent("Morning walkstop 2");
-    expect(screen.getByRole("button", { name: /Loop/ })).toHaveTextContent("Loopstops 1, 2");
+    expect(screen.getByRole("button", { name: /Morning walk/ })).toHaveTextContent("Morning walkstop 1");
+    expect(screen.getByRole("button", { name: /Loop/ })).toHaveTextContent("Loopstops 0, 1");
     expect(screen.queryByRole("button", { name: /Evening review/ })).toBeNull();
   });
 
@@ -69,7 +69,7 @@ describe("NodeRouteMemberships", () => {
 
     expect(store().loci.filter((locus) => locus.routeId === "route-b").map((locus) => locus.nodeId)).toEqual(["n1"]);
     expect(store().walkRouteId).toBe("route-b");
-    expect(store().routeNotice?.message).toBe("Added Front door as stop 1");
+    expect(store().routeNotice?.message).toBe("Added Front door as stop 0");
   });
 
   it("starts a new route at the node", async () => {

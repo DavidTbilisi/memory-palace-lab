@@ -1485,7 +1485,7 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
           skipped
             ? `${titleOf(skipped.nodeId)} is already stop ${skipped.position}`
             : `Added ${titleOf(nodeIds[0]!)} as stop ${
-                result.loci.filter((locus) => locus.routeId === routeId).length
+                result.loci.filter((locus) => locus.routeId === routeId).length - 1
               }${result.added[0]?.view ? " with this view" : ""}`,
         );
         return;
@@ -1515,7 +1515,7 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
       scheduleDraftSave();
       const title =
         resolveNodeTitleForAnalytics(removed.locus.nodeId) || "Stop";
-      pushRouteNotice(`Removed ${title} (stop ${removed.index + 1})`, () =>
+      pushRouteNotice(`Removed ${title} (stop ${removed.index})`, () =>
         restoreRemovedStops([removed]),
       );
     },
@@ -1536,7 +1536,7 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
       const number =
         orderedLoci(
           get().loci.filter((locus) => locus.routeId === stop.routeId),
-        ).findIndex((locus) => locus.id === locusId) + 1;
+        ).findIndex((locus) => locus.id === locusId);
       const message = !view
         ? `Removed the saved view of stop ${number}`
         : previous

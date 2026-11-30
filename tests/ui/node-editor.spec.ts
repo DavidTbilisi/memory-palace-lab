@@ -253,7 +253,7 @@ test("route locus defaults to edited node title", async ({ page }) => {
 
   // The stop has no label of its own, so it is shown under the node's edited title.
   const route = page.getByTestId("routes-panel").getByRole("region", { name: "Route Home Route" });
-  await expect(route.getByRole("button", { name: "Remove stop 1, Kitchen Sink" })).toBeVisible();
+  await expect(route.getByRole("button", { name: "Remove stop 0, Kitchen Sink" })).toBeVisible();
   await expect(route.getByRole("list", { name: "Stops" }).getByRole("listitem")).toHaveCount(1);
   await expect.poll(() => routeSummary(page)).toMatchObject([{ name: "Home Route", stops: ["Kitchen Sink"] }]);
   const stopLabels = await page.evaluate(() => {

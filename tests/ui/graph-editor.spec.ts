@@ -425,14 +425,14 @@ test.describe("route locus management", () => {
     const route = page.getByRole("region", { name: "Route Label Test Route" });
     const stops = route.getByRole("list", { name: "Stops" }).getByRole("listitem");
     await expect(stops).toHaveCount(1);
-    await expect(route.getByRole("button", { name: "Remove stop 1, Station One" })).toBeVisible();
+    await expect(route.getByRole("button", { name: "Remove stop 0, Station One" })).toBeVisible();
 
     // Double-click the stop to rename it.
     await stops.first().getByRole("button", { name: "Station One", exact: true }).dblclick();
-    await route.getByLabel("Label for stop 1").fill("Custom Label");
-    await route.getByLabel("Label for stop 1").press("Enter");
+    await route.getByLabel("Label for stop 0").fill("Custom Label");
+    await route.getByLabel("Label for stop 0").press("Enter");
 
-    await expect(route.getByRole("button", { name: "Remove stop 1, Custom Label" })).toBeVisible();
+    await expect(route.getByRole("button", { name: "Remove stop 0, Custom Label" })).toBeVisible();
     await expect
       .poll(() =>
         page.evaluate(() => {
@@ -482,8 +482,8 @@ test.describe("route locus management", () => {
 
     const route = page.getByRole("region", { name: "Route Ordered Route" });
     await expect(route.getByRole("list", { name: "Stops" }).getByRole("listitem")).toHaveCount(2);
-    await expect(route.getByRole("button", { name: "Remove stop 1, First" })).toBeVisible();
-    await expect(route.getByRole("button", { name: "Remove stop 2, Second" })).toBeVisible();
+    await expect(route.getByRole("button", { name: "Remove stop 0, First" })).toBeVisible();
+    await expect(route.getByRole("button", { name: "Remove stop 1, Second" })).toBeVisible();
     expect((await routeSummary(page)).find((r) => r.name === "Ordered Route")?.stops).toEqual([
       "First",
       "Second",
@@ -519,7 +519,7 @@ test.describe("route locus management", () => {
     await expect(
       page
         .getByRole("region", { name: "Route Persist Route" })
-        .getByRole("button", { name: "Remove stop 1, Anchor Node" }),
+        .getByRole("button", { name: "Remove stop 0, Anchor Node" }),
     ).toBeVisible();
   });
 

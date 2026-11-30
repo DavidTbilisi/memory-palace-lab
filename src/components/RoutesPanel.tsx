@@ -596,7 +596,7 @@ function StopList({
               <button
                 type="button"
                 data-stop-grip
-                aria-label={`Move stop ${index + 1}, ${missing ? "missing node" : label}`}
+                aria-label={`Move stop ${index}, ${missing ? "missing node" : label}`}
                 title="Drag, or use the arrow keys, to move this stop"
                 className="cursor-grab touch-none rounded p-0.5 text-zinc-600 hover:text-zinc-300 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-violet-500 active:cursor-grabbing"
                 onPointerDown={(event) => {
@@ -621,12 +621,12 @@ function StopList({
                 <GripVertical className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
               <span className="w-5 shrink-0 text-right font-semibold tabular-nums" style={{ color }}>
-                {index + 1}
+                {index}
               </span>
               {editingId === stop.id ? (
                 <StopLabelEditor
                   stop={stop}
-                  number={index + 1}
+                  number={index}
                   placeholder={title ?? "Stop label"}
                   onDone={() => setEditingId(null)}
                 />
@@ -665,7 +665,7 @@ function StopList({
               {sectionable && !section ? (
                 <button
                   type="button"
-                  aria-label={`Start a section at stop ${index + 1}`}
+                  aria-label={`Start a section at stop ${index}`}
                   title="Start a section here"
                   onClick={() => {
                     const sectionCount = stops.filter((candidate) => candidate.section?.trim()).length;
@@ -679,14 +679,14 @@ function StopList({
               ) : null}
               <StopViewControl
                 stop={stop}
-                number={index + 1}
+                number={index}
                 label={missing ? "missing node" : label}
                 color={color}
                 missing={missing}
               />
               <button
                 type="button"
-                aria-label={`Remove stop ${index + 1}, ${missing ? "missing node" : label}`}
+                aria-label={`Remove stop ${index}, ${missing ? "missing node" : label}`}
                 title="Remove stop"
                 onClick={() => removeStop(stop.id)}
                 className="rounded p-0.5 text-zinc-600 hover:bg-zinc-800 hover:text-zinc-200 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-violet-500"

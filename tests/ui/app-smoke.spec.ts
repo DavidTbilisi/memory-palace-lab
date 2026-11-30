@@ -403,9 +403,9 @@ test("routes are built by clicking nodes, edited in the Routes tab, and drawn on
   const banner = page.getByTestId("route-build-banner");
   await expect(banner).toContainText("Click nodes in walk order to build Route 1");
   await clickStops(page, ["Front door", "Hallway mirror"]);
-  await expect(banner).toContainText("Added Hallway mirror as stop 2");
+  await expect(banner).toContainText("Added Hallway mirror as stop 1");
   await clickStops(page, ["Front door"]);
-  await expect(banner).toContainText("Front door is already stop 1");
+  await expect(banner).toContainText("Front door is already stop 0");
   await clickStops(page, ["Kitchen sink"]);
   await expect.poll(async () => (await routeSummary(page))[0]?.stops).toEqual(titles);
   const sink = await nodeCenter(page, "Kitchen sink");
@@ -419,13 +419,13 @@ test("routes are built by clicking nodes, edited in the Routes tab, and drawn on
 
   // Reorder with the keyboard, then remove a stop and undo.
   const routeCard = page.getByRole("region", { name: "Route Route 1" });
-  await routeCard.getByRole("button", { name: "Move stop 3, Kitchen sink", exact: true }).press("Home");
+  await routeCard.getByRole("button", { name: "Move stop 2, Kitchen sink", exact: true }).press("Home");
   await expect.poll(async () => (await routeSummary(page))[0]?.stops).toEqual([
     "Kitchen sink",
     "Front door",
     "Hallway mirror",
   ]);
-  await routeCard.getByRole("button", { name: "Remove stop 2, Front door", exact: true }).click();
+  await routeCard.getByRole("button", { name: "Remove stop 1, Front door", exact: true }).click();
   await expect.poll(async () => (await routeSummary(page))[0]?.stops).toEqual(["Kitchen sink", "Hallway mirror"]);
   await page.getByTestId("routes-panel").getByRole("button", { name: "Undo" }).click();
   await expect.poll(async () => (await routeSummary(page))[0]?.stops).toEqual([
@@ -491,12 +491,12 @@ test("each stop keeps the view it was added in, and walks return to it", async (
   // Frame each stop before clicking it: close in on the gate, then pull back for the porch.
   await zoomTowardsNode(page, "Gate", 3);
   await clickStops(page, ["Gate"]);
-  await expect(banner).toContainText("Added Gate as stop 1 with this view");
+  await expect(banner).toContainText("Added Gate as stop 0 with this view");
   const gateView = await canvasView(page);
 
   await zoomTowardsNode(page, "Gate", -6);
   await clickStops(page, ["Porch"]);
-  await expect(banner).toContainText("Added Porch as stop 2 with this view");
+  await expect(banner).toContainText("Added Porch as stop 1 with this view");
   const porchView = await canvasView(page);
   expect(porchView.zoom).toBeLessThan(gateView.zoom * 0.7);
   await page.keyboard.press("Escape");
@@ -524,7 +524,7 @@ test("each stop keeps the view it was added in, and walks return to it", async (
   await expect(page.getByRole("heading", { name: "Tutorial Palace" })).toBeVisible();
   await page.getByRole("tab", { name: /Routes/ }).click();
   const reloadedCard = page.getByRole("region", { name: "Route Route 1" });
-  await expect(reloadedCard.getByRole("button", { name: "Saved view of stop 2, Porch" })).toBeVisible();
+  await expect(reloadedCard.getByRole("button", { name: "Saved view of stop 1, Porch" })).toBeVisible();
   await reloadedCard.getByRole("button", { name: "Porch", exact: true }).click();
   await expect.poll(() => howCanvasShows(page, porchView), { timeout: 10_000 }).toBe("fitted");
 });
