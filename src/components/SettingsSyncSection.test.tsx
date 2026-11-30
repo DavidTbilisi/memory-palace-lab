@@ -4,7 +4,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryVaultRemote, type MemoryVaultRemote } from "../infrastructure/sync/memoryVaultRemote";
 import { VAULT_DESCRIPTOR_PATH } from "../domain/repositories/vaultRemote";
 
-vi.mock("../infrastructure/appUpdater", () => ({ IS_TAURI_RUNTIME: true }));
+const platform = vi.hoisted(() => ({ mobile: false }));
+vi.mock("../infrastructure/appUpdater", () => ({
+  IS_TAURI_RUNTIME: true,
+  get IS_MOBILE() {
+    return platform.mobile;
+  },
+}));
 // Connecting ends in a sync, which reaches for SQLite and the palace store; neither is what
 // these tests are about.
 vi.mock("../infrastructure/sync/syncStateStore", () => ({
@@ -54,6 +60,18 @@ describe("SettingsSyncSection", () => {
     expect(await screen.findByText("Google Drive (me@example.com)")).toBeInTheDocument();
     expect(screen.queryByLabelText("Passphrase")).not.toBeInTheDocument();
     expect(remote.files.has(VAULT_DESCRIPTOR_PATH)).toBe(true);
+  });
+
+  it("offers a phone Google Drive only, since it cannot open a synced folder", () => {
+    platform.mobile = true;
+    try {
+      render(<SettingsSyncSection />);
+      expect(screen.getByRole("button", { name: "Sign in with Google" })).toBeEnabled();
+      expect(screen.queryByText("Or use a folder")).not.toBeInTheDocument();
+      expect(screen.queryByLabelText("Sync folder")).not.toBeInTheDocument();
+    } finally {
+      platform.mobile = false;
+    }
   });
 
   it("says when this build cannot sign in with Google, and keeps the folder route open", () => {

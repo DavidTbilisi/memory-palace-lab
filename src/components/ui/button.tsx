@@ -14,9 +14,9 @@ const buttonVariants = cva(
         outline: "border border-zinc-600 bg-transparent hover:bg-zinc-800",
       },
       size: {
-        default: "h-9 px-4 py-2",
-        sm: "h-8 rounded-md px-3 text-xs",
-        icon: "h-9 w-9",
+        default: "h-9 px-4 py-2 pointer-coarse:h-11",
+        sm: "h-8 rounded-md px-3 text-xs pointer-coarse:h-10",
+        icon: "h-9 w-9 pointer-coarse:h-11 pointer-coarse:w-11",
       },
     },
     defaultVariants: {

@@ -62,6 +62,22 @@ fn accept_redirect(listener: &TcpListener, wait: Duration) -> Result<String, Str
     }
 }
 
+#[cfg(not(target_os = "android"))]
+const SIGNED_IN_PAGE: &str = "<!doctype html><meta charset=utf-8><title>Memory Palace Lab</title>\
+    <body style=\"font-family:sans-serif;padding:2rem\">\
+    <h1>Signed in</h1><p>You can close this tab and go back to Memory Palace Lab.</p>";
+
+/// On a phone the browser covers the app, and the app finishes signing in only once it is back
+/// on screen. An intent link brings its running task to the front in one tap.
+#[cfg(target_os = "android")]
+const SIGNED_IN_PAGE: &str = "<!doctype html><meta charset=utf-8>\
+    <meta name=viewport content=\"width=device-width,initial-scale=1\"><title>Memory Palace Lab</title>\
+    <body style=\"font-family:sans-serif;padding:2rem\">\
+    <h1>Signed in</h1>\
+    <p><a href=\"intent://signed-in#Intent;scheme=com.memorypalace.lab;package=com.memorypalace.lab;end\" \
+    style=\"display:inline-block;padding:1rem 1.5rem;background:#7c3aed;color:#fff;border-radius:.5rem;text-decoration:none\">\
+    Back to Memory Palace Lab</a></p>";
+
 /// Reads one request line. Returns the query when it is the OAuth redirect.
 fn answer(mut stream: TcpStream) -> Option<String> {
     stream.set_nonblocking(false).ok()?;
@@ -74,12 +90,7 @@ fn answer(mut stream: TcpStream) -> Option<String> {
         .strip_prefix("/?")
         .filter(|q| q.split('&').any(|p| p.starts_with("code=") || p.starts_with("error=")));
     let (status, body) = match query {
-        Some(_) => (
-            "200 OK",
-            "<!doctype html><meta charset=utf-8><title>Memory Palace Lab</title>\
-             <body style=\"font-family:sans-serif;padding:2rem\">\
-             <h1>Signed in</h1><p>You can close this tab and go back to Memory Palace Lab.</p>",
-        ),
+        Some(_) => ("200 OK", SIGNED_IN_PAGE),
         None => ("404 Not Found", ""),
     };
     let _ = write!(

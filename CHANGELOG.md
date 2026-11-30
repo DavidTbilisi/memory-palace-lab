@@ -11,7 +11,9 @@
 
 ### Android (first build)
 
-- **The app builds for Android.** A debug APK installs on a phone. It has not had a touch-screen pass yet.
+- **The app builds for Android.** A debug APK installs on a phone.
+- **Phone layout.** The app stays clear of the status and gesture bars. The header is one row that scrolls sideways. The palace list and the side panels slide over the canvas, and a tap beside the palace list closes it. Buttons are finger-sized on touch screens. Settings fit the screen width.
+- **Google sign-in on a phone.** After you pick your account, the browser shows a **Back to Memory Palace Lab** button. Phones offer Google Drive sync only, because a phone app cannot open a folder that Dropbox or Syncthing fills.
 - Phones skip the self-updater: a new version is a new APK.
 - Setup for builders: `npx tauri android build --apk` needs the Android SDK, NDK and JDK 21, with `ANDROID_HOME`, `NDK_HOME` and `JAVA_HOME` set. On Windows, build with the MSVC toolchain.
 

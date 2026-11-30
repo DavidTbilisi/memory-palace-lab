@@ -35,7 +35,7 @@ export function ViewModeToggleGroup({
   onHoverHintChange: (hint: string | null) => void;
 }) {
   return (
-    <div className="ml-auto flex flex-wrap items-center justify-end gap-2 xl:flex-nowrap">
+    <div className="ml-auto flex flex-wrap items-center justify-end gap-2 max-md:shrink-0 max-md:flex-nowrap xl:flex-nowrap">
       <SyncStatusChip onOpenSettings={onOpenSettings} />
       <AppModeToggle
         onHoverHintChange={onHoverHintChange}

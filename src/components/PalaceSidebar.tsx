@@ -593,7 +593,7 @@ export function PalaceSidebar({ onOpenImport }: { onOpenImport?: () => void }) {
   };
 
   return (
-    <aside className="flex w-72 shrink-0 flex-col border-r border-zinc-800 bg-zinc-950">
+    <aside className="flex w-72 shrink-0 flex-col border-r border-zinc-800 bg-zinc-950 max-md:absolute max-md:inset-y-0 max-md:left-0 max-md:z-30 max-md:max-w-[85vw] max-md:shadow-2xl">
       <div className="border-b border-zinc-800/50 p-2">
         <div className="flex items-center justify-between">
           <h2 className="text-xs font-medium uppercase tracking-wide text-zinc-500">
