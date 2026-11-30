@@ -1,5 +1,6 @@
 mod commands;
 mod db;
+mod oauth;
 mod vault;
 
 use commands::{
@@ -8,6 +9,7 @@ use commands::{
     palace_load, palace_purge, palace_restore, palace_rev, palace_save, palace_soft_delete,
     sync_state_apply, sync_state_load, DbState,
 };
+use oauth::{oauth_accept, oauth_listen, OAuthListener};
 use std::fs;
 use tauri::Manager;
 use vault::{vault_delete, vault_init, vault_list, vault_probe, vault_read, vault_write};
@@ -18,6 +20,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init());
 
@@ -31,6 +34,7 @@ pub fn run() {
             let db_path = dir.join("memory_palace_lab.sqlite3");
             db::init_db(&db_path).expect("init db");
             app.manage(DbState { path: db_path });
+            app.manage(OAuthListener::default());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -58,6 +62,8 @@ pub fn run() {
             vault_read,
             vault_write,
             vault_delete,
+            oauth_listen,
+            oauth_accept,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Sync through Google Drive
+
+- **Sign in with Google.** Settings › Sync › **Sign in with Google** keeps your palaces and review schedules in step through a hidden app folder in your Google Drive. Sign in with the same account on each device. There is no passphrase to remember, and the app cannot see anything else in your Drive.
+- **No unlock on start.** A Google Drive vault is ready as soon as the app opens.
+- **A forgotten passphrase is not a dead end.** A locked folder vault now says what to do: disconnect, and your palaces stay on this device, then sign in with Google or start a new vault.
+- Setup for builders: the app needs your own Google OAuth client. See `docs/google-drive-sync.md`.
+
 ## v0.26.0 — 2026-11-04
 
 ### What to fix when reviewing again is not working

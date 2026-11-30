@@ -123,3 +123,9 @@ Distinguishers, and hotspots on the Strength tab.
     and the app had none. A palace holds what happened; it does not hold when. This is a third
     generated store: dated events on a scaled axis with eras as rooms, a typed image for each
     date, cards in both directions, and an order drill. Two sequential PRs.
+
+23. [Sync through Google Drive](./23-google-drive-sync.feature)
+    Why: the folder vault (18) never reached a second machine. Linux has no Drive client to
+    replicate the folder, a phone cannot see one, and the passphrase was forgotten. A second
+    VaultRemote over Drive's hidden app folder, with Google sign-in as the only lock, fixes
+    all three and is the ground the Android app (24) stands on.
