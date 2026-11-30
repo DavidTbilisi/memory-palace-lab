@@ -7,7 +7,11 @@ borrow someone else's. This takes about 10 minutes, once. Nothing here costs mon
 
 1. Open <https://console.cloud.google.com/> and create a project, e.g. **Memory Palace Lab**.
 2. **APIs & Services → Library**: search **Google Drive API** and press **Enable**.
-3. **Google Auth Platform → Branding**: give the app a name and your email.
+3. **Google Auth Platform → Branding**: give the app a name and your email. Publishing needs
+   the **App domain** links too. The site deploys them from `public/`:
+   - Application home page: `https://davidtbilisi.github.io/memory-palace-lab/about.html`
+   - Application privacy policy link: `https://davidtbilisi.github.io/memory-palace-lab/privacy.html`
+   - Authorized domains: `davidtbilisi.github.io`
 4. **Audience**: choose **External**, then press **Publish app** so the status is
    **In production**.
    - In **Testing**, Google signs every device out after 7 days.
