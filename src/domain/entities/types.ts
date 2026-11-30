@@ -263,6 +263,8 @@ export type AnalyticsEventType =
   | "walk_stepped"
   | "walk_answer_revealed"
   | "walk_recall_rated"
+  /** The rating before it was taken back, so the stop's schedule was restored. */
+  | "walk_rating_undone"
   | "walk_closed"
   | "walk_completed"
   /** Why a recall rated Again missed: a confusion with another node, or a blank. */

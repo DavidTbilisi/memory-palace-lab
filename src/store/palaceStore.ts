@@ -62,7 +62,7 @@ import {
   nextRouteName,
   uniqueRouteName,
 } from "../domain/services/routeBuilder";
-import { defaultLocusSchedule, newCardSchedule } from "../domain/services/spacedRepetition";
+import { defaultLocusSchedule, newCardSchedule, reviewStateOf } from "../domain/services/spacedRepetition";
 import {
   normalizeNedf,
   cardNodeOf,
@@ -270,6 +270,8 @@ export type PalaceStore = {
   walkAnswerRevealed: boolean;
   walkStepRated: boolean;
   walkRatingCounts: WalkRatingCounts;
+  /** The last rating of the open walk and the stop as it was before, so it can be taken back. */
+  walkUndo: { sessionId: string | null; locus: Locus; rating: RecallRating; hadMissPrompt: boolean } | null;
   walkSummary: WalkSummary | null;
   walkMissPrompt: WalkMissPrompt | null;
   walkMissNotice: WalkMissNotice | null;
@@ -459,6 +461,8 @@ export type PalaceStore = {
   dismissWalkSummary: () => void;
   revealWalkAnswer: () => void;
   rateWalkRecall: (rating: RecallRating) => void;
+  /** Take back the walk's last rating: the stop's schedule is restored and it can be rated again. */
+  undoWalkRating: () => void;
   /**
    * Say why the last Again missed: mixed up with another node, or a blank. A confusion pulls
    * both nodes' Distinguisher cards forward and may offer to link the pair.
@@ -988,6 +992,7 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
     walkAnswerRevealed: true,
     walkStepRated: false,
     walkRatingCounts: { ...EMPTY_WALK_RATINGS },
+    walkUndo: null,
     walkSummary: null,
     walkMissPrompt: null,
     walkMissNotice: null,
@@ -2447,6 +2452,48 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
       });
     },
 
+    undoWalkRating() {
+      const { walkUndo: undo, walkOpen, walkSessionId, loci, routes } = get();
+      if (!undo || !walkOpen || undo.sessionId !== walkSessionId) return;
+      const list = walkOrderedLoci(
+        loci.filter((locus) => locus.routeId === undo.locus.routeId),
+        get().walkDirection,
+      );
+      const index = list.findIndex((locus) => locus.id === undo.locus.id);
+      if (index < 0) return;
+      set((state) => ({
+        // Only the schedule goes back: a label or view edited since the rating is kept.
+        loci: state.loci.map((locus) =>
+          locus.id === undo.locus.id ? { ...locus, ...reviewStateOf(undo.locus) } : locus,
+        ),
+        walkIndex: index,
+        walkStepRated: false,
+        walkAnswerRevealed: true,
+        walkRatingCounts: {
+          ...state.walkRatingCounts,
+          [undo.rating]: Math.max(0, state.walkRatingCounts[undo.rating] - 1),
+        },
+        // An Again asked why it missed; that question goes with the rating.
+        walkMissPrompt: undo.rating === "again" && !undo.hadMissPrompt ? null : state.walkMissPrompt,
+        walkUndo: null,
+      }));
+      scheduleDraftSave();
+      // shortcut: the undone rating stays in the analytics log and its counts; this event says so.
+      // Filter it out in the readers of walk_recall_rated if undo is used enough to skew them.
+      void recordAnalytics({
+        eventType: "walk_rating_undone",
+        eventGroup: "review",
+        sessionId: walkSessionId,
+        routeId: undo.locus.routeId,
+        nodeId: undo.locus.nodeId,
+        payload: {
+          rating: undo.rating,
+          locusId: undo.locus.id,
+          routeName: routes.find((route) => route.id === undo.locus.routeId)?.name ?? null,
+        },
+      });
+    },
+
     rateWalkRecall(rating) {
       const context = getWalkContext();
       if (!context.routeId || !context.nodeId) return;
@@ -2503,6 +2550,11 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
           walkRevealLatencyMs: revealLatencyMs,
           walkStepRated: true,
           walkRatingCounts: updatedRatings,
+          // The last step ends the walk with its summary, which an undo would have to unpick.
+          walkUndo:
+            isLastStep || !context.locus
+              ? null
+              : { sessionId, locus: context.locus, rating, hadMissPrompt: state.walkMissPrompt !== null },
           walkMissPrompt: missPrompt ?? state.walkMissPrompt,
           walkMissNotice: missPrompt ? null : state.walkMissNotice,
           walkOpen: isLastStep ? false : state.walkOpen,

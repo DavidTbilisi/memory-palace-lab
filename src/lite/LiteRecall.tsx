@@ -13,7 +13,7 @@ import {
   type NedfCardText,
 } from "../domain/services/nedf";
 import { isDeckPaused } from "../domain/services/reviewDecks";
-import { formatGap, isLearning } from "../domain/services/spacedRepetition";
+import { formatGap, isLearning, reviewStateOf } from "../domain/services/spacedRepetition";
 import { dueStopName, hiddenStopCue } from "../domain/services/walkReveal";
 import { getPalaceRepository } from "../infrastructure/palaceRepositoryProvider";
 import { loadPausedDecks, RECALL_RATING_VALUES } from "../store/palaceStoreHelpers";
@@ -82,6 +82,62 @@ export function LiteRecall({ version }: { version: number }) {
   // On the clock of event.timeStamp (performance.now), which the clicks below stamp.
   const shownAt = useRef(0);
   const revealedAt = useRef(0);
+  // The last rating and the stop as it was before it, so a mis-tap can be taken back.
+  const [undo, setUndo] = useState<{ item: GlobalDueItem; before: Locus; rating: RecallRating; requeued: boolean } | null>(
+    null,
+  );
+
+  const undoRating = async () => {
+    if (!undo || busy || !session) return;
+    setBusy(true);
+    setError(null);
+    const repo = getPalaceRepository();
+    try {
+      const fresh = (await repo.loadPalace(undo.item.palaceId)) ?? session.snapshots.get(undo.item.palaceId)!;
+      // Only the schedule goes back: anything else edited since the rating is kept.
+      const next = {
+        ...fresh,
+        loci: fresh.loci.map((locus) =>
+          locus.id === undo.item.locusId ? { ...locus, ...reviewStateOf(undo.before) } : locus,
+        ),
+      };
+      await repo.savePalace(next);
+      session.snapshots.set(undo.item.palaceId, next);
+      // shortcut: the undone rating stays in the analytics log and its counts; this event says so.
+      await repo.appendAnalyticsEvents([
+        createAnalyticsEvent({
+          eventType: "walk_rating_undone",
+          eventGroup: "review",
+          sessionId,
+          palaceId: undo.item.palaceId,
+          routeId: undo.item.routeId,
+          nodeId: undo.item.nodeId,
+          payload: { rating: undo.rating, locusId: undo.item.locusId, routeName: undo.item.routeName, slot: undo.item.slot },
+        }),
+      ]);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : String(caught));
+      return;
+    } finally {
+      setBusy(false);
+    }
+    // The copy queued for its learning step goes too; it was the last thing added.
+    if (undo.requeued) session.items.pop();
+    setUndo(null);
+    setIndex((i) => i - 1);
+    setRevealed(false);
+    shownAt.current = performance.now();
+  };
+  const undoButton = undo ? (
+    <button
+      type="button"
+      disabled={busy}
+      onClick={() => void undoRating()}
+      className="h-11 self-start rounded-md border border-zinc-700 px-4 text-sm text-zinc-300"
+    >
+      Undo last rating
+    </button>
+  ) : null;
 
   useEffect(() => {
     let live = true;
@@ -91,6 +147,7 @@ export function LiteRecall({ version }: { version: number }) {
       setSession(loaded);
       setIndex(0);
       setRevealed(false);
+      setUndo(null);
       shownAt.current = performance.now();
     });
     return () => {
@@ -113,6 +170,8 @@ export function LiteRecall({ version }: { version: number }) {
         >
           Check again
         </button>
+        {undoButton}
+        {error ? <p className="text-sm text-red-300">{error}</p> : null}
       </div>
     );
   }
@@ -151,7 +210,10 @@ export function LiteRecall({ version }: { version: number }) {
       session.snapshots.set(item.palaceId, next);
       // A card on its learning steps is asked again in this session, after the rest of the queue.
       const schedule = scheduleOf(next.loci.find((locus) => locus.id === item.locusId));
-      if (isLearning(schedule)) session.items.push({ ...item, nextReviewAt: schedule!.nextReviewAt! });
+      const requeued = isLearning(schedule);
+      if (requeued) session.items.push({ ...item, nextReviewAt: schedule!.nextReviewAt! });
+      const before = fresh.loci.find((locus) => locus.id === item.locusId);
+      setUndo(before ? { item, before, rating, requeued } : null);
       await repo.appendAnalyticsEvents([
         createAnalyticsEvent({
           eventType: "walk_recall_rated",
@@ -223,6 +285,7 @@ export function LiteRecall({ version }: { version: number }) {
           Show answer
         </button>
       )}
+      {undoButton}
       {error ? <p className="text-sm text-red-300">{error}</p> : null}
     </div>
   );

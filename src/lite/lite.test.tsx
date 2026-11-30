@@ -164,4 +164,36 @@ describe("recall on the phone", () => {
     expect(passed).not.toHaveProperty("step");
     expect(Date.parse(passed.nextReviewAt!)).toBeGreaterThan(Date.now() + 23 * 3600_000);
   });
+
+  it("takes back a mis-tapped rating: the schedule is restored and the card is asked again", async () => {
+    const repo = getPalaceRepository();
+    const palace = await repo.createPalace("Undo test");
+    const snap = (await repo.loadPalace(palace.id))!;
+    const before = { id: "l8", routeId: "r8", nodeId: "n8", orderIndex: 0, label: "Shelf", repetitions: 3, interval: 15, easeFactor: 2.5, nextReviewAt: "2020-01-01T00:00:00.000Z" };
+    await repo.savePalace({
+      ...snap,
+      nodes: [{ id: "n8", objectId: "o8", title: "Lamp", content: "" } as PalaceSnapshot["nodes"][number]],
+      routes: [{ id: "r8", palaceId: palace.id, name: "Hall", inReview: true }],
+      loci: [before],
+    });
+    const stop = async () => (await repo.loadPalace(palace.id))!.loci[0]!;
+
+    render(<LiteRecall version={0} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Show answer" }));
+    expect(screen.queryByRole("button", { name: "Undo last rating" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Again/ }));
+    await screen.findByText(/^2 of 2/);
+
+    fireEvent.click(screen.getByRole("button", { name: "Undo last rating" }));
+    // Back on the one card, unrevealed, with the copy queued for its learning step gone.
+    await screen.findByText(/^1 of 1/);
+    expect(screen.getByRole("button", { name: "Show answer" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Undo last rating" })).toBeNull();
+    const restored = await stop();
+    expect(restored).toMatchObject(before);
+    expect(restored.step).toBeUndefined();
+    expect(restored.lapses).toBeUndefined();
+    const events = (await repo.listAnalyticsEvents()).filter((event) => event.nodeId === "n8").map((event) => event.eventType);
+    expect(events.sort()).toEqual(["walk_rating_undone", "walk_recall_rated"]);
+  });
 });

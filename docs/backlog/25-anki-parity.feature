@@ -7,8 +7,8 @@
 #   schedules stay in `loci` and its `settings_json`, and one rating function serves the desktop
 #   walk and the phone's Recall.
 # Source: David, 2026-11-30: "I want to have a full replacement of Anki app".
-# Status: in progress. Delivered: quick add (2026-12-01), learning steps (2026-12-01).
-#   Planned, in order: undo a rating; suspend, bury, leech; daily limits; paste or CSV into a
+# Status: in progress. Delivered 2026-12-01: quick add, learning steps, undo a rating.
+#   Planned, in order: suspend, bury, leech; daily limits; paste or CSV into a
 #   route; typed answer; cloze; card templates and reverse cards; .apkg import; FSRS; image
 #   occlusion; card browser; audio.
 
@@ -71,3 +71,27 @@ Feature: Anki parity
   Scenario: A stop placed on the canvas keeps its first review a day later
     Given a stop added by clicking a node in Route mode
     Then it is first due a day later, as before
+
+  # Undo a rating
+
+  Scenario: Take back a mis-tapped rating on the phone
+    Given Recall, just after I rated a card
+    When I press "Undo last rating"
+    Then the card's schedule is what it was before the rating
+    And the card is asked again, unrevealed
+    And a copy queued for its learning step is gone
+
+  Scenario: Take back the last rating in a desktop walk
+    Given a walk that moved on after I rated a stop
+    When I press U or the Undo button
+    Then the stop's schedule is what it was before the rating
+    And the walk is back on that stop, ready to be rated again
+    And the rating no longer counts in the walk's summary
+
+  Scenario: The log says a rating was taken back
+    When a rating is undone
+    Then a "walk_rating_undone" event is recorded beside the rating it takes back
+
+  Scenario: The last stop of a walk cannot be undone
+    Given I rated the last stop and the walk ended with its summary
+    Then Undo is not offered

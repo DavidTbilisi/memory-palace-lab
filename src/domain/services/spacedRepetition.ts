@@ -158,6 +158,17 @@ export function applySm2Schedule<T extends LocusScheduleState>(
   return next;
 }
 
+/**
+ * Everything a rating changes on a stop. Unset fields are explicit `undefined`, so spreading
+ * this over a later version of the stop puts its review state back exactly: an undo.
+ */
+export function reviewStateOf(
+  locus: Locus,
+): Pick<Locus, keyof LocusScheduleState | "slotSchedules"> {
+  const { interval, easeFactor, repetitions, nextReviewAt, lastReviewedAt, step, lapses, slotSchedules } = locus;
+  return { interval, easeFactor, repetitions, nextReviewAt, lastReviewedAt, step, lapses, slotSchedules };
+}
+
 /** How long until a review, as the short label a rating button carries: 10m, 3h, 6d, 4mo, 2y. */
 export function formatGap(fromIso: string, toIso: string): string {
   const minutes = Math.max(1, Math.round((Date.parse(toIso) - Date.parse(fromIso)) / MINUTE_MS));
