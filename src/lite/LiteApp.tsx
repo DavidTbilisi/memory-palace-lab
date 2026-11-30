@@ -1,6 +1,7 @@
-import { Suspense, lazy, useEffect, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useState } from "react";
 import { AlertTriangle, Castle, Check, ChevronLeft, Lightbulb, Loader2, Pencil, RefreshCw } from "lucide-react";
 import type { Palace } from "../domain/entities/types";
+import { useBackButton } from "../hooks/useBackButton";
 import { IS_TAURI_RUNTIME } from "../infrastructure/appUpdater";
 import { getPalaceRepository } from "../infrastructure/palaceRepositoryProvider";
 import { switchToFullApp } from "./liteMode";
@@ -37,6 +38,12 @@ export function LiteApp() {
 
   const open = palaces?.find((palace) => palace.id === openId) ?? null;
 
+  const showScreen = useCallback((screen: { tab: Tab; openId: string | null }) => {
+    setTab(screen.tab);
+    setOpenId(screen.openId);
+  }, []);
+  useBackButton("lite", { tab, openId }, showScreen);
+
   return (
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-zinc-950 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] text-zinc-100">
       <header className="flex items-center gap-2 border-b border-zinc-800 px-2 py-1.5">
@@ -44,7 +51,7 @@ export function LiteApp() {
           <button
             type="button"
             aria-label="Back to palaces"
-            onClick={() => setOpenId(null)}
+            onClick={() => window.history.back()}
             className="flex h-11 w-11 items-center justify-center rounded-md text-zinc-300 active:bg-zinc-800"
           >
             <ChevronLeft className="h-5 w-5" />
