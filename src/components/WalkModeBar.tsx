@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Eye, Footprints } from "lucide-react";
+import { ChevronLeft, ChevronRight, Eye, Footprints, PencilLine } from "lucide-react";
 import { useEffect, useMemo } from "react";
 import { Button } from "./ui/button";
 import { usePalaceStore } from "../store/palaceStore";
@@ -157,6 +157,8 @@ export function WalkModeBar({ onHoverHintChange }: Props) {
   const editorRef = usePalaceStore((s) => s.editorRef);
   const snapshotNodes = usePalaceStore((s) => s.nodes);
   const snapshotEdges = usePalaceStore((s) => s.edges);
+  const startRedraw = usePalaceStore((s) => s.startRedraw);
+  const redrawing = usePalaceStore((s) => s.redraw !== null);
 
   const effectiveRouteId = walkRouteId ?? routes[0]?.id ?? null;
   const currentRouteLoci = useMemo(
@@ -318,6 +320,20 @@ export function WalkModeBar({ onHoverHintChange }: Props) {
               </option>
             ))}
           </select>
+          <Button
+            size="sm"
+            variant="secondary"
+            type="button"
+            disabled={count === 0 || redrawing}
+            onClick={() => effectiveRouteId && startRedraw(effectiveRouteId)}
+            onMouseEnter={() =>
+              onHoverHintChange?.("Redraw: cover the palace, draw this route's stops from memory, then compare and mark each one.")
+            }
+            onMouseLeave={() => onHoverHintChange?.(null)}
+          >
+            <PencilLine className="h-4 w-4" />
+            Redraw
+          </Button>
         </div>
       ) : null}
       {walkOpen ? (

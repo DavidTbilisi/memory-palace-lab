@@ -129,3 +129,9 @@ Distinguishers, and hotspots on the Strength tab.
     were finished, most early closes came within the first four stops, and the queue had grown to nearly every stop, with nothing to
     say whether boredom, tiredness or interruptions caused it. Three small events answer that:
     a daily queue snapshot, energy at the start of a walk, and a one-tap reason when a walk ends early.
+
+22. [Redraw Mode](./22-redraw-mode.feature)
+    Why: a walk shows each stop's cue, so review is flip-and-grade with nothing to make, and the
+    learner said that is what made it boring. Redraw covers the palace, has the route drawn from
+    memory, then lays the drawing over the real palace to mark each stop Right, Missing or Wrong.
+    Drawing is the creative act; the palace stays the answer key.

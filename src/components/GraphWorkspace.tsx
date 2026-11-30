@@ -13,6 +13,7 @@ import { RightPanel } from "./RightPanel";
 import { WalkModeBar } from "./WalkModeBar";
 import { RecallMissPrompt } from "./RecallMissPrompt";
 import { WalkCheckIn } from "./WalkCheckIn";
+import { RedrawOverlay, RedrawResultBanner } from "./RedrawOverlay";
 import { StormBar } from "./StormBar";
 import type { AssessHint } from "./hooks/useAssessHint";
 
@@ -72,6 +73,7 @@ export function GraphWorkspace({
       <WalkModeBar onHoverHintChange={onHoverHintChange} />
       <RecallMissPrompt placement="walk" />
       <WalkCheckIn />
+      <RedrawResultBanner />
       <StormBar />
       <ExternalChangeBanner />
       <ReEncodeBanner />
@@ -90,7 +92,7 @@ export function GraphWorkspace({
       ) : null}
       {currentPalace ? <NextUpCard /> : null}
       {currentPalace ? (
-        <div className="flex min-h-0 flex-1">
+        <div className="relative flex min-h-0 flex-1">
           {dslPaneOpen ? (
             <>
               <div
@@ -115,6 +117,7 @@ export function GraphWorkspace({
             />
           </div>
           {comprehendActive ? <ComprehendOverlay /> : showInspector || routePanelOpen ? <RightPanel /> : null}
+          <RedrawOverlay />
         </div>
       ) : (
         <GraphEmptyState
