@@ -398,4 +398,36 @@ describe("RoutesPanel", () => {
     render(<RoutesPanel />);
     expect(screen.queryByRole("button", { name: /^Start a section/ })).toBeNull();
   });
+
+  it("quick-adds a card as the next stop: a new node under the content, asked by its cue", async () => {
+    const user = userEvent.setup();
+    type Shape = { id: string; x: number; y: number; type: string; meta: Record<string, unknown>; props: { w: number; h: number } };
+    const shapes: Shape[] = [
+      { id: "shape:1", x: 400, y: 0, type: "geo", meta: { mpNodeId: "n1", mpTitle: "Front door" }, props: { w: 180, h: 100 } },
+    ];
+    const editor = {
+      getCurrentPageShapeIds: () => new Set(shapes.map((shape) => shape.id)),
+      getShape: (id: string) => shapes.find((shape) => shape.id === id),
+      getShapePageBounds: (id: string) => {
+        const shape = shapes.find((candidate) => candidate.id === id);
+        return shape ? { x: shape.x, y: shape.y, ...shape.props } : undefined;
+      },
+      createShape: (shape: Shape) => shapes.push(shape),
+    };
+    seed({ editorRef: editor as never });
+    render(<RoutesPanel />);
+
+    await user.type(screen.getByRole("textbox", { name: "Cue for a new stop" }), "Capital of Georgia");
+    await user.type(screen.getByRole("textbox", { name: "Answer for a new stop" }), "Tbilisi{Enter}");
+
+    const made = shapes[1]!;
+    expect(made.meta).toMatchObject({ mpPalaceId: "palace-1", mpTitle: "Tbilisi" });
+    // Under the lowest shape, at the content's left edge.
+    expect([made.x, made.y]).toEqual([400, 140]);
+    const stop = store().loci.find((locus) => locus.nodeId === made.meta.mpNodeId);
+    expect(stop).toMatchObject({ routeId: "route-a", orderIndex: 3, label: "Capital of Georgia" });
+    // Ready for the next card.
+    expect(screen.getByRole("textbox", { name: "Cue for a new stop" })).toHaveFocus();
+    expect(screen.getByRole("textbox", { name: "Answer for a new stop" })).toHaveValue("");
+  });
 });

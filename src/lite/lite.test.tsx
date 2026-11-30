@@ -1,10 +1,11 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import type { GlobalDueItem } from "../domain/services/dueQueue";
+import { buildDueQueue, type GlobalDueItem } from "../domain/services/dueQueue";
 import type { PalaceSnapshot } from "../domain/entities/types";
 import { getPalaceRepository } from "../infrastructure/palaceRepositoryProvider";
 import { INBOX_NAME, loadInboxNotes, splitCapture } from "./inbox";
 import { captureToInbox } from "./inboxCapture";
+import { LiteNotes } from "./LiteNotes";
 import { cardFor, LiteRecall } from "./LiteRecall";
 
 describe("quick capture", () => {
@@ -32,6 +33,37 @@ describe("quick capture", () => {
 
   it("refuses an empty note", async () => {
     await expect(captureToInbox("   \n ")).rejects.toThrow("Write something first.");
+  });
+});
+
+describe("quick add", () => {
+  it("adds a card to the picked route as its next stop, and Recall asks its cue a day later", async () => {
+    const repo = getPalaceRepository();
+    const palace = await repo.createPalace("Capitals");
+    const snap = (await repo.loadPalace(palace.id))!;
+    await repo.savePalace({ ...snap, routes: [{ id: "r-cap", palaceId: palace.id, name: "Europe" }] });
+
+    render(<LiteNotes version={0} />);
+    await screen.findByRole("option", { name: "Capitals › Europe" });
+    fireEvent.change(screen.getByRole("combobox", { name: "Add to" }), { target: { value: "r-cap" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Cue" }), { target: { value: "Capital of Georgia" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Answer" }), { target: { value: "Tbilisi\non the Kura" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add stop" }));
+    await screen.findByText("Added as stop 0 of Europe.");
+
+    // The form is ready for the next card, and the same route is offered again next time.
+    expect(screen.getByRole("textbox", { name: "Cue" })).toHaveValue("");
+    expect(localStorage.getItem("mp.liteAddRoute")).toBe("r-cap");
+
+    const saved = (await repo.loadPalace(palace.id))!;
+    expect(saved.nodes.map((node) => [node.title, node.content])).toEqual([["Tbilisi", "<p>on the Kura</p>"]]);
+    expect(saved.loci).toMatchObject([{ routeId: "r-cap", nodeId: saved.nodes[0]!.id, orderIndex: 0, label: "Capital of Georgia" }]);
+    expect(saved.palace.editorSnapshot).toContain("Tbilisi");
+
+    const tomorrow = new Date(Date.now() + 25 * 3600_000).toISOString();
+    expect(buildDueQueue([saved]).items).toHaveLength(0);
+    const due = buildDueQueue([saved], tomorrow).items;
+    expect(cardFor(due[0]!, saved)).toMatchObject({ cue: "Capital of Georgia", answer: "Tbilisi — on the Kura" });
   });
 });
 

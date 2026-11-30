@@ -1,33 +1,49 @@
 import type { Editor } from "@tldraw/editor";
 import { buildRowsFromShapes } from "../../mcp-server/src/buildRowsFromShapes";
 import { createBaselineSnapshotJson, SnapshotEditor } from "../../mcp-server/src/snapshotEditor";
-import { createGeoMemoryNode } from "../canvas/createMemoryShapes";
+import { createGeoMemoryNode, pointBelowContent } from "../canvas/createMemoryShapes";
+import type { PalaceSnapshot } from "../domain/entities/types";
+import { appendStops } from "../domain/services/routeEditing";
 import { getPalaceRepository } from "../infrastructure/palaceRepositoryProvider";
-import { INBOX_NAME, splitCapture } from "./inbox";
+import { INBOX_NAME, splitCapture, type CaptureRoute } from "./inbox";
 
 /**
- * Save a quick note as a new node in the Inbox palace, without opening its canvas: the palace's
+ * A palace's rows with one more node, made from typed text without opening the canvas: the
  * saved canvas is edited as JSON, the way the command-line tool adds nodes, and the node rows
  * are rebuilt from it. Loaded on demand, since node creation needs tldraw's id helpers.
  */
+async function withNewNode(palaceId: string, text: string): Promise<{ rows: PalaceSnapshot; nodeId: string }> {
+  const snap = await getPalaceRepository().loadPalace(palaceId);
+  if (!snap) throw new Error("The palace could not be opened.");
+  const editor = new SnapshotEditor(snap.palace.editorSnapshot ?? (await createBaselineSnapshotJson()));
+  const canvas = editor as unknown as Editor;
+  const { nodeId } = createGeoMemoryNode(canvas, palaceId, pointBelowContent(canvas), splitCapture(text));
+  return { rows: buildRowsFromShapes(editor, snap.palace, snap.routes, snap.loci), nodeId };
+}
+
+function requireText(text: string): void {
+  if (!splitCapture(text).title) throw new Error("Write something first.");
+}
+
+/** Save a quick note as a new node in the Inbox palace, under the last one. */
 export async function captureToInbox(text: string): Promise<void> {
-  const { title, content } = splitCapture(text);
-  if (!title) throw new Error("Write something first.");
+  requireText(text);
   const repo = getPalaceRepository();
   const inbox =
     (await repo.listPalaces()).find((palace) => palace.name === INBOX_NAME) ??
     (await repo.createPalace(INBOX_NAME));
-  const snap = await repo.loadPalace(inbox.id);
-  if (!snap) throw new Error("The Inbox palace could not be opened.");
+  await repo.savePalace((await withNewNode(inbox.id, text)).rows);
+}
 
-  const editor = new SnapshotEditor(snap.palace.editorSnapshot ?? (await createBaselineSnapshotJson()));
-  // Each note goes under the lowest one, so the Inbox reads top to bottom in capture order.
-  let bottom = 0;
-  for (const id of editor.getCurrentPageShapeIds()) {
-    const bounds = editor.getShapePageBounds(id);
-    if (bounds) bottom = Math.max(bottom, bounds.y + bounds.h);
-  }
-  // The point is the node's centre; a node is 180 × 100.
-  createGeoMemoryNode(editor as unknown as Editor, inbox.id, { x: 90, y: bottom + 40 + 50 }, { title, content });
-  await repo.savePalace(buildRowsFromShapes(editor, snap.palace, snap.routes, snap.loci));
+/**
+ * Save a card as the next stop of a route: the text becomes a new node in the route's palace,
+ * and the cue is the stop's label, which is what a review asks. Returns the stop's number.
+ */
+export async function captureStop(text: string, cue: string, route: CaptureRoute): Promise<number> {
+  requireText(text);
+  const { rows, nodeId } = await withNewNode(route.palaceId, text);
+  if (!rows.routes.some((candidate) => candidate.id === route.routeId)) throw new Error("That route is gone.");
+  const stop = appendStops(rows.loci, route.routeId, [nodeId]).added[0]!;
+  await getPalaceRepository().savePalace({ ...rows, loci: [...rows.loci, { ...stop, label: cue.trim() }] });
+  return rows.loci.filter((locus) => locus.routeId === route.routeId).length;
 }

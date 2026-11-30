@@ -1,11 +1,24 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { MemoryNode } from "../domain/entities/types";
 import { sanitizeContentHtml } from "../components/sanitizeContentHtml";
-import { loadInboxNotes } from "./inbox";
+import { loadCaptureRoutes, loadInboxNotes, type CaptureRoute } from "./inbox";
 import { Loading } from "./Loading";
 
-/** Quick capture into the Inbox palace, and what is already waiting there. */
+const ROUTE_KEY = "mp.liteAddRoute";
+const FIELD =
+  "w-full rounded-md border border-zinc-800 bg-zinc-900 p-3 text-base text-zinc-100 placeholder:text-zinc-600 focus:border-violet-500 focus:outline-none";
+
+/**
+ * Quick add: a card goes straight onto a route as its next stop, a plain note into the Inbox
+ * palace. The form stays put after a save, ready for the next one.
+ */
 export function LiteNotes({ version }: { version: number }) {
+  const [routes, setRoutes] = useState<CaptureRoute[]>([]);
+  // The last route used, so a run of cards for one route needs no picking. "" is the Inbox.
+  const [routeId, setRouteId] = useState(() => localStorage.getItem(ROUTE_KEY) ?? "");
+  const [cue, setCue] = useState("");
+  const [done, setDone] = useState<string | null>(null);
+  const cueRef = useRef<HTMLInputElement>(null);
   const [text, setText] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -25,14 +38,35 @@ export function LiteNotes({ version }: { version: number }) {
     };
   }, [version, saved]);
 
+  useEffect(() => {
+    let live = true;
+    void loadCaptureRoutes().then((loaded) => live && setRoutes(loaded));
+    return () => {
+      live = false;
+    };
+  }, [version]);
+
+  // A remembered route that has since been deleted falls back to the Inbox.
+  const route = routes.find((candidate) => candidate.routeId === routeId) ?? null;
+  const pickRoute = (id: string) => {
+    setRouteId(id);
+    localStorage.setItem(ROUTE_KEY, id);
+  };
+
   const save = async () => {
     setSaving(true);
     setError(null);
+    setDone(null);
     try {
-      const { captureToInbox } = await import("./inboxCapture");
-      await captureToInbox(text);
+      const { captureToInbox, captureStop } = await import("./inboxCapture");
+      if (route) {
+        const number = await captureStop(text, cue, route);
+        setDone(`Added as stop ${number} of ${route.routeName}.`);
+      } else await captureToInbox(text);
       setText("");
+      setCue("");
       setSaved((n) => n + 1);
+      cueRef.current?.focus();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught));
     } finally {
@@ -43,13 +77,38 @@ export function LiteNotes({ version }: { version: number }) {
   return (
     <div className="flex h-full flex-col overflow-y-auto">
       <div className="flex flex-col gap-2 border-b border-zinc-800 p-3">
+        <select
+          value={route ? route.routeId : ""}
+          onChange={(event) => pickRoute(event.target.value)}
+          aria-label="Add to"
+          className={FIELD}
+        >
+          <option value="">Inbox: a note to place later</option>
+          {routes.map((candidate) => (
+            <option key={candidate.routeId} value={candidate.routeId}>
+              {candidate.palaceName} › {candidate.routeName}
+            </option>
+          ))}
+        </select>
+        {route ? (
+          <input
+            ref={cueRef}
+            value={cue}
+            onChange={(event) => setCue(event.target.value)}
+            placeholder="Cue: the question, or the place"
+            aria-label="Cue"
+            className={FIELD}
+          />
+        ) : null}
         <textarea
           value={text}
           onChange={(event) => setText(event.target.value)}
           rows={4}
-          placeholder={"First line is the title.\nThe rest is the note."}
-          aria-label="New note"
-          className="w-full resize-none rounded-md border border-zinc-800 bg-zinc-900 p-3 text-base text-zinc-100 placeholder:text-zinc-600 focus:border-violet-500 focus:outline-none"
+          placeholder={
+            route ? "First line is the answer.\nThe rest is its note." : "First line is the title.\nThe rest is the note."
+          }
+          aria-label={route ? "Answer" : "New note"}
+          className={`${FIELD} resize-none`}
         />
         <div className="flex items-center gap-3">
           <button
@@ -58,9 +117,13 @@ export function LiteNotes({ version }: { version: number }) {
             disabled={saving || !text.trim()}
             className="h-11 rounded-md bg-violet-600 px-5 text-sm font-medium text-white disabled:opacity-40"
           >
-            {saving ? "Saving…" : "Save to Inbox"}
+            {saving ? "Saving…" : route ? "Add stop" : "Save to Inbox"}
           </button>
-          {error ? <span className="text-sm text-red-300">{error}</span> : null}
+          {error ? (
+            <span className="text-sm text-red-300">{error}</span>
+          ) : done ? (
+            <span className="text-sm text-emerald-300">{done}</span>
+          ) : null}
         </div>
       </div>
       <h2 className="px-4 pt-3 text-xs uppercase tracking-wide text-zinc-500">In the Inbox</h2>

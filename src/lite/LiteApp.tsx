@@ -1,5 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useState } from "react";
-import { AlertTriangle, Castle, Check, ChevronLeft, Lightbulb, Loader2, Pencil, RefreshCw } from "lucide-react";
+import { AlertTriangle, Castle, Check, ChevronLeft, Lightbulb, Loader2, Plus, RefreshCw } from "lucide-react";
 import type { Palace } from "../domain/entities/types";
 import { useBackButton } from "../hooks/useBackButton";
 import { IS_TAURI_RUNTIME } from "../infrastructure/appUpdater";
@@ -16,12 +16,12 @@ type Tab = "palaces" | "notes" | "recall";
 
 const TABS: { id: Tab; label: string; icon: typeof Castle }[] = [
   { id: "palaces", label: "Palaces", icon: Castle },
-  { id: "notes", label: "Notes", icon: Pencil },
+  { id: "notes", label: "Add", icon: Plus },
   { id: "recall", label: "Recall", icon: Lightbulb },
 ];
 
 /**
- * The phone app: see the palaces, write notes, recall what is due. Everything else lives in
+ * The phone app: see the palaces, add stops and notes, recall what is due. Everything else lives in
  * the full app, one tap away and kept out of this one's startup.
  */
 export function LiteApp() {

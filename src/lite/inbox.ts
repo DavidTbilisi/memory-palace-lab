@@ -21,6 +21,24 @@ export function splitCapture(text: string): { title: string; content: string } {
   return { title, content };
 }
 
+/** A route a quick stop can be added to. */
+export type CaptureRoute = { palaceId: string; palaceName: string; routeId: string; routeName: string };
+
+/** Every route of every palace, palace by palace, for the quick-add picker. */
+export async function loadCaptureRoutes(): Promise<CaptureRoute[]> {
+  const repo = getPalaceRepository();
+  const palaces = [...(await repo.listPalaces())].sort((a, b) => a.name.localeCompare(b.name));
+  const snaps = await Promise.all(palaces.map((palace) => repo.loadPalace(palace.id)));
+  return snaps.flatMap((snap) =>
+    (snap?.routes ?? []).map((route) => ({
+      palaceId: snap!.palace.id,
+      palaceName: snap!.palace.name,
+      routeId: route.id,
+      routeName: route.name,
+    })),
+  );
+}
+
 /** The Inbox's notes, newest first (each capture lands below the last). */
 export async function loadInboxNotes(): Promise<MemoryNode[]> {
   const repo = getPalaceRepository();

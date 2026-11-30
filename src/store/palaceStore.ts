@@ -26,6 +26,7 @@ import type {
   WalkDirection,
 } from "../domain/entities/types";
 import { buildPalaceSnapshot } from "../canvas/buildPalaceSnapshot";
+import { createGeoMemoryNode, pointBelowContent } from "../canvas/createMemoryShapes";
 import { ensureUniqueMemoryIds } from "../canvas/memoryIds";
 import type { MemoryPalaceMeta } from "../canvas/memoryMeta";
 import { resolveMemoryNodeTitle } from "../canvas/readShapeText";
@@ -382,6 +383,11 @@ export type PalaceStore = {
     nodeIds: string[],
     options?: Pick<AppendStopsOptions, "viewFor">,
   ) => void;
+  /**
+   * Quick add: make a node titled `answer` under the canvas's content and append it to the
+   * route as a stop labelled `cue`, which is what a review asks.
+   */
+  quickAddStop: (routeId: string, cue: string, answer: string) => void;
   moveStop: (locusId: string, toIndex: number) => void;
   removeStop: (locusId: string) => void;
   /** Save, replace, or (with null) remove the view a walk shows at this stop. */
@@ -1450,6 +1456,20 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
     addStopsToActiveRoute(nodeIds, options) {
       const routeId = activeRouteIdOf(get());
       if (routeId) get().addStopsToRoute(routeId, nodeIds, options);
+    },
+
+    quickAddStop(routeId, cue, answer) {
+      const { editorRef, currentPalace } = get();
+      const title = answer.trim();
+      if (!editorRef || !currentPalace || !title) return;
+      const { nodeId } = createGeoMemoryNode(editorRef, currentPalace.id, pointBelowContent(editorRef), {
+        title,
+        // Selecting it would open the inspector and take the focus from the next card.
+        select: false,
+      });
+      get().addStopsToRoute(routeId, [nodeId]);
+      const stop = get().loci.find((locus) => locus.routeId === routeId && locus.nodeId === nodeId);
+      if (stop && cue.trim()) get().updateLocusLabel(stop.id, cue.trim());
     },
 
     addStopsToRoute(routeId, nodeIds, options = {}) {

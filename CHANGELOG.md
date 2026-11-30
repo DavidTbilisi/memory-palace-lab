@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Quick add
+
+- **Add a stop by typing it.** In the Routes tab, the active route has a **Cue** and **Answer** row. Type both and press Enter: the answer becomes a new node under everything on the canvas, added as the route's next stop, and the cue is what a review asks. The cursor goes back to the cue, ready for the next one. Drag the nodes to their places whenever you like.
+- **On the phone, Notes is now Add.** Pick a route, type a cue and an answer, and **Add stop** puts it on that route. The phone remembers the route for the next card. Leave it on **Inbox** for a note to place later, as before.
+- A stop added this way is first asked a day later, like any other new stop.
+
 ### Sync through Google Drive
 
 - **Sign in with Google.** Settings › Sync › **Sign in with Google** keeps your palaces and review schedules in step through a hidden app folder in your Google Drive. Sign in with the same account on each device. There is no passphrase to remember, and the app cannot see anything else in your Drive.
@@ -15,7 +21,7 @@
 - **Phone layout.** The app stays clear of the status and gesture bars. The header is one row that scrolls sideways. The palace list and the side panels slide over the canvas, and a tap beside the palace list closes it. Buttons are finger-sized on touch screens. Settings fit the screen width.
 - **Google sign-in on a phone.** After you pick your account, the browser shows a **Back to Memory Palace Lab** button. Phones offer Google Drive sync only, because a phone app cannot open a folder that Dropbox or Syncthing fills.
 - Phones skip the self-updater: a new version is a new APK.
-- **A light app for the phone.** A phone opens a small app with three tabs: **Palaces** (each palace's picture, to pan and pinch, over its stops and notes, which you can edit), **Notes** (a quick note goes to an **Inbox** palace, to place later on the desktop) and **Recall** (every due stop, one card at a time). It loads about a tenth of the full app's code at startup, and the canvas editor only when you open a palace. **Full app** in its header switches to everything; Settings › **Light app** switches back.
+- **A light app for the phone.** A phone opens a small app with three tabs: **Palaces** (each palace's picture, to pan and pinch, over its stops and notes, which you can edit), **Add** (a new stop goes onto a route, or a quick note to an **Inbox** palace to place later on the desktop) and **Recall** (every due stop, one card at a time). It loads about a tenth of the full app's code at startup, and the canvas editor only when you open a palace. **Full app** in its header switches to everything; Settings › **Light app** switches back.
 - **Recall cards you can read at arm's length.** The cue, the answer and the buttons are larger, and the route and stop being asked are printed large above the cue instead of in small grey text.
 - **The phone's Back button goes back a screen.** It returns to the screen you were on before — out of an open palace, or to the previous tab or page — and closes the app only from the first one.
 - **Stops count from 0.** The first stop of a route is stop 0 everywhere: the Routes panel, the badges on the canvas, route notices, the Review page and the phone. A walk's **Step 1/10** still counts how far through the walk you are.

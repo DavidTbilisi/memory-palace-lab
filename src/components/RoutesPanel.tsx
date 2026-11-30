@@ -297,6 +297,62 @@ function AddSelectedMenu({ routeId, stops }: { routeId: string; stops: Locus[] }
   );
 }
 
+const quickAddInputClass =
+  "h-7 min-w-0 flex-1 rounded border border-zinc-700 bg-zinc-900 px-1.5 text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:ring-1 focus:ring-violet-500";
+
+/**
+ * Type a card and press Enter: the answer becomes a new node under the canvas's content, added
+ * as the route's next stop, and the cue is that stop's label. The focus returns to the cue, so
+ * a run of cards needs no mouse.
+ */
+function QuickAddStop({ routeId }: { routeId: string }) {
+  const quickAddStop = usePalaceStore((s) => s.quickAddStop);
+  const hasCanvas = usePalaceStore((s) => s.editorRef !== null);
+  const [cue, setCue] = useState("");
+  const [answer, setAnswer] = useState("");
+  const cueRef = useRef<HTMLInputElement>(null);
+  return (
+    <form
+      className="mt-1.5 flex gap-1.5"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!answer.trim()) return;
+        quickAddStop(routeId, cue, answer);
+        setCue("");
+        setAnswer("");
+        cueRef.current?.focus();
+      }}
+    >
+      <input
+        ref={cueRef}
+        value={cue}
+        onChange={(event) => setCue(event.target.value)}
+        aria-label="Cue for a new stop"
+        placeholder="Cue"
+        className={quickAddInputClass}
+      />
+      <input
+        value={answer}
+        onChange={(event) => setAnswer(event.target.value)}
+        aria-label="Answer for a new stop"
+        placeholder="Answer ↵"
+        className={quickAddInputClass}
+      />
+      <Button
+        size="sm"
+        type="submit"
+        variant="secondary"
+        className="h-7 px-2"
+        aria-label="Add stop"
+        title="Add as the next stop (Enter)"
+        disabled={!hasCanvas || !answer.trim()}
+      >
+        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+      </Button>
+    </form>
+  );
+}
+
 function StopLabelEditor({
   stop,
   number,
@@ -910,6 +966,7 @@ function RouteCard({
             </Button>
             <AddSelectedMenu routeId={route.id} stops={stops} />
           </div>
+          <QuickAddStop routeId={route.id} />
           {building ? (
             <p className="mt-1.5 text-[11px] leading-4 text-violet-200/80">
               Click nodes on the canvas in walk order
