@@ -9,6 +9,7 @@
     "package:palace-dsl-vscode": "npm --prefix extensions/palace-dsl-vscode run package",
     "preview": "vite preview",
     "tauri": "tauri",
+    "icons": "tauri icon app-icon.json",
     "mcp": "tsx mcp-server/src/index.ts",
     "palace": "tsx mcp-server/src/cli/main.ts",
     "sync:thesystem": "node scripts/sync-thesystem.mjs",

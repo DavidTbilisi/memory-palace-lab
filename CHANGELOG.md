@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### New app icon
+
+- **An archway with a lit path.** The app now has its own icon: a cream archway on slate blue, with a glowing path of three stops leading in. It replaces Tauri's placeholder on Linux, Windows, macOS, and on Android and iOS once those builds exist. On Android the arch is drawn smaller, so round and squircle launchers don't cut off the pillars. To change it, replace `app-icon.png` and `app-icon-android.png`, then run `npm run icons`.
+
 ## v0.26.0 — 2026-11-04
 
 ### What to fix when reviewing again is not working
