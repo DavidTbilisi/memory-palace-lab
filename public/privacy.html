@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Privacy policy · Memory Palace Lab</title>
+    <link rel="icon" type="image/png" href="./app-icon-192.png" />
+    <style>
+      :root { --ink: #042841; --paper: #fbf6ec; --muted: #4b5d6e; --accent: #b37a12; }
+      @media (prefers-color-scheme: dark) {
+        :root { --ink: #f7e3c0; --paper: #04192b; --muted: #a9b6c3; --accent: #f2b84b; }
+      }
+      body { margin: 0; background: var(--paper); color: var(--ink); font: 17px/1.6 system-ui, sans-serif; }
+      main { max-width: 44rem; margin: 0 auto; padding: 3rem 1.5rem 4rem; }
+      .back { display: flex; gap: .6rem; align-items: center; color: var(--ink); text-decoration: none; font-weight: 600; }
+      .back img { width: 32px; height: 32px; }
+      h1 { margin: 1.5rem 0 .25rem; font-size: 2rem; }
+      .date { margin: 0; color: var(--muted); }
+      h2 { margin: 2.25rem 0 .5rem; font-size: 1.2rem; }
+      ul { padding-left: 1.2rem; }
+      li { margin: .3rem 0; }
+      a { color: var(--accent); }
+      code { font-size: .92em; }
+      footer { margin-top: 3rem; color: var(--muted); font-size: .9rem; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <a class="back" href="./about.html"><img src="./app-icon-192.png" alt="" />Memory Palace Lab</a>
+      <h1>Privacy policy</h1>
+      <p class="date">Effective 30 November 2026</p>
+
+      <p>
+        Memory Palace Lab is an app for building and reviewing memory palaces. It is made by
+        DavidTbilisi. This page says what data the app handles, where that data goes, and how to
+        remove it.
+      </p>
+
+      <h2>The short version</h2>
+      <ul>
+        <li>Your palaces, routes, images and review history are stored on your own device.</li>
+        <li>The app has no server. The developer never receives your data.</li>
+        <li>There are no ads, no third-party analytics and no tracking.</li>
+        <li>Data leaves your device only for the three features below, and only when you use them.</li>
+      </ul>
+
+      <h2>What is stored on your device</h2>
+      <p>
+        The desktop app keeps your palaces, routes, images, review schedule and app settings in a
+        database in your user folder. It also records what you do in the app, such as walks and
+        ratings, so the Insights page can show your progress. That record stays in the same local
+        database. The browser version keeps the same data in your browser's storage instead.
+      </p>
+
+      <h2>1. Sync with Google Drive (optional, desktop app)</h2>
+      <p>If you choose <strong>Sign in with Google</strong> in Settings › Sync, the app asks Google for:</p>
+      <ul>
+        <li>
+          <strong>Your email address</strong> (<code>openid</code>, <code>email</code>). The app shows it in
+          Settings so you know which account is syncing. It is not used for anything else.
+        </li>
+        <li>
+          <strong>Its own hidden folder in your Google Drive</strong> (<code>drive.appdata</code>). The app
+          stores its sync files there. It cannot see, open or change any other file in your Drive.
+        </li>
+      </ul>
+      <p>
+        The sync files hold your palaces, their images, their review schedules, and the activity
+        record behind the Insights page. Each file is encrypted with AES-GCM before it leaves your
+        device. File names are IDs, not titles, so palace names do not appear in your Drive. The encryption key is kept in the same hidden folder, so the encryption stops
+        anyone reading the files without your Google account. It does not protect them from someone
+        who can sign in to your Google account.
+      </p>
+      <p>
+        Google gives the app a sign-in token, which is stored only on your device. The app uses it
+        to talk to Google directly. Nothing passes through the developer.
+      </p>
+      <p>
+        Memory Palace Lab's use and transfer of information received from Google APIs to any other
+        app will adhere to the
+        <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>,
+        including the Limited Use requirements. Data from Google is used only to sync your own
+        palaces between your own devices. It is not sold, not used for advertising, not shared with
+        anyone, and not used to train AI models.
+      </p>
+
+      <h2>2. Update checks (desktop app)</h2>
+      <p>
+        The desktop app can check GitHub for a newer version. That request reveals your IP address
+        to GitHub, as any download does. It sends no data about you or your palaces.
+      </p>
+
+      <h2>3. AI encoding suggestions (optional)</h2>
+      <p>
+        If you add your own Anthropic API key in Settings and click the AI suggestion button on a
+        node, the app sends that node's title and text to Anthropic to get a suggested image. It
+        happens only when you click, and only for that node. Anthropic's own privacy policy applies
+        to that request. Without a key, nothing is sent.
+      </p>
+
+      <h2>How to remove your data</h2>
+      <ul>
+        <li><strong>Stop syncing:</strong> Settings › Sync › <strong>Disconnect</strong>. This forgets the Google token on that device. Your palaces stay on the device.</li>
+        <li><strong>Revoke access:</strong> remove Memory Palace Lab at <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>.</li>
+        <li><strong>Delete the synced files:</strong> in Google Drive, open Settings › Manage apps › Memory Palace Lab › Options › <strong>Delete hidden app data</strong>.</li>
+        <li><strong>Delete everything local:</strong> uninstall the app and delete its data folder, or clear the site data in your browser for the browser version.</li>
+      </ul>
+
+      <h2>Children</h2>
+      <p>The app does not knowingly collect data from anyone, children included. It has no accounts of its own.</p>
+
+      <h2>Changes</h2>
+      <p>If this policy changes, the new version will be posted on this page with a new date.</p>
+
+      <h2>Contact</h2>
+      <p>
+        Questions: <a href="https://github.com/DavidTbilisi/memory-palace-lab/issues">open an issue on GitHub</a>.
+      </p>
+
+      <footer><a href="./about.html">About Memory Palace Lab</a></footer>
+    </main>
+  </body>
+</html>

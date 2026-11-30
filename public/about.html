@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Memory Palace Lab</title>
+    <meta name="description" content="Build memory palaces, walk their routes, and review what you placed at each stop." />
+    <link rel="icon" type="image/png" href="./app-icon-192.png" />
+    <style>
+      :root { --ink: #042841; --paper: #fbf6ec; --muted: #4b5d6e; --accent: #b37a12; --card: #fff; }
+      @media (prefers-color-scheme: dark) {
+        :root { --ink: #f7e3c0; --paper: #04192b; --muted: #a9b6c3; --accent: #f2b84b; --card: #0a2a44; }
+      }
+      body { margin: 0; background: var(--paper); color: var(--ink); font: 17px/1.6 system-ui, sans-serif; }
+      main { max-width: 44rem; margin: 0 auto; padding: 3rem 1.5rem 4rem; }
+      header { display: flex; gap: 1.25rem; align-items: center; margin-bottom: 2rem; }
+      header img { width: 96px; height: 96px; }
+      h1 { margin: 0; font-size: 2.1rem; line-height: 1.15; }
+      .tag { margin: .35rem 0 0; color: var(--muted); }
+      h2 { margin: 2.25rem 0 .5rem; font-size: 1.2rem; }
+      ul { padding-left: 1.2rem; }
+      li { margin: .3rem 0; }
+      a { color: var(--accent); }
+      .links { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1rem; }
+      .links a { background: var(--card); border: 1px solid color-mix(in srgb, var(--ink) 18%, transparent);
+        border-radius: .6rem; padding: .55rem .9rem; text-decoration: none; font-weight: 600; }
+      footer { margin-top: 3rem; color: var(--muted); font-size: .9rem; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <img src="./app-icon-192.png" alt="" />
+        <div>
+          <h1>Memory Palace Lab</h1>
+          <p class="tag">Build memory palaces, walk their routes, and review what you placed at each stop.</p>
+        </div>
+      </header>
+
+      <p>
+        Memory Palace Lab is a desktop app for the method of loci. You draw a palace as a map of
+        places, put a vivid image at each stop along a route, then walk the route to recall what
+        you placed there. The app schedules each stop for review just before you are likely to
+        forget it.
+      </p>
+
+      <h2>What it does</h2>
+      <ul>
+        <li>Draw palaces on an open canvas: rooms, stops, and the links between them.</li>
+        <li>Turn a palace into an ordered route and walk it, recalling each stop before you see it.</li>
+        <li>Review on a schedule that brings weak or new stops back first.</li>
+        <li>See which routes and stops are weak, and get a concrete suggestion for fixing each one.</li>
+        <li>Your palaces live on your own device. The app has no account of its own and no server.</li>
+      </ul>
+
+      <h2>Sync between your devices (optional)</h2>
+      <p>
+        If you use the app on more than one machine, you can sign in with Google to sync your
+        palaces and review schedules. The app stores its files, encrypted, in a hidden folder in
+        your own Google Drive that only this app can see. It cannot see anything else in your
+        Drive. The <a href="./privacy.html">privacy policy</a> explains exactly what is stored and
+        how to remove it.
+      </p>
+
+      <h2>Get it</h2>
+      <p>
+        Builds for Linux, Windows and macOS are on the releases page. An Android version is in
+        progress. You can also try it in your browser, where your palaces stay in that browser's
+        storage.
+      </p>
+      <div class="links">
+        <a href="https://github.com/DavidTbilisi/memory-palace-lab/releases/latest">Download</a>
+        <a href="./">Open in the browser</a>
+        <a href="./privacy.html">Privacy policy</a>
+        <a href="https://github.com/DavidTbilisi/memory-palace-lab">Source code</a>
+      </div>
+
+      <footer>
+        Made by DavidTbilisi. Questions or problems:
+        <a href="https://github.com/DavidTbilisi/memory-palace-lab/issues">open an issue on GitHub</a>.
+      </footer>
+    </main>
+  </body>
+</html>
