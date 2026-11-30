@@ -12,7 +12,7 @@ import {
   type TimelineCard,
 } from "../entities/types";
 import { discriminationChoices } from "./confusion";
-import { applySm2Schedule, learningFields, normalizeLocusSchedule } from "./spacedRepetition";
+import { applySm2Schedule, isStopHeld, learningFields, normalizeLocusSchedule } from "./spacedRepetition";
 import { parseTimelineDate } from "./timeline";
 
 export const NEDF_SLOT_LABELS: Record<NedfSlot, string> = {
@@ -179,6 +179,8 @@ export function dueStopCards(
   nowIso = new Date().toISOString(),
 ): StopCard[] {
   const now = Date.parse(nowIso);
+  // A suspended or skipped stop has nothing due, which keeps it out of every queue and count.
+  if (isStopHeld(locus, nowIso)) return [];
   return stopCards(locus, node, nowIso)
     .filter((card) => dueMs(card) <= now)
     .sort((a, b) => dueMs(a) - dueMs(b));

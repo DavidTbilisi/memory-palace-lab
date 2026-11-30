@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
-import type { RecallRating } from "../entities/types";
+import type { Locus, PalaceSnapshot, RecallRating } from "../entities/types";
+import { buildDueQueue } from "./dueQueue";
 import {
   applySm2Schedule,
   defaultLocusSchedule,
   formatGap,
+  isLeech,
   isLearning,
+  isStopHeld,
+  startOfTomorrow,
   newCardSchedule,
   normalizeLocusSchedule,
   type LocusScheduleState,
@@ -63,5 +67,42 @@ describe("formatGap", () => {
     const at = (ms: number) => formatGap(NOW, new Date(Date.parse(NOW) + ms).toISOString());
     const [m, h, d] = [60_000, 3_600_000, 86_400_000];
     expect([at(0), at(10 * m), at(3 * h), at(6 * d), at(120 * d), at(800 * d)]).toEqual(["1m", "10m", "3h", "6d", "4mo", "2y"]);
+  });
+});
+
+describe("suspend, skip and leech", () => {
+  const due: Locus = { id: "l1", routeId: "r1", nodeId: "n1", orderIndex: 0, label: "Door", nextReviewAt: "2020-01-01T00:00:00.000Z" };
+  const queued = (stop: Locus, nowIso = NOW) =>
+    buildDueQueue(
+      [
+        {
+          palace: { id: "p1", name: "Palace" },
+          nodes: [{ id: "n1", objectId: "o1", title: "Kettle", content: "" }],
+          routes: [{ id: "r1", palaceId: "p1", name: "Route" }],
+          loci: [stop],
+        } as unknown as PalaceSnapshot,
+      ],
+      nowIso,
+    ).items.length;
+
+  it("keeps a suspended stop out of the queue until it is resumed", () => {
+    expect(queued(due)).toBe(1);
+    expect(queued({ ...due, suspended: true })).toBe(0);
+    expect(queued({ ...due, suspended: false })).toBe(1);
+  });
+
+  it("keeps a skipped stop out until the next day starts", () => {
+    const until = startOfTomorrow(NOW);
+    const skipped = { ...due, buriedUntil: until };
+    expect(new Date(until).getHours()).toBe(0);
+    expect(Date.parse(until)).toBeGreaterThan(Date.parse(NOW));
+    expect(Date.parse(until) - Date.parse(NOW)).toBeLessThanOrEqual(24 * 3600_000);
+    expect(queued(skipped)).toBe(0);
+    expect(queued(skipped, until)).toBe(1);
+    expect(isStopHeld({ buriedUntil: "not a date" }, NOW)).toBe(false);
+  });
+
+  it("calls a card a leech once it has been failed eight times after being known", () => {
+    expect([isLeech({}), isLeech({ lapses: 7 }), isLeech({ lapses: 8 })]).toEqual([false, false, true]);
   });
 });

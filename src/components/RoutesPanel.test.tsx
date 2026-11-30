@@ -399,6 +399,26 @@ describe("RoutesPanel", () => {
     expect(screen.queryByRole("button", { name: /^Start a section/ })).toBeNull();
   });
 
+  it("suspends a due stop, which drops its due mark, and resumes it", async () => {
+    const user = userEvent.setup();
+    render(<RoutesPanel />);
+    expect(stopRows()[2]).toBe("2Kitchen sinkdue");
+
+    await user.click(screen.getByRole("button", { name: "Suspend stop 2, Kitchen sink" }));
+    expect(store().loci.find((locus) => locus.id === "l3")).toMatchObject({ suspended: true });
+    expect(stopRows()[2]).toBe("2Kitchen sinksuspended");
+
+    await user.click(screen.getByRole("button", { name: "Resume stop 2, Kitchen sink" }));
+    expect(store().loci.find((locus) => locus.id === "l3")!.suspended).toBe(false);
+    expect(stopRows()[2]).toBe("2Kitchen sinkdue");
+  });
+
+  it("marks a stop failed eight times as a leech", () => {
+    seed({ loci: loci.map((locus) => (locus.id === "l2" ? { ...locus, lapses: 8 } : locus)) });
+    render(<RoutesPanel />);
+    expect(stopRows()[1]).toBe("1Coat hook· Hallway mirrorleech");
+  });
+
   it("quick-adds a card as the next stop: a new node under the content, asked by its cue", async () => {
     const user = userEvent.setup();
     type Shape = { id: string; x: number; y: number; type: string; meta: Record<string, unknown>; props: { w: number; h: number } };

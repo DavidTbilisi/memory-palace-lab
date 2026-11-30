@@ -7,8 +7,9 @@
 #   schedules stay in `loci` and its `settings_json`, and one rating function serves the desktop
 #   walk and the phone's Recall.
 # Source: David, 2026-11-30: "I want to have a full replacement of Anki app".
-# Status: in progress. Delivered 2026-12-01: quick add, learning steps, undo a rating.
-#   Planned, in order: suspend, bury, leech; daily limits; paste or CSV into a
+# Status: in progress. Delivered 2026-12-01: quick add, learning steps, undo a rating,
+#   suspend / skip today / leech.
+#   Planned, in order: daily limits; paste or CSV into a
 #   route; typed answer; cloze; card templates and reverse cards; .apkg import; FSRS; image
 #   occlusion; card browser; audio.
 
@@ -95,3 +96,24 @@ Feature: Anki parity
   Scenario: The last stop of a walk cannot be undone
     Given I rated the last stop and the walk ended with its summary
     Then Undo is not offered
+
+  # Suspend, skip today, leech
+
+  Scenario: Suspend a stop
+    Given a due stop
+    When I suspend it from the Routes tab, the Review page, or the phone's Recall
+    Then it is never due: no due mark, no place in the queue, no count toward what is due
+    And a walk of its route still visits it
+    When I resume it in the Routes tab, or on the phone in its palace
+    Then it is due again by its own schedule, which did not move
+
+  Scenario: Skip a stop for today
+    Given a due stop
+    When I press "Skip today" on the Review page or in the phone's Recall
+    Then it leaves the queue without a rating
+    And it is due again when the next day starts
+
+  Scenario: A leech is pointed out
+    Given a card failed 8 times after I had known it
+    Then the Routes tab marks its stop "leech"
+    And the phone's Recall says so on the card and suggests re-encoding or suspending it

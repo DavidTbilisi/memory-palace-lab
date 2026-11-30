@@ -165,6 +165,38 @@ describe("recall on the phone", () => {
     expect(Date.parse(passed.nextReviewAt!)).toBeGreaterThan(Date.now() + 23 * 3600_000);
   });
 
+  it("skips a card until tomorrow or suspends it, without rating it", async () => {
+    const repo = getPalaceRepository();
+    const palace = await repo.createPalace("Hold test");
+    const snap = (await repo.loadPalace(palace.id))!;
+    const node = (id: string, title: string) => ({ id, objectId: `o-${id}`, title, content: "" }) as PalaceSnapshot["nodes"][number];
+    const stop = (id: string, nodeId: string, orderIndex: number, lapses?: number) => ({
+      id, routeId: "r5", nodeId, orderIndex, label: `Place ${orderIndex}`, repetitions: 2, interval: 6,
+      nextReviewAt: `2020-01-0${orderIndex + 1}T00:00:00.000Z`, ...(lapses ? { lapses } : {}),
+    });
+    await repo.savePalace({
+      ...snap,
+      nodes: [node("a", "Lamp"), node("b", "Chair"), node("c", "Rug")],
+      routes: [{ id: "r5", palaceId: palace.id, name: "Hall", inReview: true }],
+      loci: [stop("la", "a", 0), stop("lb", "b", 1, 8), stop("lc", "c", 2)],
+    });
+    const saved = async (id: string) => (await repo.loadPalace(palace.id))!.loci.find((locus) => locus.id === id)!;
+
+    render(<LiteRecall version={0} />);
+    await screen.findByText(/^1 of 3/);
+    fireEvent.click(screen.getByRole("button", { name: "Skip today" }));
+    await screen.findByText(/^1 of 2/);
+    expect(Date.parse((await saved("la")).buriedUntil!)).toBeGreaterThan(Date.now());
+    expect((await saved("la")).repetitions).toBe(2);
+
+    // The second card has been failed eight times: it says so, and can be parked.
+    expect(screen.getByText(/Leech: failed 8 times/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Suspend" }));
+    await screen.findByText(/^1 of 1/);
+    expect(await saved("lb")).toMatchObject({ suspended: true });
+    expect(screen.queryByText(/Leech/)).toBeNull();
+  });
+
   it("takes back a mis-tapped rating: the schedule is restored and the card is asked again", async () => {
     const repo = getPalaceRepository();
     const palace = await repo.createPalace("Undo test");

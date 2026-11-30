@@ -124,4 +124,11 @@ describe("stop settings codec", () => {
     expect(encodeStopSettings({ step: undefined, lapses: 0 })).toBe("{}");
     expect(decodeStopSettings('{"step":"1","lapses":-3}')).toEqual({});
   });
+
+  it("round-trips a suspended stop and a skip, and stores neither when unset", () => {
+    const held = { suspended: true, buriedUntil: "2026-12-02T00:00:00.000Z" };
+    expect(decodeStopSettings(encodeStopSettings(held))).toEqual(held);
+    expect(encodeStopSettings({ suspended: false, buriedUntil: null })).toBe("{}");
+    expect(decodeStopSettings('{"suspended":"yes","buriedUntil":"soon"}')).toEqual({});
+  });
 });

@@ -13,7 +13,7 @@ import {
   type NedfCardText,
 } from "../domain/services/nedf";
 import { isDeckPaused } from "../domain/services/reviewDecks";
-import { formatGap, isLearning, reviewStateOf } from "../domain/services/spacedRepetition";
+import { formatGap, isLeech, isLearning, reviewStateOf, startOfTomorrow } from "../domain/services/spacedRepetition";
 import { dueStopName, hiddenStopCue } from "../domain/services/walkReveal";
 import { getPalaceRepository } from "../infrastructure/palaceRepositoryProvider";
 import { loadPausedDecks, RECALL_RATING_VALUES } from "../store/palaceStoreHelpers";
@@ -128,12 +128,44 @@ export function LiteRecall({ version }: { version: number }) {
     setRevealed(false);
     shownAt.current = performance.now();
   };
+  /** Take the card shown out of this session and out of review: until tomorrow, or until resumed. */
+  const hold = async (held: GlobalDueItem, change: Pick<Locus, "suspended" | "buriedUntil">) => {
+    if (busy || !session) return;
+    setBusy(true);
+    setError(null);
+    const repo = getPalaceRepository();
+    try {
+      const fresh = (await repo.loadPalace(held.palaceId)) ?? session.snapshots.get(held.palaceId)!;
+      const next = {
+        ...fresh,
+        loci: fresh.loci.map((locus) => (locus.id === held.locusId ? { ...locus, ...change } : locus)),
+      };
+      await repo.savePalace(next);
+      session.snapshots.set(held.palaceId, next);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : String(caught));
+      return;
+    } finally {
+      setBusy(false);
+    }
+    // The stop is out, so every card of it still queued goes: this one and any after it.
+    setSession(
+      (current) =>
+        current && {
+          ...current,
+          items: current.items.filter((queued, at) => at < index || queued.locusId !== held.locusId),
+        },
+    );
+    setUndo(null);
+    setRevealed(false);
+    shownAt.current = performance.now();
+  };
   const undoButton = undo ? (
     <button
       type="button"
       disabled={busy}
       onClick={() => void undoRating()}
-      className="h-11 self-start rounded-md border border-zinc-700 px-4 text-sm text-zinc-300"
+      className="h-11 rounded-md border border-zinc-700 px-4 text-sm text-zinc-300"
     >
       Undo last rating
     </button>
@@ -285,7 +317,30 @@ export function LiteRecall({ version }: { version: number }) {
           Show answer
         </button>
       )}
-      {undoButton}
+      {isLeech(scheduleOf(stop)) ? (
+        <p className="text-sm text-amber-300">
+          Leech: failed {scheduleOf(stop)!.lapses} times after you knew it. Re-encode it on the desktop, or suspend it.
+        </p>
+      ) : null}
+      <div className="flex flex-wrap gap-2">
+        {undoButton}
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void hold(item, { buriedUntil: startOfTomorrow() })}
+          className="h-11 rounded-md border border-zinc-700 px-4 text-sm text-zinc-300"
+        >
+          Skip today
+        </button>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void hold(item, { suspended: true })}
+          className="h-11 rounded-md border border-zinc-700 px-4 text-sm text-zinc-300"
+        >
+          Suspend
+        </button>
+      </div>
       {error ? <p className="text-sm text-red-300">{error}</p> : null}
     </div>
   );

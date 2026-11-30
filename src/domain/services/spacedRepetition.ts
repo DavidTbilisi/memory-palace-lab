@@ -37,6 +37,30 @@ export function newCardSchedule(nowIso = new Date().toISOString()): LocusSchedul
   return { ...defaultLocusSchedule(nowIso), nextReviewAt: nowIso, step: 0 };
 }
 
+/** A card failed this often after being known is a leech: it costs more reviews than it is worth as it stands. */
+export const LEECH_LAPSES = 8;
+
+export function isLeech(schedule: Pick<LocusScheduleState, "lapses"> | null | undefined): boolean {
+  return (schedule?.lapses ?? 0) >= LEECH_LAPSES;
+}
+
+/** A stop taken out of review for now: suspended, or skipped until a time that has not come. */
+export function isStopHeld(
+  locus: Pick<Locus, "suspended" | "buriedUntil">,
+  nowIso = new Date().toISOString(),
+): boolean {
+  if (locus.suspended === true) return true;
+  const until = locus.buriedUntil ? Date.parse(locus.buriedUntil) : Number.NaN;
+  return until > Date.parse(nowIso);
+}
+
+/** The start of the next day on this device's clock: when a stop skipped today is due again. */
+export function startOfTomorrow(nowIso = new Date().toISOString()): string {
+  const day = new Date(nowIso);
+  day.setHours(24, 0, 0, 0);
+  return day.toISOString();
+}
+
 /** Whether a card is on its learning steps, repeated within the day. */
 export function isLearning(schedule: Pick<LocusScheduleState, "step"> | null | undefined): boolean {
   return validStep(schedule?.step) !== undefined;

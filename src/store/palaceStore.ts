@@ -458,6 +458,14 @@ export type PalaceStore = {
     targets: { palaceId: string; locusIds?: string[] }[],
     nextReviewAt: string,
   ) => Promise<void>;
+  /**
+   * Takes stops in any palace out of review or puts them back: `suspended` parks a stop until
+   * it is resumed, `buriedUntil` skips it until that time. Stored like `rescheduleStops`.
+   */
+  holdStops: (
+    targets: { palaceId: string; locusIds?: string[] }[],
+    hold: Pick<Locus, "suspended" | "buriedUntil">,
+  ) => Promise<void>;
   dismissWalkSummary: () => void;
   revealWalkAnswer: () => void;
   rateWalkRecall: (rating: RecallRating) => void;
@@ -782,6 +790,57 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
       count: list.length,
       stepIndex: walkIndex,
     };
+  };
+
+  /**
+   * Change stops in any palace: the listed stops, or every stop of a palace given without
+   * `locusIds`. The open palace takes it like a recall rating (in memory, then a draft);
+   * others are rewritten on disk, and in their saved draft if they have one.
+   */
+  const editStops = async (
+    targets: { palaceId: string; locusIds?: string[] }[],
+    change: (locus: Locus) => Locus,
+    failure: string,
+  ) => {
+    // null: every stop of the palace.
+    const idsByPalace = new Map<string, Set<string> | null>();
+    for (const { palaceId, locusIds } of targets) {
+      const ids = idsByPalace.get(palaceId);
+      if (!locusIds || ids === null) {
+        idsByPalace.set(palaceId, null);
+        continue;
+      }
+      idsByPalace.set(palaceId, new Set([...(ids ?? []), ...locusIds]));
+    }
+    const apply = (loci: Locus[], ids: Set<string> | null) =>
+      loci.map((locus) => (!ids || ids.has(locus.id) ? change(locus) : locus));
+
+    for (const [palaceId, ids] of idsByPalace) {
+      if (palaceId === get().currentPalace?.id) {
+        set((state) => ({ loci: apply(state.loci, ids) }));
+        // Same path a recall rating takes; without a canvas there is no
+        // draft to write, so fall through and rewrite it on disk.
+        if (get().editorRef) {
+          scheduleDraftSave();
+          continue;
+        }
+      }
+      try {
+        const snap = await repo.loadPalace(palaceId);
+        if (!snap) continue;
+        await repo.savePalace({ ...snap, loci: apply(snap.loci, ids) });
+      } catch (error) {
+        reportError(failure, error);
+        continue;
+      }
+      const draft = loadPalaceDraft(palaceId);
+      if (draft) {
+        savePalaceDraft(
+          { ...draft.snapshot, loci: apply(draft.snapshot.loci, ids) },
+          draft.savedAt,
+        );
+      }
+    }
   };
 
   const resolveNodeTitleForAnalytics = (nodeId: string | null) => {
@@ -2352,16 +2411,6 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
     },
 
     async rescheduleStops(targets, nextReviewAt) {
-      // null: every stop of the palace.
-      const idsByPalace = new Map<string, Set<string> | null>();
-      for (const { palaceId, locusIds } of targets) {
-        const ids = idsByPalace.get(palaceId);
-        if (!locusIds || ids === null) {
-          idsByPalace.set(palaceId, null);
-          continue;
-        }
-        idsByPalace.set(palaceId, new Set([...(ids ?? []), ...locusIds]));
-      }
       // A stop's NEDF cards with a schedule of their own move with it; the
       // others already follow the stop's schedule.
       const moveCards = (slotSchedules: Locus["slotSchedules"]) =>
@@ -2372,45 +2421,21 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
             schedule && { ...schedule, nextReviewAt },
           ]),
         ) as Locus["slotSchedules"]);
-      const reschedule = (loci: Locus[], ids: Set<string> | null) =>
-        loci.map((locus) =>
-          !ids || ids.has(locus.id)
-            ? {
-                ...locus,
-                nextReviewAt,
-                ...(locus.slotSchedules
-                  ? { slotSchedules: moveCards(locus.slotSchedules) }
-                  : {}),
-              }
-            : locus,
-        );
+      await editStops(
+        targets,
+        (locus) => ({
+          ...locus,
+          nextReviewAt,
+          ...(locus.slotSchedules
+            ? { slotSchedules: moveCards(locus.slotSchedules) }
+            : {}),
+        }),
+        "Setting the review time failed",
+      );
+    },
 
-      for (const [palaceId, ids] of idsByPalace) {
-        if (palaceId === get().currentPalace?.id) {
-          set((state) => ({ loci: reschedule(state.loci, ids) }));
-          // Same path a recall rating takes; without a canvas there is no
-          // draft to write, so fall through and rewrite it on disk.
-          if (get().editorRef) {
-            scheduleDraftSave();
-            continue;
-          }
-        }
-        try {
-          const snap = await repo.loadPalace(palaceId);
-          if (!snap) continue;
-          await repo.savePalace({ ...snap, loci: reschedule(snap.loci, ids) });
-        } catch (error) {
-          reportError("Setting the review time failed", error);
-          continue;
-        }
-        const draft = loadPalaceDraft(palaceId);
-        if (draft) {
-          savePalaceDraft(
-            { ...draft.snapshot, loci: reschedule(draft.snapshot.loci, ids) },
-            draft.savedAt,
-          );
-        }
-      }
+    async holdStops(targets, hold) {
+      await editStops(targets, (locus) => ({ ...locus, ...hold }), "Changing the stop failed");
     },
 
     dismissWalkSummary() {

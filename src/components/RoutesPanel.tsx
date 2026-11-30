@@ -9,6 +9,8 @@ import {
   GripVertical,
   MoreHorizontal,
   MousePointerClick,
+  Pause,
+  Play,
   Plus,
   SeparatorHorizontal,
   X,
@@ -25,7 +27,9 @@ import {
 import { captureStopView, memoryNodeCenter, selectedMemoryNodePoints } from "../canvas/routeCanvas";
 import { ROUTE_COLORS, type Locus, type MemoryRoute, type RouteDirection } from "../domain/entities/types";
 import { cardLookup, countDueLoci, isRouteInReview } from "../domain/services/dueQueue";
+import { stopCards } from "../domain/services/nedf";
 import { SECTIONED_ROUTE_STOPS } from "../domain/services/routeSections";
+import { isStopHeld, LEECH_LAPSES } from "../domain/services/spacedRepetition";
 import {
   ROUTE_COLOR_HEX,
   STOP_ORDER_LABELS,
@@ -557,6 +561,7 @@ function StopList({
   infoFor: (nodeId: string) => StopInfo;
 }) {
   const setStopSection = usePalaceStore((s) => s.setStopSection);
+  const holdStops = usePalaceStore((s) => s.holdStops);
   const nodes = usePalaceStore((s) => s.nodes);
   const cardsOf = useMemo(() => cardLookup(nodes), [nodes]);
   const [editingSectionId, setEditingSectionId] = useState<string | null>(null);
@@ -623,6 +628,8 @@ function StopList({
         const custom = stop.label.trim().length > 0;
         const current = currentIndex === index;
         const due = reviewed && countDueLoci([stop], nowIso, cardsOf) > 0;
+        const held = isStopHeld(stop, nowIso);
+        const lapses = Math.max(...stopCards(stop, cardsOf(stop.nodeId), nowIso).map((card) => card.schedule.lapses ?? 0));
         const section = stop.section?.trim() ? stop : null;
         return (
           <Fragment key={stop.id}>
@@ -718,6 +725,32 @@ function StopList({
               {due ? (
                 <span className="shrink-0 rounded bg-amber-500/15 px-1 text-[10px] font-medium text-amber-300">due</span>
               ) : null}
+              {held ? (
+                <span className="shrink-0 rounded bg-zinc-700/40 px-1 text-[10px] font-medium text-zinc-400">
+                  {stop.suspended ? "suspended" : "skipped"}
+                </span>
+              ) : null}
+              {lapses >= LEECH_LAPSES ? (
+                <span
+                  title={`Failed ${lapses} times after you knew it. Re-encode it, or suspend it.`}
+                  className="shrink-0 rounded bg-rose-500/15 px-1 text-[10px] font-medium text-rose-300"
+                >
+                  leech
+                </span>
+              ) : null}
+              <button
+                type="button"
+                aria-label={`${held ? "Resume" : "Suspend"} stop ${index}, ${missing ? "missing node" : label}`}
+                aria-pressed={held}
+                title={held ? "Put this stop back in review" : "Suspend: never due until you resume it. Walks still visit it."}
+                onClick={() => {
+                  const palaceId = usePalaceStore.getState().currentPalace?.id;
+                  if (palaceId) void holdStops([{ palaceId, locusIds: [stop.id] }], { suspended: !held, buriedUntil: null });
+                }}
+                className="rounded p-0.5 text-zinc-600 hover:bg-zinc-800 hover:text-zinc-200 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-violet-500"
+              >
+                {held ? <Play className="h-3.5 w-3.5" aria-hidden="true" /> : <Pause className="h-3.5 w-3.5" aria-hidden="true" />}
+              </button>
               {sectionable && !section ? (
                 <button
                   type="button"

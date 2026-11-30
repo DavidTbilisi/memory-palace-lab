@@ -4,6 +4,7 @@ import type { MemoryPalaceMeta } from "../canvas/memoryMeta";
 import { isMemoryNodeShape } from "../canvas/memoryNodeShape";
 import { sanitizeContentHtml } from "../components/sanitizeContentHtml";
 import type { MemoryNode } from "../domain/entities/types";
+import { isStopHeld } from "../domain/services/spacedRepetition";
 import { walkOrderedLoci } from "../domain/services/walkService";
 import { usePalaceStore } from "../store/palaceStore";
 import { Loading } from "./Loading";
@@ -22,7 +23,16 @@ async function saveNote(nodeId: string, html: string): Promise<void> {
   await usePalaceStore.getState().saveCurrent();
 }
 
-type Row = { key: string; number: number | null; label: string; node: MemoryNode };
+/** `heldStopId` is set on a stop that is suspended or skipped, which the row can put back in review. */
+type Row = { key: string; number: number | null; label: string; node: MemoryNode; heldStopId?: string };
+
+/** Put a suspended or skipped stop back in review, saved so Recall sees it. */
+async function resumeStop(locusId: string): Promise<void> {
+  const palaceId = usePalaceStore.getState().currentPalace?.id;
+  if (!palaceId) return;
+  await usePalaceStore.getState().holdStops([{ palaceId, locusIds: [locusId] }], { suspended: false, buriedUntil: null });
+  await usePalaceStore.getState().saveCurrent();
+}
 
 /** One palace: its picture (pan and pinch only) over its stops, route by route, with their notes. */
 export function LitePalaceView({ palaceId }: { palaceId: string }) {
@@ -51,7 +61,13 @@ export function LitePalaceView({ palaceId }: { palaceId: string }) {
         const node = byId.get(locus.nodeId);
         if (!node) return;
         placed.add(node.id);
-        rows.push({ key: locus.id, number: i, label: locus.label, node });
+        rows.push({
+          key: locus.id,
+          number: i,
+          label: locus.label,
+          node,
+          ...(isStopHeld(locus) ? { heldStopId: locus.id } : {}),
+        });
       });
       if (rows.length > 0) out.push({ title: route.name, rows });
     }
@@ -147,6 +163,7 @@ function StopRow({ row, onFocus }: { row: Row; onFocus: () => void }) {
           ) : null}
           <span className="block text-sm text-zinc-100">{node.title}</span>
         </span>
+        {row.heldStopId ? <span className="text-xs text-amber-300/80">suspended</span> : null}
         {node.content && !open ? <span className="text-xs text-zinc-600">note</span> : null}
       </button>
       {open ? (
@@ -194,6 +211,15 @@ function StopRow({ row, onFocus }: { row: Row; onFocus: () => void }) {
               >
                 {html.trim() ? "Edit note" : "Add note"}
               </button>
+              {row.heldStopId ? (
+                <button
+                  type="button"
+                  onClick={() => void resumeStop(row.heldStopId!)}
+                  className="ml-2 mt-2 h-10 rounded-md border border-zinc-700 px-4 text-sm text-zinc-200"
+                >
+                  Resume reviews
+                </button>
+              ) : null}
             </>
           )}
         </div>

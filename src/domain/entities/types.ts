@@ -206,6 +206,10 @@ export interface Locus {
   step?: number;
   /** How often the stop's own card was failed after it had been known. */
   lapses?: number;
+  /** Parked: never due until resumed. A walk of its route still visits it. */
+  suspended?: boolean;
+  /** Skipped: not due before this time (the start of the next day when "Skip today" was used). */
+  buriedUntil?: string | null;
   /** What a walk shows at this stop; without one it zooms to the node. */
   view?: StopView | null;
   /** Starts a named section of the route at this stop. */
