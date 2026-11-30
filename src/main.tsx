@@ -28,18 +28,6 @@ if (IS_TAURI_RUNTIME) {
   }
 }
 
-if (import.meta.env.DEV && !lite) {
-  void Promise.all([import("./store/palaceStore"), import("./store/syncStore")]).then(
-    ([{ usePalaceStore }, { useSyncStore }]) => {
-      (window as { __mp_store?: typeof usePalaceStore }).__mp_store = usePalaceStore;
-      // Sync is driven from Settings by hand, which makes the two-device check in
-      // scripts/two-device-sync/ unrunnable without a handle on the store: the vault folder and
-      // passphrase have to be typed into a native dialog that no test can reach.
-      (window as { __mp_sync_store?: typeof useSyncStore }).__mp_sync_store = useSyncStore;
-    },
-  );
-}
-
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <Suspense fallback={null}>

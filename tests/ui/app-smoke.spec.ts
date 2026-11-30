@@ -102,6 +102,8 @@ test("shell pages and layout workflow", async ({ page }) => {
 
 test("command palette opens pages and runs graph actions", async ({ page }) => {
   await page.goto("/");
+  // The app is its own chunk, loaded after the page: a shortcut pressed before it renders is lost.
+  await expect(page.getByText("Memory Palace Lab").first()).toBeVisible();
 
   await page.keyboard.press("Control+K");
   await expect(page.getByLabel("Command palette search")).toBeVisible();

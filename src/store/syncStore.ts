@@ -426,3 +426,10 @@ export const useSyncStore = create<SyncStore>((set, get) => ({
     set({ report: null, garbage: null });
   },
 }));
+
+// Sync is driven from Settings by hand, which makes the two-device check in
+// scripts/two-device-sync/ unrunnable without a handle on the store: the vault folder and
+// passphrase have to be typed into a native dialog that no test can reach.
+if (import.meta.env.DEV) {
+  (window as { __mp_sync_store?: typeof useSyncStore }).__mp_sync_store = useSyncStore;
+}

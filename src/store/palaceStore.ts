@@ -2848,3 +2848,9 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
     },
   };
 });
+
+// The UI specs read the store through this handle. Set here, as the store is created, so it
+// exists as soon as the app's chunk has loaded, however late that is.
+if (import.meta.env.DEV) {
+  (window as { __mp_store?: typeof usePalaceStore }).__mp_store = usePalaceStore;
+}
