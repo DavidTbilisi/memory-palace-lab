@@ -16,6 +16,7 @@
 - **Google sign-in on a phone.** After you pick your account, the browser shows a **Back to Memory Palace Lab** button. Phones offer Google Drive sync only, because a phone app cannot open a folder that Dropbox or Syncthing fills.
 - Phones skip the self-updater: a new version is a new APK.
 - **A light app for the phone.** A phone opens a small app with three tabs: **Palaces** (each palace's picture, to pan and pinch, over its stops and notes, which you can edit), **Notes** (a quick note goes to an **Inbox** palace, to place later on the desktop) and **Recall** (every due stop, one card at a time). It loads about a tenth of the full app's code at startup, and the canvas editor only when you open a palace. **Full app** in its header switches to everything; Settings › **Light app** switches back.
+- **Recall cards you can read at arm's length.** The cue, the answer and the buttons are larger, and the route and stop being asked are printed large above the cue instead of in small grey text.
 - Setup for builders: `npx tauri android build --apk` needs the Android SDK, NDK and JDK 21, with `ANDROID_HOME`, `NDK_HOME` and `JAVA_HOME` set. On Windows, build with the MSVC toolchain.
 
 ### New app icon

@@ -174,15 +174,18 @@ export function LiteRecall({ version }: { version: number }) {
 
   return (
     <div className="flex h-full flex-col gap-4 overflow-y-auto p-4">
-      <p className="text-xs text-zinc-500">
-        {index + 1} of {session.items.length} · {item.palaceName} · {item.routeName} ·{" "}
-        {dueStopName(item.locusLabel, item.slot, item.stopNumber)}
+      <p className="text-sm text-zinc-400">
+        {index + 1} of {session.items.length} · {item.palaceName}
       </p>
-      <p className="text-lg text-zinc-100">{card.cue || hiddenStopCue(item.locusLabel)}</p>
-      <p className="text-sm text-zinc-400">{card.prompt}</p>
+      {/* Which stop is asked: the one thing an unlabelled stop's card cannot be answered without. */}
+      <p className="text-xl font-medium text-zinc-100">
+        {item.routeName} · {dueStopName(item.locusLabel, item.slot, item.stopNumber)}
+      </p>
+      <p className="text-2xl leading-snug text-zinc-100">{card.cue || hiddenStopCue(item.locusLabel)}</p>
+      <p className="text-base text-zinc-300">{card.prompt}</p>
       {revealed ? (
         <>
-          <p className="rounded-md border border-zinc-800 bg-zinc-900 p-3 text-base text-zinc-100">{card.answer}</p>
+          <p className="rounded-md border border-zinc-800 bg-zinc-900 p-4 text-xl leading-relaxed text-zinc-100">{card.answer}</p>
           <div className="mt-auto grid grid-cols-4 gap-2">
             {RATINGS.map(({ rating, label, tone }) => (
               <button
@@ -190,7 +193,7 @@ export function LiteRecall({ version }: { version: number }) {
                 type="button"
                 disabled={busy}
                 onClick={(event) => void rate(rating, event.timeStamp)}
-                className={`h-12 rounded-md text-sm font-medium ${tone}`}
+                className={`h-12 rounded-md text-base font-medium ${tone}`}
               >
                 {label}
               </button>
@@ -201,7 +204,7 @@ export function LiteRecall({ version }: { version: number }) {
         <button
           type="button"
           onClick={(event) => reveal(event.timeStamp)}
-          className="mt-auto h-12 rounded-md bg-violet-600 text-sm font-medium text-white"
+          className="mt-auto h-12 rounded-md bg-violet-600 text-base font-medium text-white"
         >
           Show answer
         </button>
