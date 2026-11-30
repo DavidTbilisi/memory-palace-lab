@@ -1,0 +1,98 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import type { GlobalDueItem } from "../domain/services/dueQueue";
+import type { PalaceSnapshot } from "../domain/entities/types";
+import { getPalaceRepository } from "../infrastructure/palaceRepositoryProvider";
+import { INBOX_NAME, loadInboxNotes, splitCapture } from "./inbox";
+import { captureToInbox } from "./inboxCapture";
+import { cardFor, LiteRecall } from "./LiteRecall";
+
+describe("quick capture", () => {
+  it("takes the first line as the title and escapes the rest", () => {
+    expect(splitCapture("  Kitchen \n\nknife <sharp>\n& block ")).toEqual({
+      title: "Kitchen",
+      content: "<p>knife &lt;sharp&gt;</p><p>&amp; block</p>",
+    });
+  });
+
+  it("files notes into one Inbox palace, newest first, without opening its canvas", async () => {
+    await captureToInbox("First\nwith a note");
+    await captureToInbox("Second");
+    const inboxes = (await getPalaceRepository().listPalaces()).filter((p) => p.name === INBOX_NAME);
+    expect(inboxes).toHaveLength(1);
+    const notes = await loadInboxNotes();
+    expect(notes.map((n) => [n.title, n.content])).toEqual([
+      ["Second", ""],
+      ["First", "<p>with a note</p>"],
+    ]);
+    // The canvas the desktop opens holds the same nodes.
+    const snap = await getPalaceRepository().loadPalace(inboxes[0].id);
+    expect(snap!.palace.editorSnapshot).toContain("with a note");
+  });
+
+  it("refuses an empty note", async () => {
+    await expect(captureToInbox("   \n ")).rejects.toThrow("Write something first.");
+  });
+});
+
+const item = (over: Partial<GlobalDueItem> = {}): GlobalDueItem => ({
+  palaceId: "p1",
+  palaceName: "Palace",
+  routeId: "r1",
+  routeName: "Route",
+  nodeId: "n1",
+  locusId: "l1",
+  locusLabel: "Door",
+  nodeTitle: "Kettle",
+  nextReviewAt: "2020-01-01T00:00:00.000Z",
+  slot: null,
+  dueCards: 1,
+  stopNumber: 1,
+  ...over,
+});
+
+const snapWith = (node: Partial<PalaceSnapshot["nodes"][number]>): PalaceSnapshot =>
+  ({
+    palace: { id: "p1", name: "Palace", createdAt: "" },
+    canvasObjects: [],
+    nodes: [{ id: "n1", objectId: "o1", title: "Kettle", content: "<p>boils <b>water</b></p>", ...node }],
+    edges: [],
+    routes: [],
+    loci: [],
+  }) as unknown as PalaceSnapshot;
+
+describe("recall cards", () => {
+  it("asks for the stop by its place and answers with the node and its note", () => {
+    expect(cardFor(item(), snapWith({}))).toMatchObject({ cue: "Door", answer: "Kettle — boils water" });
+  });
+
+  it("asks an NEDF card's own question", () => {
+    const card = cardFor(item({ slot: "essence" }), snapWith({ nedf: { essence: "makes tea water hot" } }));
+    expect(card).toMatchObject({ cue: "makes tea water hot", answer: "Kettle" });
+  });
+});
+
+describe("recall on the phone", () => {
+  it("rates a due stop, saves its schedule, and counts the review", async () => {
+    const repo = getPalaceRepository();
+    const palace = await repo.createPalace("Recall test");
+    const snap = (await repo.loadPalace(palace.id))!;
+    await repo.savePalace({
+      ...snap,
+      nodes: [{ id: "n9", objectId: "o9", title: "Lamp", content: "" } as PalaceSnapshot["nodes"][number]],
+      routes: [{ id: "r9", palaceId: palace.id, name: "Hall", inReview: true }],
+      loci: [{ id: "l9", routeId: "r9", nodeId: "n9", orderIndex: 0, label: "Shelf", nextReviewAt: "2020-01-01T00:00:00.000Z" }],
+    });
+
+    render(<LiteRecall version={0} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Show answer" }));
+    fireEvent.click(screen.getByRole("button", { name: "Good" }));
+    await screen.findByText(/Nothing else is due/);
+
+    const saved = (await repo.loadPalace(palace.id))!.loci[0];
+    expect(Date.parse(saved.nextReviewAt!)).toBeGreaterThan(Date.now());
+    const events = await repo.listAnalyticsEvents();
+    expect(events.some((e) => e.eventType === "walk_recall_rated" && e.nodeId === "n9")).toBe(true);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Check again" })).toBeTruthy());
+  });
+});

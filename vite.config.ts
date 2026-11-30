@@ -16,6 +16,11 @@ function sanitizeChunkName(value: string) {
 
 function vendorChunkName(id: string) {
   const normalized = id.replace(/\\/g, "/");
+  // Vite's dynamic-import helper otherwise lands in whichever vendor chunk needs it first
+  // (tldraw), and the entry then loads that whole chunk just to call it.
+  if (normalized.includes("vite/preload-helper") || normalized.includes("commonjsHelpers")) {
+    return "vite-helpers";
+  }
   const nodeModulesIndex = normalized.lastIndexOf("/node_modules/");
   if (nodeModulesIndex === -1) return null;
 

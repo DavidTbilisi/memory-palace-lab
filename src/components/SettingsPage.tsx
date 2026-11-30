@@ -9,12 +9,15 @@ import {
   Map,
   RefreshCw,
   Settings2,
+  Smartphone,
   Target,
 } from "lucide-react";
 import { SettingsSyncSection } from "./SettingsSyncSection";
+import { switchToFullApp } from "../lite/liteMode";
 import { APP_VERSION } from "../appVersion";
 import { SHORTCUTS, formatShortcut } from "../content/shortcuts";
 import {
+  IS_MOBILE,
   IS_TAURI_RUNTIME,
   checkForUpdate,
   downloadAndInstallUpdate,
@@ -276,6 +279,17 @@ export function SettingsPage() {
       </div>
 
       <div className="grid grid-cols-1 gap-4 overflow-y-auto pt-4 lg:grid-cols-2">
+        {IS_MOBILE ? (
+          <Section
+            icon={Smartphone}
+            title="Light app"
+            blurb="This phone is showing the full app. The light app has only palaces, notes and recall, and opens much faster."
+          >
+            <Button size="sm" type="button" onClick={() => switchToFullApp(false)}>
+              Switch to the light app
+            </Button>
+          </Section>
+        ) : null}
         <Section
           icon={Target}
           title="Review"

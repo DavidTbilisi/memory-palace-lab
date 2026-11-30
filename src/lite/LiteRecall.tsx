@@ -1,0 +1,212 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { PalaceSnapshot, RecallRating } from "../domain/entities/types";
+import { createAnalyticsEvent } from "../domain/services/analyticsService";
+import { confusionNeighbours } from "../domain/services/confusion";
+import { buildDueQueue, type GlobalDueItem } from "../domain/services/dueQueue";
+import {
+  isSlotFilled,
+  isTimelineCard,
+  nedfCardText,
+  normalizeNedf,
+  rateStopCard,
+  timelineCardText,
+  type NedfCardText,
+} from "../domain/services/nedf";
+import { isDeckPaused } from "../domain/services/reviewDecks";
+import { dueStopName, hiddenStopCue } from "../domain/services/walkReveal";
+import { getPalaceRepository } from "../infrastructure/palaceRepositoryProvider";
+import { loadPausedDecks, RECALL_RATING_VALUES } from "../store/palaceStoreHelpers";
+import { Loading } from "./Loading";
+
+const RATINGS: { rating: RecallRating; label: string; tone: string }[] = [
+  { rating: "again", label: "Again", tone: "bg-red-900/60 text-red-100" },
+  { rating: "hard", label: "Hard", tone: "bg-amber-900/60 text-amber-100" },
+  { rating: "good", label: "Good", tone: "bg-emerald-900/60 text-emerald-100" },
+  { rating: "easy", label: "Easy", tone: "bg-sky-900/60 text-sky-100" },
+];
+
+function textOf(html: string): string {
+  return new DOMParser().parseFromString(html, "text/html").body.textContent?.trim() ?? "";
+}
+
+/** What a due stop asks and answers: the same card text the desktop walk shows, from the saved rows. */
+export function cardFor(item: GlobalDueItem, snap: PalaceSnapshot): NedfCardText {
+  const titleOf = (id: string) => snap.nodes.find((node) => node.id === id)?.title ?? "";
+  const node = snap.nodes.find((candidate) => candidate.id === item.nodeId);
+  const title = node?.title || "Untitled node";
+  const nedf = normalizeNedf(node?.nedf);
+  const timeline =
+    node?.storeRole === "event" && node.address ? { date: node.address, dateImage: null } : null;
+  const neighbour = confusionNeighbours(snap.edges, item.nodeId)
+    .map(titleOf)
+    .filter(Boolean)
+    .sort((a, b) => a.localeCompare(b))[0];
+  const card = isTimelineCard(item.slot)
+    ? timeline
+      ? timelineCardText(item.slot, { title, ...timeline })
+      : null
+    : item.slot && isSlotFilled(nedf, item.slot)
+      ? nedfCardText(item.slot, nedf!, title, neighbour)
+      : null;
+  if (card) return card;
+  const content = textOf(node?.content ?? "");
+  return {
+    cue: hiddenStopCue(item.locusLabel),
+    prompt: "Recall what is stored here and what it means, then reveal.",
+    answer: [title, content].filter(Boolean).join(" — "),
+  };
+}
+
+type Session = { snapshots: Map<string, PalaceSnapshot>; items: GlobalDueItem[] };
+
+async function loadDue(): Promise<Session> {
+  const repo = getPalaceRepository();
+  const paused = loadPausedDecks();
+  const palaces = (await repo.listPalaces()).filter((palace) => !isDeckPaused(palace.atlasPath, paused));
+  const loaded = await Promise.all(palaces.map((palace) => repo.loadPalace(palace.id)));
+  const snapshots = new Map<string, PalaceSnapshot>();
+  for (const snap of loaded) if (snap) snapshots.set(snap.palace.id, snap);
+  return { snapshots, items: buildDueQueue([...snapshots.values()]).items };
+}
+
+/** Every due stop across the palaces, one card at a time: cue, reveal, rate. */
+export function LiteRecall({ version }: { version: number }) {
+  const [session, setSession] = useState<Session | null>(null);
+  const [index, setIndex] = useState(0);
+  const [revealed, setRevealed] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [reload, setReload] = useState(0);
+  const sessionId = useMemo(() => crypto.randomUUID(), []);
+  // On the clock of event.timeStamp (performance.now), which the clicks below stamp.
+  const shownAt = useRef(0);
+  const revealedAt = useRef(0);
+
+  useEffect(() => {
+    let live = true;
+    setSession(null);
+    void loadDue().then((loaded) => {
+      if (!live) return;
+      setSession(loaded);
+      setIndex(0);
+      setRevealed(false);
+      shownAt.current = performance.now();
+    });
+    return () => {
+      live = false;
+    };
+  }, [version, reload]);
+
+  if (!session) return <Loading />;
+  const item = session.items[index];
+  if (!item) {
+    return (
+      <div className="flex h-full flex-col items-center justify-center gap-4 p-6 text-center">
+        <p className="text-sm text-zinc-400">
+          {index > 0 ? `Done: ${index} reviewed. Nothing else is due.` : "Nothing is due."}
+        </p>
+        <button
+          type="button"
+          onClick={() => setReload((n) => n + 1)}
+          className="h-11 rounded-md border border-zinc-700 px-5 text-sm text-zinc-200"
+        >
+          Check again
+        </button>
+      </div>
+    );
+  }
+  const snap = session.snapshots.get(item.palaceId)!;
+  const card = cardFor(item, snap);
+
+  const reveal = (at: number) => {
+    revealedAt.current = at;
+    setRevealed(true);
+  };
+
+  const rate = async (rating: RecallRating, at: number) => {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    const repo = getPalaceRepository();
+    const ratedAt = new Date().toISOString();
+    try {
+      // Read the palace again, so a save made since this session loaded is not overwritten.
+      const fresh = (await repo.loadPalace(item.palaceId)) ?? snap;
+      const next = {
+        ...fresh,
+        loci: fresh.loci.map((locus) =>
+          locus.id === item.locusId ? rateStopCard(locus, item.slot, rating, ratedAt) : locus,
+        ),
+      };
+      await repo.savePalace(next);
+      session.snapshots.set(item.palaceId, next);
+      await repo.appendAnalyticsEvents([
+        createAnalyticsEvent({
+          eventType: "walk_recall_rated",
+          eventGroup: "review",
+          sessionId,
+          palaceId: item.palaceId,
+          routeId: item.routeId,
+          nodeId: item.nodeId,
+          payload: {
+            rating,
+            ratingValue: RECALL_RATING_VALUES[rating],
+            ratedAt,
+            locusId: item.locusId,
+            routeName: item.routeName,
+            nodeTitle: item.nodeTitle,
+            slot: item.slot,
+            timeToRevealMs: Math.round(revealedAt.current - shownAt.current),
+            timeFromRevealToRatingMs: Math.round(at - revealedAt.current),
+          },
+        }),
+      ]);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : String(caught));
+      return;
+    } finally {
+      setBusy(false);
+    }
+    setIndex((i) => i + 1);
+    setRevealed(false);
+    shownAt.current = at;
+  };
+
+  return (
+    <div className="flex h-full flex-col gap-4 overflow-y-auto p-4">
+      <p className="text-xs text-zinc-500">
+        {index + 1} of {session.items.length} · {item.palaceName} · {item.routeName} ·{" "}
+        {dueStopName(item.locusLabel, item.slot, item.stopNumber)}
+      </p>
+      <p className="text-lg text-zinc-100">{card.cue || hiddenStopCue(item.locusLabel)}</p>
+      <p className="text-sm text-zinc-400">{card.prompt}</p>
+      {revealed ? (
+        <>
+          <p className="rounded-md border border-zinc-800 bg-zinc-900 p-3 text-base text-zinc-100">{card.answer}</p>
+          <div className="mt-auto grid grid-cols-4 gap-2">
+            {RATINGS.map(({ rating, label, tone }) => (
+              <button
+                key={rating}
+                type="button"
+                disabled={busy}
+                onClick={(event) => void rate(rating, event.timeStamp)}
+                className={`h-12 rounded-md text-sm font-medium ${tone}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </>
+      ) : (
+        <button
+          type="button"
+          onClick={(event) => reveal(event.timeStamp)}
+          className="mt-auto h-12 rounded-md bg-violet-600 text-sm font-medium text-white"
+        >
+          Show answer
+        </button>
+      )}
+      {error ? <p className="text-sm text-red-300">{error}</p> : null}
+    </div>
+  );
+}
