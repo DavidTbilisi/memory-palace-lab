@@ -4,6 +4,8 @@ import { IS_TAURI_RUNTIME } from "../infrastructure/appUpdater";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
 import { SyncConflictList } from "./SyncConflictDialog";
+import { getGoogleAuth } from "../infrastructure/sync/googleAuth";
+import { isGoogleDriveDir } from "../infrastructure/sync/googleDriveVaultRemote";
 
 const VAULT_SUBFOLDER = "Memory Palace Vault";
 
@@ -14,10 +16,11 @@ const secondaryButton =
 
 /**
  * The Sync card in Settings. Desktop only, like the METER bridge: the vault folder is
- * reached through Rust commands that the web build has no access to.
+ * reached through Rust commands, and Google sign-in through a loopback listener, that the
+ * web build has no access to.
  *
- * Three states, one per question the user has: how do I set this up (no folder), why is it
- * asking me for a passphrase (locked), and did it work (unlocked).
+ * Three states, one per question the user has: how do I set this up (no vault), why is it
+ * asking me for a passphrase (a locked folder vault), and did it work (connected).
  */
 export function SettingsSyncSection() {
   const dir = useSyncStore((s) => s.dir);
@@ -116,6 +119,8 @@ function SyncSetup() {
 
   return (
     <div className="flex flex-col gap-3">
+      <GoogleDriveOption />
+      <div className="text-xs font-medium text-zinc-300">Or use a folder</div>
       <ol className="list-decimal space-y-1 pl-4 text-xs leading-5 text-zinc-400">
         <li>
           Pick a folder that Dropbox, iCloud Drive, Syncthing or a network share
@@ -239,6 +244,63 @@ function SyncSetup() {
   );
 }
 
+/**
+ * The recommended way in: one button, no passphrase. The sign-in happens in the system
+ * browser, so the card says where to look while it waits, and lets an abandoned tab go.
+ */
+function GoogleDriveOption() {
+  const connectGoogle = useSyncStore((s) => s.connectGoogle);
+  const cancelGoogleSignIn = useSyncStore((s) => s.cancelGoogleSignIn);
+  const syncNow = useSyncStore((s) => s.syncNow);
+  const status = useSyncStore((s) => s.status);
+  const [waiting, setWaiting] = useState(false);
+  const configured = getGoogleAuth().configured;
+
+  const submit = async () => {
+    setWaiting(true);
+    await connectGoogle();
+    setWaiting(false);
+    if (useSyncStore.getState().unlocked) await syncNow();
+  };
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          disabled={!configured || status === "working"}
+          onClick={() => void submit()}
+          className={primaryButton}
+        >
+          {waiting ? "Waiting for Google…" : "Sign in with Google"}
+        </button>
+        {waiting ? (
+          <button
+            type="button"
+            onClick={() => {
+              setWaiting(false);
+              cancelGoogleSignIn();
+            }}
+            className={secondaryButton}
+          >
+            Cancel
+          </button>
+        ) : null}
+      </div>
+      <p className="text-xs leading-5 text-zinc-400">
+        {waiting
+          ? "Finish signing in in your browser, then come back here."
+          : "Syncs through a private app folder in your Google Drive. The app can see that folder and nothing else of yours. No passphrase: sign in with the same account on each device."}
+      </p>
+      {!configured ? (
+        <p className="text-xs leading-5 text-amber-200/80">
+          This build has no Google sign-in set up (see docs/google-drive-sync.md).
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 function FolderVerdict({
   check,
   crowded,
@@ -356,6 +418,11 @@ function SyncUnlock() {
           alone.
         </span>
       </div>
+      <p className="text-xs leading-5 text-zinc-500">
+        Forgot the passphrase? It cannot be recovered, but nothing here depends
+        on it: disconnect, and your palaces stay on this device. Then sign in
+        with Google, or start a new vault in an empty folder.
+      </p>
     </div>
   );
 }
@@ -373,13 +440,20 @@ function SyncConnected() {
   const syncNow = useSyncStore((s) => s.syncNow);
   const reclaimSpace = useSyncStore((s) => s.reclaimSpace);
   const garbage = useSyncStore((s) => s.garbage);
+  const googleSignedIn = useSyncStore((s) => s.googleSignedIn);
+  const googleEmail = useSyncStore((s) => s.googleEmail);
+  const connectGoogle = useSyncStore((s) => s.connectGoogle);
   const [nameDraft, setNameDraft] = useState(deviceName);
   const busy = status === "working";
+  const drive = isGoogleDriveDir(dir);
 
   return (
     <div className="flex flex-col gap-3">
       <div className="text-xs leading-5 text-zinc-400">
-        Syncing with <span className="text-zinc-200">{dir}</span>
+        Syncing with{" "}
+        <span className="text-zinc-200">
+          {drive ? `Google Drive${googleEmail ? ` (${googleEmail})` : ""}` : dir}
+        </span>
         {lastSyncedAt
           ? ` · last synced ${new Date(lastSyncedAt).toLocaleString()}`
           : " · not synced yet"}
@@ -396,11 +470,25 @@ function SyncConnected() {
         >
           {busy ? "Syncing…" : "Sync now"}
         </button>
+        {drive && !googleSignedIn ? (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() =>
+              void connectGoogle().then(() => {
+                if (!useSyncStore.getState().error) void syncNow();
+              })
+            }
+            className={primaryButton}
+          >
+            Sign in again
+          </button>
+        ) : null}
         <button
           type="button"
           disabled={busy}
           onClick={() => void reclaimSpace()}
-          title="Delete images in the folder that no palace uses any more"
+          title="Delete images in the vault that no palace uses any more"
           className={secondaryButton}
         >
           Reclaim space

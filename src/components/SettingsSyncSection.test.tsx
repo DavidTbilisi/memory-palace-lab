@@ -19,6 +19,21 @@ vi.mock("../infrastructure/sync/tauriAssetStore", () => ({
 
 const { useSyncStore, setVaultRemoteFactory } = await import("../store/syncStore");
 const { SettingsSyncSection } = await import("./SettingsSyncSection");
+const { setGoogleAuth } = await import("../infrastructure/sync/googleAuth");
+const { saveGoogleAccount } = await import("../domain/services/syncPreferences");
+
+function fakeGoogle(configured = true) {
+  setGoogleAuth({
+    configured,
+    async signIn() {
+      const account = { refreshToken: "refresh-1", email: "me@example.com" };
+      saveGoogleAccount(account);
+      return account;
+    },
+    accessToken: async () => "access-1",
+    signOut: () => saveGoogleAccount(null),
+  });
+}
 
 let remote: MemoryVaultRemote;
 
@@ -28,6 +43,32 @@ describe("SettingsSyncSection", () => {
     remote = createMemoryVaultRemote();
     setVaultRemoteFactory(() => remote);
     useSyncStore.setState({ status: "disconnected", dir: null, unlocked: false, error: null, lastSyncedAt: null });
+    fakeGoogle();
+  });
+
+  it("offers Google first, and connects with no passphrase at all", async () => {
+    render(<SettingsSyncSection />);
+    await userEvent.click(screen.getByRole("button", { name: "Sign in with Google" }));
+
+    await waitFor(() => expect(useSyncStore.getState().unlocked).toBe(true));
+    expect(await screen.findByText("Google Drive (me@example.com)")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Passphrase")).not.toBeInTheDocument();
+    expect(remote.files.has(VAULT_DESCRIPTOR_PATH)).toBe(true);
+  });
+
+  it("says when this build cannot sign in with Google, and keeps the folder route open", () => {
+    fakeGoogle(false);
+    render(<SettingsSyncSection />);
+    expect(screen.getByRole("button", { name: "Sign in with Google" })).toBeDisabled();
+    expect(screen.getByText(/no Google sign-in set up/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Sync folder")).toBeEnabled();
+  });
+
+  it("tells a locked device what to do about a forgotten passphrase", async () => {
+    await useSyncStore.getState().connect("/vault", "shared passphrase");
+    useSyncStore.setState({ status: "locked", unlocked: false });
+    render(<SettingsSyncSection />);
+    expect(screen.getByText(/Forgot the passphrase\?/)).toHaveTextContent(/palaces stay on this device/);
   });
 
   it("offers to create a vault in an empty folder, and asks for the passphrase twice", async () => {

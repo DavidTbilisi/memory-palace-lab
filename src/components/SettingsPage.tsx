@@ -457,7 +457,7 @@ export function SettingsPage() {
         <Section
           icon={RefreshCw}
           title="Sync"
-          blurb="Optional. Keep palaces and review schedules in step across your devices through a folder they all see — Dropbox, iCloud, Syncthing, a network share. Everything is encrypted with your passphrase before it is written, so whoever hosts the folder cannot read it."
+          blurb="Optional. Keep palaces and review schedules in step across your devices, through your Google Drive or a folder they all see (Dropbox, iCloud, Syncthing, a network share). Everything is encrypted before it leaves this device: a folder vault is locked by your passphrase, a Google Drive vault by your Google account."
         >
           <SettingsSyncSection />
         </Section>

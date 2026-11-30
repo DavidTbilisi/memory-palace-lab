@@ -23,6 +23,13 @@
     "fs:default",
     "dialog:default",
     {
+      "identifier": "http:default",
+      "allow": [
+        { "url": "https://oauth2.googleapis.com/*" },
+        { "url": "https://www.googleapis.com/*" }
+      ]
+    },
+    {
       "identifier": "fs:scope",
       "allow": [
         {

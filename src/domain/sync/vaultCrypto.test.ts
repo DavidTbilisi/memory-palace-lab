@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  createAccountVaultDescriptor,
   createVaultDescriptor,
+  openAccountVault,
   openVaultFile,
   parseVaultDescriptor,
   sealVaultFile,
@@ -122,6 +124,41 @@ describe("vaultCrypto", () => {
 
     expect(JSON.stringify(descriptor)).not.toContain(passphrase);
     expect(file).not.toContain(passphrase);
+  });
+});
+
+describe("account vaults", () => {
+  it("opens from the descriptor alone, with no passphrase", async () => {
+    const { descriptor, key } = await createAccountVaultDescriptor();
+    const sealed = await sealVaultFile(key, HEADER, { hello: "drive" });
+
+    // Another device reads the descriptor back out of the vault and needs nothing else.
+    const parsed = parseVaultDescriptor(JSON.stringify(descriptor));
+    expect(parsed).not.toBeNull();
+    const reopened = await openAccountVault(parsed!);
+    expect(reopened).not.toBeNull();
+    expect((await openVaultFile(reopened!, sealed)).payload).toEqual({ hello: "drive" });
+    expect(reopened!.extractable).toBe(false);
+  });
+
+  it("is not a passphrase vault, and a passphrase vault is not an account vault", async () => {
+    const account = await createAccountVaultDescriptor();
+    expect(await unlockVault("anything", account.descriptor)).toBeNull();
+    const { descriptor } = await freshVault();
+    expect(await openAccountVault(descriptor)).toBeNull();
+  });
+
+  it("refuses a descriptor whose key does not match its verifier", async () => {
+    const a = await createAccountVaultDescriptor();
+    const b = await createAccountVaultDescriptor();
+    expect(await openAccountVault({ ...a.descriptor, key: b.descriptor.key })).toBeNull();
+    expect(await openAccountVault({ ...a.descriptor, key: "not base64!" })).toBeNull();
+  });
+
+  it("rejects a descriptor with neither a key nor KDF parameters", async () => {
+    const { descriptor } = await createAccountVaultDescriptor();
+    const { key: _key, ...keyless } = descriptor;
+    expect(parseVaultDescriptor(JSON.stringify(keyless))).toBeNull();
   });
 });
 
