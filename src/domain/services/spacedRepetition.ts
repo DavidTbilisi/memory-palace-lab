@@ -54,6 +54,13 @@ export function isStopHeld(
   return until > Date.parse(nowIso);
 }
 
+/** The start of the day on this device's clock: what "today" counts from. */
+export function startOfToday(nowIso = new Date().toISOString()): string {
+  const day = new Date(nowIso);
+  day.setHours(0, 0, 0, 0);
+  return day.toISOString();
+}
+
 /** The start of the next day on this device's clock: when a stop skipped today is due again. */
 export function startOfTomorrow(nowIso = new Date().toISOString()): string {
   const day = new Date(nowIso);

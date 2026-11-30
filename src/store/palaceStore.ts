@@ -63,6 +63,7 @@ import {
   uniqueRouteName,
 } from "../domain/services/routeBuilder";
 import { defaultLocusSchedule, newCardSchedule, reviewStateOf } from "../domain/services/spacedRepetition";
+import type { ReviewLimits } from "../domain/services/dueQueue";
 import {
   normalizeNedf,
   cardNodeOf,
@@ -86,6 +87,9 @@ import {
 import {
   DAILY_REVIEW_GOAL_STORAGE_KEY,
   DEFAULT_DAILY_REVIEW_GOAL,
+  REVIEW_LIMITS_STORAGE_KEY,
+  loadReviewLimits,
+  normalizeReviewLimits,
   DRAFT_SAVE_DELAY_MS,
   EMPTY_WALK_RATINGS,
   RECALL_RATING_VALUES,
@@ -285,6 +289,8 @@ export type PalaceStore = {
   walkRevealedNodeIds: string[];
   walkRevealedSessionId: string | null;
   dailyReviewGoal: number;
+  /** How many new stops and how many reviews a day's queue takes on, on this device. */
+  reviewLimits: ReviewLimits;
   storm: StormSession | null;
   /** Why a node has no concept glyph when one was offered (e.g. the wiki page's was taken). */
   glyphNotice: { nodeId: string; message: string } | null;
@@ -429,6 +435,7 @@ export type PalaceStore = {
   setWalkRecallMode: (v: boolean) => void;
   setWalkCueOnly: (v: boolean) => void;
   setDailyReviewGoal: (goal: number) => void;
+  setReviewLimits: (limits: Partial<ReviewLimits>) => void;
   /** Start a Storm in the open palace, on a new route of its own. Returns its id, or null with no palace open. */
   startStorm: (target: number) => string | null;
   /** A node was encoded for the first time; during a Storm it counts and becomes the next stop. */
@@ -1061,6 +1068,7 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
     walkRevealedNodeIds: [],
     walkRevealedSessionId: null,
     dailyReviewGoal: loadDailyReviewGoal(),
+    reviewLimits: loadReviewLimits(),
     storm: null,
     glyphNotice: null,
     stormSummary: null,
@@ -2234,6 +2242,14 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
 
     setWalkCueOnly(walkCueOnly) {
       set({ walkCueOnly });
+    },
+
+    setReviewLimits(limits) {
+      const reviewLimits = normalizeReviewLimits({ ...get().reviewLimits, ...limits });
+      set({ reviewLimits });
+      if (typeof window !== "undefined") {
+        window.localStorage.setItem(REVIEW_LIMITS_STORAGE_KEY, JSON.stringify(reviewLimits));
+      }
     },
 
     setDailyReviewGoal(goal) {

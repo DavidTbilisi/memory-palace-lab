@@ -1,4 +1,5 @@
 import type { Locus, RecallRating } from "../domain/entities/types";
+import { DEFAULT_REVIEW_LIMITS, type ReviewLimits } from "../domain/services/dueQueue";
 import { normalizeLocusSchedule } from "../domain/services/spacedRepetition";
 import { DEFAULT_STORM_TARGET, DEFAULT_WAKE_TIME, clampStormTarget, parseWakeTime } from "../domain/services/storm";
 
@@ -49,6 +50,29 @@ export function loadDailyReviewGoal(): number {
     return Math.max(1, Math.min(200, Math.round(parsed)));
   } catch {
     return DEFAULT_DAILY_REVIEW_GOAL;
+  }
+}
+
+export const REVIEW_LIMITS_STORAGE_KEY = "mp-review-limits";
+
+const clampLimit = (value: unknown, fallback: number) =>
+  typeof value === "number" && Number.isFinite(value) ? Math.max(0, Math.min(9999, Math.round(value))) : fallback;
+
+/** The day's review limits as given, each clamped to [0, 9999]; anything unreadable is the default. */
+export function normalizeReviewLimits(raw: Partial<ReviewLimits> | null | undefined): ReviewLimits {
+  return {
+    newPerDay: clampLimit(raw?.newPerDay, DEFAULT_REVIEW_LIMITS.newPerDay),
+    reviewsPerDay: clampLimit(raw?.reviewsPerDay, DEFAULT_REVIEW_LIMITS.reviewsPerDay),
+  };
+}
+
+/** Read this device's daily review limits. Kept per device, like the daily goal. */
+export function loadReviewLimits(): ReviewLimits {
+  if (typeof window === "undefined") return DEFAULT_REVIEW_LIMITS;
+  try {
+    return normalizeReviewLimits(JSON.parse(window.localStorage.getItem(REVIEW_LIMITS_STORAGE_KEY) ?? "null"));
+  } catch {
+    return DEFAULT_REVIEW_LIMITS;
   }
 }
 

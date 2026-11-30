@@ -125,6 +125,8 @@ type UpdateUi =
 export function SettingsPage() {
   const dailyReviewGoal = usePalaceStore((s) => s.dailyReviewGoal);
   const setDailyReviewGoal = usePalaceStore((s) => s.setDailyReviewGoal);
+  const reviewLimits = usePalaceStore((s) => s.reviewLimits);
+  const setReviewLimits = usePalaceStore((s) => s.setReviewLimits);
   const wakeTime = usePalaceStore((s) => s.wakeTime);
   const setWakeTime = usePalaceStore((s) => s.setWakeTime);
   const loadPalaces = usePalaceStore((s) => s.loadPalaces);
@@ -293,7 +295,7 @@ export function SettingsPage() {
         <Section
           icon={Target}
           title="Review"
-          blurb="How many loci you aim to review per day, and when you wake. Material from a Storm is first reviewed at your wake time, after you have slept on it."
+          blurb="How many loci you aim to review per day, how much a day's queue takes on, and when you wake. Material from a Storm is first reviewed at your wake time, after you have slept on it."
         >
           <div className="flex items-center gap-2">
             <Label
@@ -316,6 +318,36 @@ export function SettingsPage() {
               className="h-8 w-24 text-xs"
             />
           </div>
+          {(
+            [
+              ["newPerDay", "New stops a day", "Stops never reviewed before. The rest wait for another day."],
+              ["reviewsPerDay", "Reviews a day", "Stops you know, back for review. A stop being learned today is never held back."],
+            ] as const
+          ).map(([key, label, hint]) => (
+            <div key={key} className="mt-2 flex items-center gap-2" title={hint}>
+              <Label htmlFor={`settings-limit-${key}`} className="text-xs text-zinc-400">
+                {label}
+              </Label>
+              <Input
+                id={`settings-limit-${key}`}
+                type="number"
+                min={0}
+                max={9999}
+                // Committed on every change; remounted when the stored value moves, e.g. after clamping.
+                key={reviewLimits[key]}
+                defaultValue={reviewLimits[key]}
+                onBlur={(event) => {
+                  const parsed = Number(event.target.value);
+                  if (event.target.value.trim() !== "" && Number.isFinite(parsed)) setReviewLimits({ [key]: parsed });
+                  else event.target.value = String(reviewLimits[key]);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") event.currentTarget.blur();
+                }}
+                className="h-8 w-24 text-xs"
+              />
+            </div>
+          ))}
           <div className="mt-2 flex items-center gap-2">
             <Label htmlFor="settings-wake-time" className="text-xs text-zinc-400">
               Wake time

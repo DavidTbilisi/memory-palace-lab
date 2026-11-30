@@ -8,10 +8,9 @@
 #   walk and the phone's Recall.
 # Source: David, 2026-11-30: "I want to have a full replacement of Anki app".
 # Status: in progress. Delivered 2026-12-01: quick add, learning steps, undo a rating,
-#   suspend / skip today / leech.
-#   Planned, in order: daily limits; paste or CSV into a
-#   route; typed answer; cloze; card templates and reverse cards; .apkg import; FSRS; image
-#   occlusion; card browser; audio.
+#   suspend / skip today / leech, daily limits.
+#   Planned, in order: paste or CSV into a route; typed answer; cloze; card templates and
+#   reverse cards; .apkg import; FSRS; image occlusion; card browser; audio.
 
 Feature: Anki parity
   In order to keep everything I learn in one app
@@ -117,3 +116,29 @@ Feature: Anki parity
     Given a card failed 8 times after I had known it
     Then the Routes tab marks its stop "leech"
     And the phone's Recall says so on the card and suggests re-encoding or suspending it
+
+  # Daily limits
+
+  Scenario: A day's queue takes on only so many new stops and reviews
+    Given Settings › Review with "New stops a day" 20 and "Reviews a day" 200
+    And 50 due stops never reviewed before
+    Then the Review page and the phone's Recall list the 20 that have waited longest
+    And both say "30 new stops left for another day: today's limit is reached."
+
+  Scenario: What was done today counts
+    Given I already met 20 new stops today
+    Then no further new stop is listed today, and reviews still are
+
+  Scenario: A card being learned is never held back
+    Given a card on its learning steps and both limits used up
+    Then the card is still listed
+
+  Scenario: Go past the limit on the phone
+    Given Recall finished with stops left for another day
+    When I press "Review them anyway"
+    Then Recall lists everything due, for this visit
+
+  Scenario: Limits do not hide a stop from the rest of the app
+    Given a stop the limits held back
+    Then its route still marks it due in the Routes tab
+    And the Strength tab still counts it as due

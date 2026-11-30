@@ -1,5 +1,6 @@
 import type { CardKey, Locus, MemoryEdge, MemoryNode, MemoryRoute, Palace } from "../entities/types";
 import { cardNodeOf, dueStopCards, stopCards, type CardNode, type StopCard } from "./nedf";
+import { isLearning, startOfToday } from "./spacedRepetition";
 
 /**
  * Looks up what decides a node's cards: its NEDF slots and whether it is a timeline event. Stops
@@ -35,7 +36,29 @@ export type GlobalDueItem = {
   dueCards: number;
   /** The stop's place on its route, from 0: names a stop with no label without giving away its node. */
   stopNumber: number;
+  /**
+   * Where the card asked stands: never rated, being repeated within the day on its learning
+   * steps, or known and back for review. The daily limits hold back the first and the last.
+   */
+  kind: DueKind;
 };
+
+export type DueKind = "new" | "learning" | "review";
+
+/** How much a day's queue takes on: cards never rated before, and reviews of known ones. */
+export type ReviewLimits = { newPerDay: number; reviewsPerDay: number };
+
+export const DEFAULT_REVIEW_LIMITS: ReviewLimits = { newPerDay: 20, reviewsPerDay: 200 };
+
+/** What the day's limits left out, in words; null when they held nothing back. */
+export function heldBackNote(queue: Pick<DueQueue, "heldNew" | "heldReviews">): string | null {
+  const parts = [
+    queue.heldNew > 0 ? `${queue.heldNew} new ${queue.heldNew === 1 ? "stop" : "stops"}` : null,
+    queue.heldReviews > 0 ? `${queue.heldReviews} ${queue.heldReviews === 1 ? "review" : "reviews"}` : null,
+  ].filter(Boolean);
+  if (parts.length === 0) return null;
+  return `${parts.join(" and ")} left for another day: today's limit is reached.`;
+}
 
 export type DueQueueSnapshot = {
   palace: Palace;
@@ -52,6 +75,9 @@ export type DueQueue = {
   countByRoute: Map<string, number>;
   /** Mean scheduled interval (days) across loci that have one; null when none do. */
   averageInterval: number | null;
+  /** Due stops left out because the day's limits are used up: new ones, and reviews. */
+  heldNew: number;
+  heldReviews: number;
 };
 
 export function compareDueItems(a: GlobalDueItem, b: GlobalDueItem): number {
@@ -100,9 +126,40 @@ export function countDueLoci(
   return loci.filter((locus) => dueStopCards(locus, cardsOf(locus.nodeId), nowIso).length > 0).length;
 }
 
-/** Build the cross-palace queue from already-loaded snapshots. Pure. */
-export function buildDueQueue(snapshots: readonly DueQueueSnapshot[], nowIso = new Date().toISOString()): DueQueue {
-  const items: GlobalDueItem[] = [];
+function dueKind(card: StopCard): DueKind {
+  if (!card.schedule.lastReviewedAt) return "new";
+  return isLearning(card.schedule) ? "learning" : "review";
+}
+
+/**
+ * What today has already taken on, read from the schedules themselves: cards rated since the
+ * day began, split into ones met for the first time and reviews.
+ * shortcut: a card met yesterday and still on its learning steps today counts as new again;
+ * count from the rating log instead if the new-card limit needs to be exact.
+ */
+function doneToday(cards: readonly StopCard[], nowIso: string): { fresh: number; reviews: number } {
+  const dayStart = Date.parse(startOfToday(nowIso));
+  let fresh = 0;
+  let reviews = 0;
+  for (const { schedule } of cards) {
+    if (!schedule.lastReviewedAt || Date.parse(schedule.lastReviewedAt) < dayStart) continue;
+    if (!schedule.lapses && (isLearning(schedule) || schedule.repetitions <= 1)) fresh += 1;
+    else reviews += 1;
+  }
+  return { fresh, reviews };
+}
+
+/**
+ * Build the cross-palace queue from already-loaded snapshots. Pure. With `limits`, due stops
+ * beyond the day's allowance are left out and counted; a card on its learning steps is never
+ * held back, since stopping it half-learned would waste the steps already done.
+ */
+export function buildDueQueue(
+  snapshots: readonly DueQueueSnapshot[],
+  nowIso = new Date().toISOString(),
+  limits?: ReviewLimits,
+): DueQueue {
+  const all: GlobalDueItem[] = [];
   const countByPalace = new Map<string, number>();
   const countByRoute = new Map<string, number>();
   const cards: StopCard[] = [];
@@ -126,7 +183,7 @@ export function buildDueQueue(snapshots: readonly DueQueueSnapshot[], nowIso = n
       const route = routeById.get(locus.routeId);
       if (!route) continue;
       const node = nodeById.get(locus.nodeId);
-      items.push({
+      all.push({
         palaceId: snapshot.palace.id,
         palaceName: snapshot.palace.name,
         routeId: route.id,
@@ -139,14 +196,34 @@ export function buildDueQueue(snapshots: readonly DueQueueSnapshot[], nowIso = n
         slot: due[0]!.slot,
         dueCards: due.length,
         stopNumber: stopNumberById.get(locus.id) ?? locus.orderIndex,
+        kind: dueKind(due[0]!),
       });
-      countByPalace.set(snapshot.palace.id, (countByPalace.get(snapshot.palace.id) ?? 0) + 1);
-      countByRoute.set(route.id, (countByRoute.get(route.id) ?? 0) + 1);
     }
   }
 
-  items.sort(compareDueItems);
-  return { items, countByPalace, countByRoute, averageInterval: meanInterval(cards) };
+  all.sort(compareDueItems);
+  const done = limits ? doneToday(cards, nowIso) : { fresh: 0, reviews: 0 };
+  let newLeft = limits ? Math.max(0, limits.newPerDay - done.fresh) : Infinity;
+  let reviewsLeft = limits ? Math.max(0, limits.reviewsPerDay - done.reviews) : Infinity;
+  let heldNew = 0;
+  let heldReviews = 0;
+  // Most overdue first, so what a limit holds back is what has waited least.
+  const items = all.filter((item) => {
+    if (item.kind === "learning") return true;
+    if (item.kind === "new") {
+      if (newLeft > 0) return (newLeft -= 1) >= 0;
+      heldNew += 1;
+      return false;
+    }
+    if (reviewsLeft > 0) return (reviewsLeft -= 1) >= 0;
+    heldReviews += 1;
+    return false;
+  });
+  for (const item of items) {
+    countByPalace.set(item.palaceId, (countByPalace.get(item.palaceId) ?? 0) + 1);
+    countByRoute.set(item.routeId, (countByRoute.get(item.routeId) ?? 0) + 1);
+  }
+  return { items, countByPalace, countByRoute, averageInterval: meanInterval(cards), heldNew, heldReviews };
 }
 
 export const EMPTY_DUE_QUEUE: DueQueue = {
@@ -154,4 +231,6 @@ export const EMPTY_DUE_QUEUE: DueQueue = {
   countByPalace: new Map(),
   countByRoute: new Map(),
   averageInterval: null,
+  heldNew: 0,
+  heldReviews: 0,
 };

@@ -8,7 +8,7 @@ import {
   Layers3,
 } from "lucide-react";
 import { startReviewAt } from "../app/reviewNavigation";
-import type { GlobalDueItem } from "../domain/services/dueQueue";
+import { heldBackNote, type GlobalDueItem } from "../domain/services/dueQueue";
 import {
   firstDueInDeck,
   groupDueItemsByDeck,
@@ -370,6 +370,8 @@ export function ReviewPage({ onOpenPalaceWorkspace }: Props) {
   const {
     items: dueItems,
     pausedItems,
+    heldNew,
+    heldReviews,
     loading: loadingDue,
     streak,
     reviewedToday,
@@ -580,6 +582,11 @@ export function ReviewPage({ onOpenPalaceWorkspace }: Props) {
           >
             {notice}
           </div>
+          {heldBackNote({ heldNew, heldReviews }) ? (
+            <div className="mt-2 text-xs text-zinc-400">
+              {heldBackNote({ heldNew, heldReviews })} Change the limits in Settings › Review.
+            </div>
+          ) : null}
           <div className="mt-4 space-y-3">
             {loadingDue ? (
               <div className="rounded-2xl border border-dashed border-zinc-800 bg-zinc-950/40 px-4 py-6 text-sm text-zinc-500">

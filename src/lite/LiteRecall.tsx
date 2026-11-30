@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { Locus, PalaceSnapshot, RecallRating } from "../domain/entities/types";
 import { createAnalyticsEvent } from "../domain/services/analyticsService";
 import { confusionNeighbours } from "../domain/services/confusion";
-import { buildDueQueue, type GlobalDueItem } from "../domain/services/dueQueue";
+import { buildDueQueue, heldBackNote, type GlobalDueItem } from "../domain/services/dueQueue";
 import {
   isSlotFilled,
   isTimelineCard,
@@ -16,7 +16,7 @@ import { isDeckPaused } from "../domain/services/reviewDecks";
 import { formatGap, isLeech, isLearning, reviewStateOf, startOfTomorrow } from "../domain/services/spacedRepetition";
 import { dueStopName, hiddenStopCue } from "../domain/services/walkReveal";
 import { getPalaceRepository } from "../infrastructure/palaceRepositoryProvider";
-import { loadPausedDecks, RECALL_RATING_VALUES } from "../store/palaceStoreHelpers";
+import { loadPausedDecks, loadReviewLimits, RECALL_RATING_VALUES } from "../store/palaceStoreHelpers";
 import { Loading } from "./Loading";
 
 const RATINGS: { rating: RecallRating; label: string; tone: string }[] = [
@@ -58,16 +58,19 @@ export function cardFor(item: GlobalDueItem, snap: PalaceSnapshot): NedfCardText
   };
 }
 
-type Session = { snapshots: Map<string, PalaceSnapshot>; items: GlobalDueItem[] };
+/** `heldBack` says what the day's limits left out of `items`, when they left anything. */
+type Session = { snapshots: Map<string, PalaceSnapshot>; items: GlobalDueItem[]; heldBack: string | null };
 
-async function loadDue(): Promise<Session> {
+/** The due cards across the palaces, within this device's daily limits unless `overLimit`. */
+async function loadDue(overLimit: boolean): Promise<Session> {
   const repo = getPalaceRepository();
   const paused = loadPausedDecks();
   const palaces = (await repo.listPalaces()).filter((palace) => !isDeckPaused(palace.atlasPath, paused));
   const loaded = await Promise.all(palaces.map((palace) => repo.loadPalace(palace.id)));
   const snapshots = new Map<string, PalaceSnapshot>();
   for (const snap of loaded) if (snap) snapshots.set(snap.palace.id, snap);
-  return { snapshots, items: buildDueQueue([...snapshots.values()]).items };
+  const queue = buildDueQueue([...snapshots.values()], undefined, overLimit ? undefined : loadReviewLimits());
+  return { snapshots, items: queue.items, heldBack: heldBackNote(queue) };
 }
 
 /** Every due stop across the palaces, one card at a time: cue, reveal, rate. */
@@ -78,6 +81,8 @@ export function LiteRecall({ version }: { version: number }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [reload, setReload] = useState(0);
+  // Set by "Review them anyway": this visit goes past the day's limits.
+  const [overLimit, setOverLimit] = useState(false);
   const sessionId = useMemo(() => crypto.randomUUID(), []);
   // On the clock of event.timeStamp (performance.now), which the clicks below stamp.
   const shownAt = useRef(0);
@@ -174,7 +179,7 @@ export function LiteRecall({ version }: { version: number }) {
   useEffect(() => {
     let live = true;
     setSession(null);
-    void loadDue().then((loaded) => {
+    void loadDue(overLimit).then((loaded) => {
       if (!live) return;
       setSession(loaded);
       setIndex(0);
@@ -185,7 +190,7 @@ export function LiteRecall({ version }: { version: number }) {
     return () => {
       live = false;
     };
-  }, [version, reload]);
+  }, [version, reload, overLimit]);
 
   if (!session) return <Loading />;
   const item = session.items[index];
@@ -202,6 +207,18 @@ export function LiteRecall({ version }: { version: number }) {
         >
           Check again
         </button>
+        {session.heldBack ? (
+          <>
+            <p className="text-sm text-zinc-500">{session.heldBack}</p>
+            <button
+              type="button"
+              onClick={() => setOverLimit(true)}
+              className="h-11 rounded-md border border-zinc-700 px-5 text-sm text-zinc-200"
+            >
+              Review them anyway
+            </button>
+          </>
+        ) : null}
         {undoButton}
         {error ? <p className="text-sm text-red-300">{error}</p> : null}
       </div>

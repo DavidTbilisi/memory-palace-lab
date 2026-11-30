@@ -80,6 +80,7 @@ const item = (over: Partial<GlobalDueItem> = {}): GlobalDueItem => ({
   slot: null,
   dueCards: 1,
   stopNumber: 1,
+  kind: "review",
   ...over,
 });
 
@@ -195,6 +196,32 @@ describe("recall on the phone", () => {
     await screen.findByText(/^1 of 1/);
     expect(await saved("lb")).toMatchObject({ suspended: true });
     expect(screen.queryByText(/Leech/)).toBeNull();
+  });
+
+  it("stops at the day's limit of new cards, and goes past it when asked", async () => {
+    const repo = getPalaceRepository();
+    const palace = await repo.createPalace("Limit test");
+    const snap = (await repo.loadPalace(palace.id))!;
+    const ids = ["a", "b", "c"];
+    await repo.savePalace({
+      ...snap,
+      nodes: ids.map((id) => ({ id, objectId: `o-${id}`, title: `Node ${id}`, content: "" }) as PalaceSnapshot["nodes"][number]),
+      routes: [{ id: "r6", palaceId: palace.id, name: "Hall", inReview: true }],
+      loci: ids.map((id, at) => ({ id: `l-${id}`, routeId: "r6", nodeId: id, orderIndex: at, label: `Place ${at}`, nextReviewAt: `2020-01-0${at + 1}T00:00:00.000Z` })),
+    });
+    localStorage.setItem("mp-review-limits", JSON.stringify({ newPerDay: 1, reviewsPerDay: 200 }));
+    try {
+      render(<LiteRecall version={0} />);
+      await screen.findByText(/^1 of 1/);
+      fireEvent.click(screen.getByRole("button", { name: "Show answer" }));
+      fireEvent.click(screen.getByRole("button", { name: /^Easy/ }));
+      await screen.findByText("2 new stops left for another day: today's limit is reached.");
+
+      fireEvent.click(screen.getByRole("button", { name: "Review them anyway" }));
+      await screen.findByText(/^1 of 2/);
+    } finally {
+      localStorage.removeItem("mp-review-limits");
+    }
   });
 
   it("takes back a mis-tapped rating: the schedule is restored and the card is asked again", async () => {
