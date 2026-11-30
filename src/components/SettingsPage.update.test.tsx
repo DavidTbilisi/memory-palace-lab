@@ -11,6 +11,7 @@ const checkForUpdate = vi.fn<() => Promise<UpdateCheckResult>>();
 vi.mock("../store/palaceStore");
 vi.mock("../infrastructure/appUpdater", () => ({
   IS_TAURI_RUNTIME: true,
+  IS_MOBILE: false,
   checkForUpdate: () => checkForUpdate(),
   downloadAndInstallUpdate: vi.fn(),
 }));

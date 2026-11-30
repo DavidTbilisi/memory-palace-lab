@@ -27,7 +27,7 @@ export function OnboardingPanel({ open, onClose }: Props) {
   if (!open) return null;
 
   return (
-    <aside className="flex h-full shrink-0 flex-col border-l border-zinc-800 bg-zinc-950 w-[360px]">
+    <aside className="flex h-full shrink-0 flex-col border-l border-zinc-800 bg-zinc-950 w-[360px] max-md:absolute max-md:inset-y-0 max-md:right-0 max-md:z-30 max-md:max-w-[85vw] max-md:shadow-2xl">
       <div className="flex items-center justify-between border-b border-zinc-800 px-3 py-2">
         <div className="flex items-center gap-2 text-sm font-semibold text-violet-200">
           <BookOpen className="h-4 w-4" />

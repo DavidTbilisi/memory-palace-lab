@@ -2,9 +2,24 @@
 
 ## Unreleased
 
+### Sync through Google Drive
+
+- **Sign in with Google.** Settings › Sync › **Sign in with Google** keeps your palaces and review schedules in step through a hidden app folder in your Google Drive. Sign in with the same account on each device. There is no passphrase to remember, and the app cannot see anything else in your Drive.
+- **No unlock on start.** A Google Drive vault is ready as soon as the app opens.
+- **A forgotten passphrase is not a dead end.** A locked folder vault now says what to do: disconnect, and your palaces stay on this device, then sign in with Google or start a new vault.
+- Setup for builders: the app needs your own Google OAuth client. See `docs/google-drive-sync.md`.
+
+### Android (first build)
+
+- **The app builds for Android.** A debug APK installs on a phone.
+- **Phone layout.** The app stays clear of the status and gesture bars. The header is one row that scrolls sideways. The palace list and the side panels slide over the canvas, and a tap beside the palace list closes it. Buttons are finger-sized on touch screens. Settings fit the screen width.
+- **Google sign-in on a phone.** After you pick your account, the browser shows a **Back to Memory Palace Lab** button. Phones offer Google Drive sync only, because a phone app cannot open a folder that Dropbox or Syncthing fills.
+- Phones skip the self-updater: a new version is a new APK.
+- Setup for builders: `npx tauri android build --apk` needs the Android SDK, NDK and JDK 21, with `ANDROID_HOME`, `NDK_HOME` and `JAVA_HOME` set. On Windows, build with the MSVC toolchain.
+
 ### New app icon
 
-- **An archway with a lit path.** The app now has its own icon: a cream archway on slate blue, with a glowing path of three stops leading in. It replaces Tauri's placeholder on Linux, Windows, macOS, and on Android and iOS once those builds exist. On Android the arch is drawn smaller, so round and squircle launchers don't cut off the pillars. To change it, replace `app-icon.png` and `app-icon-android.png`, then run `npm run icons`.
+- **An archway with a lit path.** The app now has its own icon: a cream archway on slate blue, with a glowing path of three stops leading in. It replaces Tauri's placeholder on Linux, Windows, macOS and Android, and on iOS once that build exists. On Android the arch is drawn smaller, so round and squircle launchers don't cut off the pillars. To change it, replace `app-icon.png` and `app-icon-android.png`, then run `npm run icons`.
 
 ## v0.26.0 — 2026-11-04
 

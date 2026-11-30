@@ -21,6 +21,8 @@ export const SYNC_VAULT_ID_KEY = "mp-sync-vault-id";
 export const SYNC_DEVICE_ID_KEY = "mp-sync-device-id";
 export const SYNC_DEVICE_NAME_KEY = "mp-sync-device-name";
 export const SYNC_LAST_RUN_KEY = "mp-sync-last-run";
+export const SYNC_GOOGLE_REFRESH_TOKEN_KEY = "mp-sync-google-refresh-token";
+export const SYNC_GOOGLE_EMAIL_KEY = "mp-sync-google-email";
 
 function storage(): Storage | null {
   if (typeof window === "undefined") return null;
@@ -37,6 +39,8 @@ const ALL_KEYS = [
   SYNC_DEVICE_ID_KEY,
   SYNC_DEVICE_NAME_KEY,
   SYNC_LAST_RUN_KEY,
+  SYNC_GOOGLE_REFRESH_TOKEN_KEY,
+  SYNC_GOOGLE_EMAIL_KEY,
 ] as const;
 
 type SyncPreferenceKey = (typeof ALL_KEYS)[number];
@@ -189,4 +193,23 @@ export function loadLastSyncedAt(): string | null {
 
 export function saveLastSyncedAt(iso: string | null) {
   write(SYNC_LAST_RUN_KEY, iso);
+}
+
+/**
+ * The Google sign-in behind a Drive vault. Unlike the passphrase, this is kept: signing in on
+ * every launch is the friction that made the folder vault go unused. It sits in the same app
+ * data file as the rest of the connection, as a Google desktop client's token does, and
+ * disconnecting forgets it.
+ */
+export type GoogleAccount = { refreshToken: string; email: string | null };
+
+export function loadGoogleAccount(): GoogleAccount | null {
+  const refreshToken = read(SYNC_GOOGLE_REFRESH_TOKEN_KEY);
+  if (!refreshToken) return null;
+  return { refreshToken, email: read(SYNC_GOOGLE_EMAIL_KEY) };
+}
+
+export function saveGoogleAccount(account: GoogleAccount | null) {
+  write(SYNC_GOOGLE_REFRESH_TOKEN_KEY, account?.refreshToken ?? null);
+  write(SYNC_GOOGLE_EMAIL_KEY, account?.email ?? null);
 }

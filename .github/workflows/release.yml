@@ -157,6 +157,9 @@ jobs:
           # Signs updater artifacts and emits latest.json for the in-app updater.
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          # Google sign-in for Drive sync (docs/google-drive-sync.md). Vite reads them at build.
+          VITE_GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          VITE_GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
         with:
           # Upload into the draft made by create-release. With releaseId set, tauri-action
           # does not look for or create a release; tagName is still needed, because a draft's

@@ -41,7 +41,14 @@ export type VaultDescriptor = {
   format: 1;
   vaultId: string;
   createdAt: string;
-  kdf: VaultKdfParams;
+  /** Passphrase vaults: how to re-derive the key. */
+  kdf?: VaultKdfParams;
+  /**
+   * Account vaults (Google Drive): the AES key itself, base64. Such a vault is locked by the
+   * account that can reach it rather than by a passphrase, so there is nothing to forget —
+   * and whoever can read the account can read the vault.
+   */
+  key?: string;
   verifier: { iv: string; ciphertext: string };
 };
 
@@ -133,6 +140,18 @@ export async function deriveVaultKey(passphrase: string, kdf: VaultKdfParams): P
   );
 }
 
+async function makeVerifier(key: CryptoKey): Promise<VaultDescriptor["verifier"]> {
+  const iv = randomBytes(IV_BYTES);
+  const ciphertext = new Uint8Array(
+    await crypto.subtle.encrypt(
+      { name: "AES-GCM", iv: iv as BufferSource },
+      key,
+      new TextEncoder().encode(VERIFIER_PLAINTEXT),
+    ),
+  );
+  return { iv: toBase64(iv), ciphertext: toBase64(ciphertext) };
+}
+
 /** Creates a fresh vault identity. The passphrase is used once here and never stored. */
 export async function createVaultDescriptor(
   passphrase: string,
@@ -145,14 +164,6 @@ export async function createVaultDescriptor(
     salt: toBase64(randomBytes(SALT_BYTES)),
   };
   const key = await deriveVaultKey(passphrase, kdf);
-  const iv = randomBytes(IV_BYTES);
-  const ciphertext = new Uint8Array(
-    await crypto.subtle.encrypt(
-      { name: "AES-GCM", iv: iv as BufferSource },
-      key,
-      new TextEncoder().encode(VERIFIER_PLAINTEXT),
-    ),
-  );
   return {
     descriptor: {
       magic: "mpvault",
@@ -160,10 +171,51 @@ export async function createVaultDescriptor(
       vaultId: crypto.randomUUID(),
       createdAt: now.toISOString(),
       kdf,
-      verifier: { iv: toBase64(iv), ciphertext: toBase64(ciphertext) },
+      verifier: await makeVerifier(key),
     },
     key,
   };
+}
+
+function importRawKey(raw: Uint8Array): Promise<CryptoKey> {
+  return crypto.subtle.importKey("raw", raw as BufferSource, "AES-GCM", false, [
+    "encrypt",
+    "decrypt",
+  ]);
+}
+
+/**
+ * Creates an account vault: a random key written into the descriptor itself. The engine and
+ * the file format are unchanged — only where the key comes from differs.
+ */
+export async function createAccountVaultDescriptor(
+  now: Date = new Date(),
+): Promise<{ descriptor: VaultDescriptor; key: CryptoKey }> {
+  const raw = randomBytes(32);
+  const key = await importRawKey(raw);
+  return {
+    descriptor: {
+      magic: "mpvault",
+      format: 1,
+      vaultId: crypto.randomUUID(),
+      createdAt: now.toISOString(),
+      key: toBase64(raw),
+      verifier: await makeVerifier(key),
+    },
+    key,
+  };
+}
+
+/** The key of an account vault, or null for a passphrase vault or a damaged descriptor. */
+export async function openAccountVault(descriptor: VaultDescriptor): Promise<CryptoKey | null> {
+  if (!descriptor.key) return null;
+  let key: CryptoKey;
+  try {
+    key = await importRawKey(fromBase64(descriptor.key));
+  } catch {
+    return null;
+  }
+  return (await verifyVaultKey(key, descriptor)) ? key : null;
 }
 
 /**
@@ -175,6 +227,7 @@ export async function unlockVault(
   passphrase: string,
   descriptor: VaultDescriptor,
 ): Promise<CryptoKey | null> {
+  if (!descriptor.kdf) return null;
   const key = await deriveVaultKey(passphrase, descriptor.kdf);
   try {
     const plaintext = await crypto.subtle.decrypt(
@@ -217,9 +270,13 @@ export function parseVaultDescriptor(text: string): VaultDescriptor | null {
   if (typeof parsed !== "object" || parsed === null) return null;
   const value = parsed as Partial<VaultDescriptor>;
   if (value.magic !== "mpvault" || value.format !== 1) return null;
-  if (typeof value.vaultId !== "string" || !value.kdf || !value.verifier) return null;
-  const { kdf, verifier } = value;
-  if (typeof kdf.iterations !== "number" || typeof kdf.salt !== "string") return null;
+  if (typeof value.vaultId !== "string" || !value.verifier) return null;
+  const { kdf, key, verifier } = value;
+  if (kdf) {
+    if (typeof kdf.iterations !== "number" || typeof kdf.salt !== "string") return null;
+  } else if (typeof key !== "string") {
+    return null;
+  }
   if (typeof verifier.iv !== "string" || typeof verifier.ciphertext !== "string") return null;
   return value as VaultDescriptor;
 }

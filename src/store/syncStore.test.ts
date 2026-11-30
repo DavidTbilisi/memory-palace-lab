@@ -42,6 +42,9 @@ vi.mock("../infrastructure/sync/tauriAssetStore", () => ({
 let remote: MemoryVaultRemote;
 
 const { useSyncStore, setVaultRemoteFactory } = await import("./syncStore");
+const { setGoogleAuth } = await import("../infrastructure/sync/googleAuth");
+const { GOOGLE_DRIVE_DIR } = await import("../infrastructure/sync/googleDriveVaultRemote");
+const { loadGoogleAccount, saveGoogleAccount } = await import("../domain/services/syncPreferences");
 
 describe("syncStore", () => {
   beforeEach(() => {
@@ -204,6 +207,115 @@ function fakeFile(initial: SyncPreferenceValues | null = null) {
   };
   return { file, backend };
 }
+
+describe("a Google Drive vault", () => {
+  let signIns = 0;
+  let pendingSignIn: ((value: unknown) => void) | null = null;
+
+  function fakeGoogle(options: { hang?: boolean } = {}) {
+    setGoogleAuth({
+      configured: true,
+      async signIn() {
+        signIns += 1;
+        if (options.hang) await new Promise((resolve) => (pendingSignIn = resolve));
+        const account = { refreshToken: "refresh-1", email: "me@example.com" };
+        saveGoogleAccount(account);
+        return account;
+      },
+      accessToken: async () => "access-1",
+      signOut: () => saveGoogleAccount(null),
+    });
+  }
+
+  beforeEach(() => {
+    window.localStorage.clear();
+    resetDurableSyncPreferences();
+    remote = createMemoryVaultRemote();
+    setVaultRemoteFactory(() => remote);
+    signIns = 0;
+    pendingSignIn = null;
+    fakeGoogle();
+    useSyncStore.setState({ status: "disconnected", dir: null, unlocked: false, error: null, lastSyncedAt: null });
+  });
+
+  it("signs in and creates a vault with no passphrase", async () => {
+    await useSyncStore.getState().connectGoogle();
+
+    const state = useSyncStore.getState();
+    expect(state).toMatchObject({ status: "ready", unlocked: true, dir: GOOGLE_DRIVE_DIR, error: null });
+    expect(state.googleEmail).toBe("me@example.com");
+    const descriptor = parseVaultDescriptor(remote.files.get(VAULT_DESCRIPTOR_PATH)!)!;
+    expect(descriptor.key).toBeTruthy();
+    expect(descriptor.kdf).toBeUndefined();
+    expect(loadSyncConnection()).toEqual({ dir: GOOGLE_DRIVE_DIR, vaultId: descriptor.vaultId });
+  });
+
+  it("joins the vault another device created, without replacing it", async () => {
+    await useSyncStore.getState().connectGoogle();
+    const original = remote.files.get(VAULT_DESCRIPTOR_PATH);
+
+    // A second device: same Drive, its own sign-in.
+    window.localStorage.clear();
+    setVaultRemoteFactory(() => remote);
+    await useSyncStore.getState().connectGoogle();
+
+    expect(signIns).toBe(2);
+    expect(remote.files.get(VAULT_DESCRIPTOR_PATH)).toBe(original);
+    expect(useSyncStore.getState().status).toBe("ready");
+  });
+
+  it("starts ready after a restart and syncs without asking for anything", async () => {
+    await useSyncStore.getState().connectGoogle();
+    setVaultRemoteFactory(() => remote); // a fresh launch: no key in memory
+    useSyncStore.setState({ status: "disconnected", unlocked: false });
+
+    useSyncStore.getState().restore();
+    expect(useSyncStore.getState()).toMatchObject({ status: "ready", unlocked: true });
+
+    await useSyncStore.getState().reclaimSpace();
+    expect(useSyncStore.getState().error).toBeNull();
+    expect(useSyncStore.getState().garbage).not.toBeNull();
+    expect(signIns).toBe(1);
+  });
+
+  it("says so when the vault has gone from Drive, instead of creating an empty one", async () => {
+    await useSyncStore.getState().connectGoogle();
+    setVaultRemoteFactory(() => remote);
+    remote.files.delete(VAULT_DESCRIPTOR_PATH);
+
+    await useSyncStore.getState().syncNow();
+
+    expect(useSyncStore.getState().status).toBe("error");
+    expect(useSyncStore.getState().error).toMatch(/missing from your Google Drive/);
+    expect(remote.files.has(VAULT_DESCRIPTOR_PATH)).toBe(false);
+  });
+
+  it("disconnecting also forgets the Google sign-in, and leaves Drive alone", async () => {
+    await useSyncStore.getState().connectGoogle();
+    const fileCount = remote.files.size;
+
+    useSyncStore.getState().disconnect();
+
+    expect(loadGoogleAccount()).toBeNull();
+    expect(useSyncStore.getState()).toMatchObject({ status: "disconnected", googleSignedIn: false });
+    expect(remote.files.size).toBe(fileCount);
+  });
+
+  it("can abandon a sign-in left open in the browser", async () => {
+    fakeGoogle({ hang: true });
+    const connecting = useSyncStore.getState().connectGoogle();
+    expect(useSyncStore.getState().status).toBe("working");
+
+    useSyncStore.getState().cancelGoogleSignIn();
+    expect(useSyncStore.getState().status).toBe("disconnected");
+
+    // The browser tab is finished after all; the cancelled attempt must not connect.
+    pendingSignIn?.(undefined);
+    await connecting;
+    expect(useSyncStore.getState().status).toBe("disconnected");
+    expect(loadSyncConnection()).toBeNull();
+  });
+});
 
 describe("sync settings outlive the webview's storage", () => {
   beforeEach(() => {
