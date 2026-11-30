@@ -81,6 +81,25 @@ function emailFromIdToken(idToken: string | undefined): string | null {
   }
 }
 
+/**
+ * Resolves once the app is on screen. The redirect reaches the loopback listener while the
+ * browser is in front, and a phone may cut a background app off the internet (Xiaomi does
+ * within ~30 s), so the code is only exchanged once the user is back in the app.
+ */
+function untilVisible(): Promise<void> {
+  if (typeof document === "undefined" || document.visibilityState === "visible") {
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => {
+    const onChange = () => {
+      if (document.visibilityState !== "visible") return;
+      document.removeEventListener("visibilitychange", onChange);
+      resolve();
+    };
+    document.addEventListener("visibilitychange", onChange);
+  });
+}
+
 export function createGoogleAuth(deps: GoogleAuthDeps): GoogleAuth {
   let access: { token: string; expiresAt: number } | null = null;
 
@@ -159,6 +178,7 @@ export function createGoogleAuth(deps: GoogleAuthDeps): GoogleAuth {
       const code = query.get("code");
       if (!code) throw new Error("Google sign-in returned no code. Try again.");
 
+      await untilVisible();
       const body = await requestToken({
         code,
         code_verifier: verifier,
