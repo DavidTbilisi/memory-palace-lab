@@ -17,6 +17,10 @@
 - Phones skip the self-updater: a new version is a new APK.
 - Setup for builders: `npx tauri android build --apk` needs the Android SDK, NDK and JDK 21, with `ANDROID_HOME`, `NDK_HOME` and `JAVA_HOME` set. On Windows, build with the MSVC toolchain.
 
+### New app icon
+
+- **An archway with a lit path.** The app now has its own icon: a cream archway on slate blue, with a glowing path of three stops leading in. It replaces Tauri's placeholder on Linux, Windows, macOS and Android, and on iOS once that build exists. On Android the arch is drawn smaller, so round and squircle launchers don't cut off the pillars. To change it, replace `app-icon.png` and `app-icon-android.png`, then run `npm run icons`.
+
 ## v0.26.0 — 2026-11-04
 
 ### What to fix when reviewing again is not working
