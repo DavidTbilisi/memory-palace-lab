@@ -2320,7 +2320,7 @@ dependencies = [
 
 [[package]]
 name = "memory_palace_lab"
-version = "0.27.0"
+version = "0.27.1"
 dependencies = [
  "chrono",
  "rusqlite",

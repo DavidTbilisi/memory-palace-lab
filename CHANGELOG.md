@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.27.1 — 2026-12-01
+
+### Fixes
+
+- **Sync through Google Drive works in the installed app.** v0.27.0 was built without its Google sign-in, so Settings › Sync said "This build has no Google sign-in configured" and could not sync. An account you were already signed in with keeps working after this update.
+- **The phone app is on the release page.** Install the `.apk` over the one you have, and your palaces stay. The phone does not update itself, so each new version is a new APK.
+
 ## v0.27.0 — 2026-12-01
 
 ### Quick add
