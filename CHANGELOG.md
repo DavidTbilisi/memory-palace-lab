@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+### Quick add
+
+- **Add a stop by typing it.** In the Routes tab, the active route has a **Cue** and **Answer** row. Type both and press Enter: the answer becomes a new node under everything on the canvas, added as the route's next stop, and the cue is what a review asks. The cursor goes back to the cue, ready for the next one. Drag the nodes to their places whenever you like.
+- **On the phone, Notes is now Add.** Pick a route, type a cue and an answer, and **Add stop** puts it on that route. The phone remembers the route for the next card. Leave it on **Inbox** for a note to place later, as before.
+- A stop added this way is due straight away and is learned the same day (see below). A stop you place on the canvas is still first asked a day later.
+
+### Learning steps
+
+- **A failed card comes back the same day.** **Again** used to send a card to tomorrow. It now returns in 10 minutes, and once you pass it, it goes back to days. How often a card you knew was failed is counted.
+- **A new quick-added card is learned in steps.** It is due at once, then 10 minutes after a **Good**, then a day later. **Again** restarts the steps a minute out, **Hard** repeats the step, **Easy** ends them.
+- **Daily limits.** A day's queue takes on 20 stops you have never reviewed and 200 reviews, the ones that have waited longest first; the rest stay for another day, and the Review page and the phone's Recall say how many. A card you are learning today is never held back. Change both numbers in Settings › Review; they are kept per device. On the phone, **Review them anyway** goes past the limit for that visit.
+- **Suspend a stop, or skip it today.** **Suspend** parks a stop: it is never due until you resume it, and walks of its route still visit it. **Skip today** takes it out of the queue until tomorrow without a rating. Both are on the Review page's due stops and under the card in the phone's Recall; the Routes tab has a pause button on each stop, which also resumes it, and on the phone a suspended stop has **Resume reviews** in its palace.
+- **Leeches are pointed out.** A card failed 8 times after you knew it is marked **leech** in the Routes tab, and the phone's Recall says so on the card: re-encode it or suspend it.
+- **Undo a rating.** A mis-tap no longer stands. On the phone, **Undo last rating** appears under the card after each rating. In a desktop walk, press **U** or the undo arrow: the walk returns to that stop with its schedule as it was. The last stop of a walk, which ends it, cannot be undone.
+- **On the phone, Recall repeats it for you.** A card on its steps is asked again in the same session, after the rest of the queue, and each rating button shows when it would bring the card back (10m, 1d, 6d).
+
 ### Sync through Google Drive
 
 - **Sign in with Google.** Settings › Sync › **Sign in with Google** keeps your palaces and review schedules in step through a hidden app folder in your Google Drive. Sign in with the same account on each device. There is no passphrase to remember, and the app cannot see anything else in your Drive.
@@ -15,6 +31,10 @@
 - **Phone layout.** The app stays clear of the status and gesture bars. The header is one row that scrolls sideways. The palace list and the side panels slide over the canvas, and a tap beside the palace list closes it. Buttons are finger-sized on touch screens. Settings fit the screen width.
 - **Google sign-in on a phone.** After you pick your account, the browser shows a **Back to Memory Palace Lab** button. Phones offer Google Drive sync only, because a phone app cannot open a folder that Dropbox or Syncthing fills.
 - Phones skip the self-updater: a new version is a new APK.
+- **A light app for the phone.** A phone opens a small app with three tabs: **Palaces** (each palace's picture, to pan and pinch, over its stops and notes, which you can edit), **Add** (a new stop goes onto a route, or a quick note to an **Inbox** palace to place later on the desktop) and **Recall** (every due stop, one card at a time). It loads about a tenth of the full app's code at startup, and the canvas editor only when you open a palace. **Full app** in its header switches to everything; Settings › **Light app** switches back.
+- **Recall cards you can read at arm's length.** The cue, the answer and the buttons are larger, and the route and stop being asked are printed large above the cue instead of in small grey text.
+- **The phone's Back button goes back a screen.** It returns to the screen you were on before — out of an open palace, or to the previous tab or page — and closes the app only from the first one.
+- **Stops count from 0.** The first stop of a route is stop 0 everywhere: the Routes panel, the badges on the canvas, route notices, the Review page and the phone. A walk's **Step 1/10** still counts how far through the walk you are.
 - Setup for builders: `npx tauri android build --apk` needs the Android SDK, NDK and JDK 21, with `ANDROID_HOME`, `NDK_HOME` and `JAVA_HOME` set. On Windows, build with the MSVC toolchain.
 
 ### New app icon

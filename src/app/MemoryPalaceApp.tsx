@@ -59,6 +59,7 @@ import {
   type NavigationTarget,
 } from "./pages";
 import { useExternalMcpSync } from "./useExternalMcpSync";
+import { useBackButton } from "../hooks/useBackButton";
 import { createTutorialPalace } from "../system/examplePalaces";
 import { loadWikiIndex } from "../content/wikiLibrary";
 import { isMemoryNodeShape } from "../canvas/memoryNodeShape";
@@ -84,6 +85,7 @@ export function MemoryPalaceApp() {
     setShowInspector,
     applyViewMode: applyShellViewMode,
   } = useShellLayout();
+  useBackButton("full", currentPage, setCurrentPage);
 
   const editorRef = usePalaceStore((s) => s.editorRef);
   const selectedShapeId = usePalaceStore((s) => s.selectedShapeId);

@@ -26,6 +26,7 @@ import type {
   WalkDirection,
 } from "../domain/entities/types";
 import { buildPalaceSnapshot } from "../canvas/buildPalaceSnapshot";
+import { createGeoMemoryNode, pointBelowContent } from "../canvas/createMemoryShapes";
 import { ensureUniqueMemoryIds } from "../canvas/memoryIds";
 import type { MemoryPalaceMeta } from "../canvas/memoryMeta";
 import { resolveMemoryNodeTitle } from "../canvas/readShapeText";
@@ -61,7 +62,8 @@ import {
   nextRouteName,
   uniqueRouteName,
 } from "../domain/services/routeBuilder";
-import { defaultLocusSchedule } from "../domain/services/spacedRepetition";
+import { defaultLocusSchedule, newCardSchedule, reviewStateOf } from "../domain/services/spacedRepetition";
+import type { ReviewLimits } from "../domain/services/dueQueue";
 import {
   normalizeNedf,
   cardNodeOf,
@@ -85,6 +87,9 @@ import {
 import {
   DAILY_REVIEW_GOAL_STORAGE_KEY,
   DEFAULT_DAILY_REVIEW_GOAL,
+  REVIEW_LIMITS_STORAGE_KEY,
+  loadReviewLimits,
+  normalizeReviewLimits,
   DRAFT_SAVE_DELAY_MS,
   EMPTY_WALK_RATINGS,
   RECALL_RATING_VALUES,
@@ -269,6 +274,8 @@ export type PalaceStore = {
   walkAnswerRevealed: boolean;
   walkStepRated: boolean;
   walkRatingCounts: WalkRatingCounts;
+  /** The last rating of the open walk and the stop as it was before, so it can be taken back. */
+  walkUndo: { sessionId: string | null; locus: Locus; rating: RecallRating; hadMissPrompt: boolean } | null;
   walkSummary: WalkSummary | null;
   walkMissPrompt: WalkMissPrompt | null;
   walkMissNotice: WalkMissNotice | null;
@@ -282,6 +289,8 @@ export type PalaceStore = {
   walkRevealedNodeIds: string[];
   walkRevealedSessionId: string | null;
   dailyReviewGoal: number;
+  /** How many new stops and how many reviews a day's queue takes on, on this device. */
+  reviewLimits: ReviewLimits;
   storm: StormSession | null;
   /** Why a node has no concept glyph when one was offered (e.g. the wiki page's was taken). */
   glyphNotice: { nodeId: string; message: string } | null;
@@ -382,6 +391,11 @@ export type PalaceStore = {
     nodeIds: string[],
     options?: Pick<AppendStopsOptions, "viewFor">,
   ) => void;
+  /**
+   * Quick add: make a node titled `answer` under the canvas's content and append it to the
+   * route as a stop labelled `cue`, which is what a review asks.
+   */
+  quickAddStop: (routeId: string, cue: string, answer: string) => void;
   moveStop: (locusId: string, toIndex: number) => void;
   removeStop: (locusId: string) => void;
   /** Save, replace, or (with null) remove the view a walk shows at this stop. */
@@ -421,6 +435,7 @@ export type PalaceStore = {
   setWalkRecallMode: (v: boolean) => void;
   setWalkCueOnly: (v: boolean) => void;
   setDailyReviewGoal: (goal: number) => void;
+  setReviewLimits: (limits: Partial<ReviewLimits>) => void;
   /** Start a Storm in the open palace, on a new route of its own. Returns its id, or null with no palace open. */
   startStorm: (target: number) => string | null;
   /** A node was encoded for the first time; during a Storm it counts and becomes the next stop. */
@@ -450,9 +465,19 @@ export type PalaceStore = {
     targets: { palaceId: string; locusIds?: string[] }[],
     nextReviewAt: string,
   ) => Promise<void>;
+  /**
+   * Takes stops in any palace out of review or puts them back: `suspended` parks a stop until
+   * it is resumed, `buriedUntil` skips it until that time. Stored like `rescheduleStops`.
+   */
+  holdStops: (
+    targets: { palaceId: string; locusIds?: string[] }[],
+    hold: Pick<Locus, "suspended" | "buriedUntil">,
+  ) => Promise<void>;
   dismissWalkSummary: () => void;
   revealWalkAnswer: () => void;
   rateWalkRecall: (rating: RecallRating) => void;
+  /** Take back the walk's last rating: the stop's schedule is restored and it can be rated again. */
+  undoWalkRating: () => void;
   /**
    * Say why the last Again missed: mixed up with another node, or a blank. A confusion pulls
    * both nodes' Distinguisher cards forward and may offer to link the pair.
@@ -774,6 +799,57 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
     };
   };
 
+  /**
+   * Change stops in any palace: the listed stops, or every stop of a palace given without
+   * `locusIds`. The open palace takes it like a recall rating (in memory, then a draft);
+   * others are rewritten on disk, and in their saved draft if they have one.
+   */
+  const editStops = async (
+    targets: { palaceId: string; locusIds?: string[] }[],
+    change: (locus: Locus) => Locus,
+    failure: string,
+  ) => {
+    // null: every stop of the palace.
+    const idsByPalace = new Map<string, Set<string> | null>();
+    for (const { palaceId, locusIds } of targets) {
+      const ids = idsByPalace.get(palaceId);
+      if (!locusIds || ids === null) {
+        idsByPalace.set(palaceId, null);
+        continue;
+      }
+      idsByPalace.set(palaceId, new Set([...(ids ?? []), ...locusIds]));
+    }
+    const apply = (loci: Locus[], ids: Set<string> | null) =>
+      loci.map((locus) => (!ids || ids.has(locus.id) ? change(locus) : locus));
+
+    for (const [palaceId, ids] of idsByPalace) {
+      if (palaceId === get().currentPalace?.id) {
+        set((state) => ({ loci: apply(state.loci, ids) }));
+        // Same path a recall rating takes; without a canvas there is no
+        // draft to write, so fall through and rewrite it on disk.
+        if (get().editorRef) {
+          scheduleDraftSave();
+          continue;
+        }
+      }
+      try {
+        const snap = await repo.loadPalace(palaceId);
+        if (!snap) continue;
+        await repo.savePalace({ ...snap, loci: apply(snap.loci, ids) });
+      } catch (error) {
+        reportError(failure, error);
+        continue;
+      }
+      const draft = loadPalaceDraft(palaceId);
+      if (draft) {
+        savePalaceDraft(
+          { ...draft.snapshot, loci: apply(draft.snapshot.loci, ids) },
+          draft.savedAt,
+        );
+      }
+    }
+  };
+
   const resolveNodeTitleForAnalytics = (nodeId: string | null) => {
     if (!nodeId) return null;
     const { editorRef, nodes } = get();
@@ -982,6 +1058,7 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
     walkAnswerRevealed: true,
     walkStepRated: false,
     walkRatingCounts: { ...EMPTY_WALK_RATINGS },
+    walkUndo: null,
     walkSummary: null,
     walkMissPrompt: null,
     walkMissNotice: null,
@@ -991,6 +1068,7 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
     walkRevealedNodeIds: [],
     walkRevealedSessionId: null,
     dailyReviewGoal: loadDailyReviewGoal(),
+    reviewLimits: loadReviewLimits(),
     storm: null,
     glyphNotice: null,
     stormSummary: null,
@@ -1452,6 +1530,23 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
       if (routeId) get().addStopsToRoute(routeId, nodeIds, options);
     },
 
+    quickAddStop(routeId, cue, answer) {
+      const { editorRef, currentPalace } = get();
+      const title = answer.trim();
+      if (!editorRef || !currentPalace || !title) return;
+      const { nodeId } = createGeoMemoryNode(editorRef, currentPalace.id, pointBelowContent(editorRef), {
+        title,
+        // Selecting it would open the inspector and take the focus from the next card.
+        select: false,
+      });
+      get().addStopsToRoute(routeId, [nodeId]);
+      const stop = get().loci.find((locus) => locus.routeId === routeId && locus.nodeId === nodeId);
+      if (!stop) return;
+      // Typed, not placed and encoded: it is asked today on the learning steps, not a day later.
+      set({ loci: get().loci.map((locus) => (locus.id === stop.id ? { ...locus, ...newCardSchedule() } : locus)) });
+      if (cue.trim()) get().updateLocusLabel(stop.id, cue.trim());
+    },
+
     addStopsToRoute(routeId, nodeIds, options = {}) {
       const state = get();
       if (nodeIds.length === 0) return;
@@ -1485,7 +1580,7 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
           skipped
             ? `${titleOf(skipped.nodeId)} is already stop ${skipped.position}`
             : `Added ${titleOf(nodeIds[0]!)} as stop ${
-                result.loci.filter((locus) => locus.routeId === routeId).length
+                result.loci.filter((locus) => locus.routeId === routeId).length - 1
               }${result.added[0]?.view ? " with this view" : ""}`,
         );
         return;
@@ -1515,7 +1610,7 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
       scheduleDraftSave();
       const title =
         resolveNodeTitleForAnalytics(removed.locus.nodeId) || "Stop";
-      pushRouteNotice(`Removed ${title} (stop ${removed.index + 1})`, () =>
+      pushRouteNotice(`Removed ${title} (stop ${removed.index})`, () =>
         restoreRemovedStops([removed]),
       );
     },
@@ -1536,7 +1631,7 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
       const number =
         orderedLoci(
           get().loci.filter((locus) => locus.routeId === stop.routeId),
-        ).findIndex((locus) => locus.id === locusId) + 1;
+        ).findIndex((locus) => locus.id === locusId);
       const message = !view
         ? `Removed the saved view of stop ${number}`
         : previous
@@ -2149,6 +2244,14 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
       set({ walkCueOnly });
     },
 
+    setReviewLimits(limits) {
+      const reviewLimits = normalizeReviewLimits({ ...get().reviewLimits, ...limits });
+      set({ reviewLimits });
+      if (typeof window !== "undefined") {
+        window.localStorage.setItem(REVIEW_LIMITS_STORAGE_KEY, JSON.stringify(reviewLimits));
+      }
+    },
+
     setDailyReviewGoal(goal) {
       const normalized = Math.max(
         1,
@@ -2324,16 +2427,6 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
     },
 
     async rescheduleStops(targets, nextReviewAt) {
-      // null: every stop of the palace.
-      const idsByPalace = new Map<string, Set<string> | null>();
-      for (const { palaceId, locusIds } of targets) {
-        const ids = idsByPalace.get(palaceId);
-        if (!locusIds || ids === null) {
-          idsByPalace.set(palaceId, null);
-          continue;
-        }
-        idsByPalace.set(palaceId, new Set([...(ids ?? []), ...locusIds]));
-      }
       // A stop's NEDF cards with a schedule of their own move with it; the
       // others already follow the stop's schedule.
       const moveCards = (slotSchedules: Locus["slotSchedules"]) =>
@@ -2344,45 +2437,21 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
             schedule && { ...schedule, nextReviewAt },
           ]),
         ) as Locus["slotSchedules"]);
-      const reschedule = (loci: Locus[], ids: Set<string> | null) =>
-        loci.map((locus) =>
-          !ids || ids.has(locus.id)
-            ? {
-                ...locus,
-                nextReviewAt,
-                ...(locus.slotSchedules
-                  ? { slotSchedules: moveCards(locus.slotSchedules) }
-                  : {}),
-              }
-            : locus,
-        );
+      await editStops(
+        targets,
+        (locus) => ({
+          ...locus,
+          nextReviewAt,
+          ...(locus.slotSchedules
+            ? { slotSchedules: moveCards(locus.slotSchedules) }
+            : {}),
+        }),
+        "Setting the review time failed",
+      );
+    },
 
-      for (const [palaceId, ids] of idsByPalace) {
-        if (palaceId === get().currentPalace?.id) {
-          set((state) => ({ loci: reschedule(state.loci, ids) }));
-          // Same path a recall rating takes; without a canvas there is no
-          // draft to write, so fall through and rewrite it on disk.
-          if (get().editorRef) {
-            scheduleDraftSave();
-            continue;
-          }
-        }
-        try {
-          const snap = await repo.loadPalace(palaceId);
-          if (!snap) continue;
-          await repo.savePalace({ ...snap, loci: reschedule(snap.loci, ids) });
-        } catch (error) {
-          reportError("Setting the review time failed", error);
-          continue;
-        }
-        const draft = loadPalaceDraft(palaceId);
-        if (draft) {
-          savePalaceDraft(
-            { ...draft.snapshot, loci: reschedule(draft.snapshot.loci, ids) },
-            draft.savedAt,
-          );
-        }
-      }
+    async holdStops(targets, hold) {
+      await editStops(targets, (locus) => ({ ...locus, ...hold }), "Changing the stop failed");
     },
 
     dismissWalkSummary() {
@@ -2420,6 +2489,48 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
           routeName: context.routeName,
           nodeTitle: resolveNodeTitleForAnalytics(context.nodeId),
           timeToRevealMs,
+        },
+      });
+    },
+
+    undoWalkRating() {
+      const { walkUndo: undo, walkOpen, walkSessionId, loci, routes } = get();
+      if (!undo || !walkOpen || undo.sessionId !== walkSessionId) return;
+      const list = walkOrderedLoci(
+        loci.filter((locus) => locus.routeId === undo.locus.routeId),
+        get().walkDirection,
+      );
+      const index = list.findIndex((locus) => locus.id === undo.locus.id);
+      if (index < 0) return;
+      set((state) => ({
+        // Only the schedule goes back: a label or view edited since the rating is kept.
+        loci: state.loci.map((locus) =>
+          locus.id === undo.locus.id ? { ...locus, ...reviewStateOf(undo.locus) } : locus,
+        ),
+        walkIndex: index,
+        walkStepRated: false,
+        walkAnswerRevealed: true,
+        walkRatingCounts: {
+          ...state.walkRatingCounts,
+          [undo.rating]: Math.max(0, state.walkRatingCounts[undo.rating] - 1),
+        },
+        // An Again asked why it missed; that question goes with the rating.
+        walkMissPrompt: undo.rating === "again" && !undo.hadMissPrompt ? null : state.walkMissPrompt,
+        walkUndo: null,
+      }));
+      scheduleDraftSave();
+      // shortcut: the undone rating stays in the analytics log and its counts; this event says so.
+      // Filter it out in the readers of walk_recall_rated if undo is used enough to skew them.
+      void recordAnalytics({
+        eventType: "walk_rating_undone",
+        eventGroup: "review",
+        sessionId: walkSessionId,
+        routeId: undo.locus.routeId,
+        nodeId: undo.locus.nodeId,
+        payload: {
+          rating: undo.rating,
+          locusId: undo.locus.id,
+          routeName: routes.find((route) => route.id === undo.locus.routeId)?.name ?? null,
         },
       });
     },
@@ -2480,6 +2591,11 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
           walkRevealLatencyMs: revealLatencyMs,
           walkStepRated: true,
           walkRatingCounts: updatedRatings,
+          // The last step ends the walk with its summary, which an undo would have to unpick.
+          walkUndo:
+            isLastStep || !context.locus
+              ? null
+              : { sessionId, locus: context.locus, rating, hadMissPrompt: state.walkMissPrompt !== null },
           walkMissPrompt: missPrompt ?? state.walkMissPrompt,
           walkMissNotice: missPrompt ? null : state.walkMissNotice,
           walkOpen: isLastStep ? false : state.walkOpen,
@@ -2630,7 +2746,7 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
       const loci = get().loci.map((locus) => {
         if (locus.nodeId !== target.nodeId) return locus;
         restarted += 1;
-        return { ...locus, ...defaultLocusSchedule(now), slotSchedules: undefined };
+        return { ...locus, ...defaultLocusSchedule(now), step: undefined, lapses: undefined, slotSchedules: undefined };
       });
       if (restarted > 0) {
         set({ loci });
@@ -2848,3 +2964,9 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
     },
   };
 });
+
+// The UI specs read the store through this handle. Set here, as the store is created, so it
+// exists as soon as the app's chunk has loaded, however late that is.
+if (import.meta.env.DEV) {
+  (window as { __mp_store?: typeof usePalaceStore }).__mp_store = usePalaceStore;
+}

@@ -176,8 +176,8 @@ test("route and walk workflow", async ({ page }) => {
   await addSelectedToRoute(page);
   const stops = page.getByRole("region", { name: "Route Route 1" }).getByRole("list", { name: "Stops" });
   await expect(stops.getByRole("listitem")).toHaveCount(2);
+  await expect(stops.getByRole("button", { name: /^Remove stop 0,/ })).toBeVisible();
   await expect(stops.getByRole("button", { name: /^Remove stop 1,/ })).toBeVisible();
-  await expect(stops.getByRole("button", { name: /^Remove stop 2,/ })).toBeVisible();
 
   await page.getByRole("button", { name: "Toggle walk mode" }).click();
   await expect(page.getByText("Step 1/2")).toBeVisible();
@@ -265,7 +265,7 @@ test("spaced review queue surfaces the due locus by its route, not its node", as
   const due = page.getByRole("region", { name: "Due loci" });
   // Grouped by deck, then palace; the stop goes by its number on the route, never its node.
   await expect(due.getByText("Tutorial Palace · 1 due", { exact: true })).toBeVisible();
-  await expect(due.getByText("Stop 1", { exact: true })).toBeVisible();
+  await expect(due.getByText("Stop 0", { exact: true })).toBeVisible();
   await expect(due.getByText("Spaced Route", { exact: true })).toBeVisible();
   await expect(due).not.toContainText("Queue Node");
   await expect(page.getByRole("button", { name: "Review now" })).toBeVisible();

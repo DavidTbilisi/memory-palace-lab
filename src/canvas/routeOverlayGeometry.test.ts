@@ -78,11 +78,11 @@ describe("buildRouteOverlay", () => {
     expect(paths[1]!.color).toBe(ROUTE_COLOR_HEX.amber);
     expect(paths[0]!.color).toBe(ROUTE_COLOR_HEX.sky);
     expect(badges.map((badge) => [badge.routeId, badge.nodeId, badge.number])).toEqual([
-      ["r2", "n2", 1],
-      ["r2", "n1", 2],
-      ["r1", "n1", 1],
-      ["r1", "n2", 2],
-      ["r1", "n3", 4],
+      ["r2", "n2", 0],
+      ["r2", "n1", 1],
+      ["r1", "n1", 0],
+      ["r1", "n2", 1],
+      ["r1", "n3", 3],
     ]);
   });
 
@@ -105,7 +105,7 @@ describe("buildRouteOverlay", () => {
 
     expect(paths.map((path) => path.routeId)).toEqual(["r3"]);
     expect(badges).toHaveLength(1);
-    expect(badges[0]).toMatchObject({ nodeId: "n3", number: 1, current: true, active: true });
+    expect(badges[0]).toMatchObject({ nodeId: "n3", number: 0, current: true, active: true });
   });
 
   it("points the arrows back along a reverse walk and keeps the stop numbers", () => {
@@ -122,8 +122,8 @@ describe("buildRouteOverlay", () => {
     const [back] = reverse.paths[0]!.segments;
     expect(back).toEqual({ x1: ahead!.x2, y1: ahead!.y2, x2: ahead!.x1, y2: ahead!.y1 });
     expect(reverse.badges.map((badge) => [badge.nodeId, badge.number, badge.current])).toEqual([
-      ["n2", 1, false],
-      ["n1", 2, true],
+      ["n2", 0, false],
+      ["n1", 1, true],
     ]);
   });
 });

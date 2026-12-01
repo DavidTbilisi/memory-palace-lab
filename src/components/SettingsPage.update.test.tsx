@@ -22,6 +22,8 @@ describe("SettingsPage update check", () => {
     const state = {
       dailyReviewGoal: 10,
       setDailyReviewGoal: vi.fn(),
+      reviewLimits: { newPerDay: 20, reviewsPerDay: 200 },
+      setReviewLimits: vi.fn(),
       atlasLevelLabels: ["Domain", "Place", "Section"],
       setAtlasLevelLabels: vi.fn(),
       loadPalaces: vi.fn(),

@@ -129,3 +129,8 @@ Distinguishers, and hotspots on the Strength tab.
     replicate the folder, a phone cannot see one, and the passphrase was forgotten. A second
     VaultRemote over Drive's hidden app folder, with Google sign-in as the only lock, fixes
     all three and is the ground the Android app (24) stands on.
+
+25. [Anki Parity](./25-anki-parity.feature)
+    Why: David wants one app instead of this one plus Anki. Every card stays a stop on a route;
+    what is copied is the review loop around it. Delivered so far: quick add and learning
+    steps. One item at a time, each its own commit.

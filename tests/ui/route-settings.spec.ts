@@ -86,7 +86,7 @@ test("a route's direction, review, notes, and sections round-trip and shape the 
   await page.getByRole("menuitemcheckbox", { name: "Include in review" }).click();
   await expect(card.getByText("Draft", { exact: true })).toBeVisible();
 
-  await card.getByRole("button", { name: "Start a section at stop 8" }).click();
+  await card.getByRole("button", { name: "Start a section at stop 7" }).click();
   const sectionName = card.getByRole("textbox", { name: "Section name" });
   await sectionName.fill("Upstairs");
   await sectionName.press("Enter");

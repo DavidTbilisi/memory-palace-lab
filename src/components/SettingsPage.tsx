@@ -9,12 +9,15 @@ import {
   Map,
   RefreshCw,
   Settings2,
+  Smartphone,
   Target,
 } from "lucide-react";
 import { SettingsSyncSection } from "./SettingsSyncSection";
+import { switchToFullApp } from "../lite/liteMode";
 import { APP_VERSION } from "../appVersion";
 import { SHORTCUTS, formatShortcut } from "../content/shortcuts";
 import {
+  IS_MOBILE,
   IS_TAURI_RUNTIME,
   checkForUpdate,
   downloadAndInstallUpdate,
@@ -122,6 +125,8 @@ type UpdateUi =
 export function SettingsPage() {
   const dailyReviewGoal = usePalaceStore((s) => s.dailyReviewGoal);
   const setDailyReviewGoal = usePalaceStore((s) => s.setDailyReviewGoal);
+  const reviewLimits = usePalaceStore((s) => s.reviewLimits);
+  const setReviewLimits = usePalaceStore((s) => s.setReviewLimits);
   const wakeTime = usePalaceStore((s) => s.wakeTime);
   const setWakeTime = usePalaceStore((s) => s.setWakeTime);
   const loadPalaces = usePalaceStore((s) => s.loadPalaces);
@@ -276,10 +281,21 @@ export function SettingsPage() {
       </div>
 
       <div className="grid grid-cols-1 gap-4 overflow-y-auto pt-4 lg:grid-cols-2">
+        {IS_MOBILE ? (
+          <Section
+            icon={Smartphone}
+            title="Light app"
+            blurb="This phone is showing the full app. The light app has only palaces, notes and recall, and opens much faster."
+          >
+            <Button size="sm" type="button" onClick={() => switchToFullApp(false)}>
+              Switch to the light app
+            </Button>
+          </Section>
+        ) : null}
         <Section
           icon={Target}
           title="Review"
-          blurb="How many loci you aim to review per day, and when you wake. Material from a Storm is first reviewed at your wake time, after you have slept on it."
+          blurb="How many loci you aim to review per day, how much a day's queue takes on, and when you wake. Material from a Storm is first reviewed at your wake time, after you have slept on it."
         >
           <div className="flex items-center gap-2">
             <Label
@@ -302,6 +318,36 @@ export function SettingsPage() {
               className="h-8 w-24 text-xs"
             />
           </div>
+          {(
+            [
+              ["newPerDay", "New stops a day", "Stops never reviewed before. The rest wait for another day."],
+              ["reviewsPerDay", "Reviews a day", "Stops you know, back for review. A stop being learned today is never held back."],
+            ] as const
+          ).map(([key, label, hint]) => (
+            <div key={key} className="mt-2 flex items-center gap-2" title={hint}>
+              <Label htmlFor={`settings-limit-${key}`} className="text-xs text-zinc-400">
+                {label}
+              </Label>
+              <Input
+                id={`settings-limit-${key}`}
+                type="number"
+                min={0}
+                max={9999}
+                // Committed on every change; remounted when the stored value moves, e.g. after clamping.
+                key={reviewLimits[key]}
+                defaultValue={reviewLimits[key]}
+                onBlur={(event) => {
+                  const parsed = Number(event.target.value);
+                  if (event.target.value.trim() !== "" && Number.isFinite(parsed)) setReviewLimits({ [key]: parsed });
+                  else event.target.value = String(reviewLimits[key]);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") event.currentTarget.blur();
+                }}
+                className="h-8 w-24 text-xs"
+              />
+            </div>
+          ))}
           <div className="mt-2 flex items-center gap-2">
             <Label htmlFor="settings-wake-time" className="text-xs text-zinc-400">
               Wake time
