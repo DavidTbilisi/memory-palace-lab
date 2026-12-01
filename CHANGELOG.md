@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.27.0 — 2026-12-01
 
 ### Quick add
 
@@ -40,6 +40,10 @@
 ### New app icon
 
 - **An archway with a lit path.** The app now has its own icon: a cream archway on slate blue, with a glowing path of three stops leading in. It replaces Tauri's placeholder on Linux, Windows, macOS and Android, and on iOS once that build exists. On Android the arch is drawn smaller, so round and squircle launchers don't cut off the pillars. To change it, replace `app-icon.png` and `app-icon-android.png`, then run `npm run icons`.
+
+### Note for sync
+
+- If you sync with a device that is still on v0.26 or older, update it too. An older version does not know about suspending, skipping or learning steps, so once it saves a palace and that sync reaches your other devices, suspended and skipped stops are due again and the lapse counts behind the leech mark start over. The stops and their review dates are kept.
 
 ## v0.26.0 — 2026-11-04
 
