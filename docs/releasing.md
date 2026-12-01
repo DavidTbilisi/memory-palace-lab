@@ -8,6 +8,7 @@
 4. The tag triggers `.github/workflows/release.yml`:
    - `create-release` makes one **draft** release and passes its id to the build jobs. (A draft cannot be found by its tag, so build jobs that each looked for the release used to create a draft apiece and split the assets between them.)
    - `build` (tauri-action) builds the Windows/macOS/Linux installers, signs the updater artifacts, and uploads them and `latest.json` into that draft.
+   - `android` (`.github/workflows/android.yml`) builds the arm64 APK and uploads it into the draft. It signs with the `ANDROID_KEYSTORE` secret, a base64 copy of the dev machine's `~/.android/debug.keystore`. That key signed the first install on a phone, and an APK signed with any other key cannot update it. **Back up that keystore** with the updater key. The Google sign-in client comes from the `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` secrets, for the desktop builds too.
    - `verify-release` fails the run if an installer is missing or `latest.json` lacks a platform. **Do not publish a release whose run is red**; re-running the failed jobs uploads into the same draft.
 5. Publish: `gh release edit vX.Y.Z --draft=false --latest`.
 
