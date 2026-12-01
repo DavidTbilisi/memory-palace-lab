@@ -43,10 +43,8 @@ jobs:
         with:
           targets: aarch64-linux-android
 
-      - name: Cache Rust build artifacts
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: src-tauri
+      # No Rust cache: wry's build script writes the app's TauriActivity.kt into the checkout,
+      # and a cached build skips that script, so the Kotlin compile fails.
 
       - name: Install frontend dependencies
         run: npm ci
