@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { usePalaceStore, type PalaceStore } from "../store/palaceStore";
@@ -12,12 +12,15 @@ vi.mock("../infrastructure/palaceBackup", () => ({
 }));
 
 const setDailyReviewGoal = vi.fn();
+const setReviewLimits = vi.fn();
 const setAtlasLevelLabels = vi.fn();
 
 function mockStore(overrides: Record<string, unknown> = {}) {
   const state = {
     dailyReviewGoal: 10,
     setDailyReviewGoal,
+    reviewLimits: { newPerDay: 20, reviewsPerDay: 200 },
+    setReviewLimits,
     atlasLevelLabels: ["Domain", "Place", "Section"],
     setAtlasLevelLabels,
     loadPalaces: vi.fn(),
@@ -55,6 +58,19 @@ describe("SettingsPage", () => {
     await user.type(goal, "25");
     await user.tab();
     expect(setDailyReviewGoal).toHaveBeenCalledWith(25);
+  });
+
+  it("writes a daily limit to the store on blur, and puts back a blanked field", () => {
+    render(<SettingsPage />);
+    const reviews = screen.getByLabelText("Reviews a day") as HTMLInputElement;
+    expect(reviews.value).toBe("200");
+    fireEvent.change(screen.getByLabelText("New stops a day"), { target: { value: "5" } });
+    fireEvent.blur(screen.getByLabelText("New stops a day"));
+    expect(setReviewLimits).toHaveBeenCalledWith({ newPerDay: 5 });
+    fireEvent.change(reviews, { target: { value: "" } });
+    fireEvent.blur(reviews);
+    expect(reviews.value).toBe("200");
+    expect(setReviewLimits).toHaveBeenCalledTimes(1);
   });
 
   it("stores the API key under the key the inspector reads", async () => {

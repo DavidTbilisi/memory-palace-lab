@@ -69,10 +69,10 @@ test("a concept is encoded in four slots and walked one slot at a time", async (
     nameHook: expect.objectContaining({ repetitions: 0 }),
   });
 
-  // The hook was just rated, so the next walk asks the Essence card, which is due sooner.
+  // The hook was failed, so it comes back in minutes and the next walk asks it again.
   await walkOnce(page);
-  await expect(page.getByTestId("walk-slot")).toHaveText("Recall");
-  await expect(page.locator("#walk-cue")).toHaveText("Lets one thread in at a time");
+  await expect(page.getByTestId("walk-slot")).toHaveText("Recognition");
+  await expect(page.locator("#walk-cue")).toHaveText("Mute-X: a gagged guard at the door");
   await page.getByRole("button", { name: "Toggle walk mode" }).click();
 
   // Slots and their schedules survive a checkpoint and a reload.

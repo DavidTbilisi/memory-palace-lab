@@ -18,8 +18,7 @@ export function GraphEmptyState({
         <div className="text-xs font-semibold uppercase tracking-[0.22em] text-violet-300">Palace workspace</div>
         <h2 className="mt-3 text-3xl font-semibold tracking-tight text-zinc-100">Build the graph where memory actually lives.</h2>
         <p className="mt-3 max-w-2xl text-sm leading-7 text-zinc-400">
-          Start with one palace, a few anchors, and one route. The surrounding pages handle review, system workflows,
-          and insight. This surface stays dedicated to graph work.
+          Start with one palace, a few anchors, and one route. The surrounding pages handle review and insight. This surface stays dedicated to graph work.
         </p>
         <div className="mt-6 flex flex-wrap gap-2">
           <Button type="button" onClick={onCreateTutorialPalace}>
@@ -38,7 +37,7 @@ export function GraphEmptyState({
             Import notes
           </Button>
         </div>
-        <div className="mt-8 grid gap-3 md:grid-cols-3">
+        <div className="mt-8 grid gap-3 md:grid-cols-2">
           <div className="rounded-3xl border border-zinc-800 bg-zinc-950/50 p-4">
             <div className="text-xs font-semibold uppercase tracking-[0.18em] text-zinc-500">Review</div>
             <div className="mt-2 text-sm leading-6 text-zinc-300">Queue weak routes, start walks, and keep retrieval stable.</div>
@@ -46,10 +45,6 @@ export function GraphEmptyState({
           <div className="rounded-3xl border border-zinc-800 bg-zinc-950/50 p-4">
             <div className="text-xs font-semibold uppercase tracking-[0.18em] text-zinc-500">Insights</div>
             <div className="mt-2 text-sm leading-6 text-zinc-300">See memory strength, graph activity, and review signals without leaving the app.</div>
-          </div>
-          <div className="rounded-3xl border border-zinc-800 bg-zinc-950/50 p-4">
-            <div className="text-xs font-semibold uppercase tracking-[0.18em] text-zinc-500">System</div>
-            <div className="mt-2 text-sm leading-6 text-zinc-300">Run frameworks as pipelines and materialize them into the current palace.</div>
           </div>
         </div>
       </div>

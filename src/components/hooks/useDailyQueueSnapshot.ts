@@ -10,7 +10,7 @@ let recordedDay: string | null = null;
  * Once a local day, when every palace is loaded, log the queue's size and lateness as a
  * `review_queue_snapshot` (backlog 21). The app keeps only today's schedule; these make the history.
  */
-export function useDailyQueueSnapshot({ items, pausedItems, snapshots, loading }: DueQueueState) {
+export function useDailyQueueSnapshot({ pausedItems, snapshots, loading }: DueQueueState) {
   const palaces = usePalaceStore((s) => s.palaces);
   const analyticsLoaded = usePalaceStore((s) => s.analyticsLoaded);
   const analyticsEvents = usePalaceStore((s) => s.analyticsEvents);
@@ -26,7 +26,7 @@ export function useDailyQueueSnapshot({ items, pausedItems, snapshots, loading }
       eventType: "review_queue_snapshot",
       eventGroup: "review",
       palaceId: null,
-      payload: queueSnapshotPayload({ items, pausedItems, snapshots, nowIso }),
+      payload: queueSnapshotPayload({ pausedItems, snapshots, nowIso }),
     });
-  }, [analyticsEvents, analyticsLoaded, items, loading, palaces.length, pausedItems, recordAnalyticsEvent, snapshots]);
+  }, [analyticsEvents, analyticsLoaded, loading, palaces.length, pausedItems, recordAnalyticsEvent, snapshots]);
 }

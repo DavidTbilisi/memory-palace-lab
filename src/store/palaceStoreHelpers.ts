@@ -1,6 +1,6 @@
 import type { Locus, RecallRating } from "../domain/entities/types";
+import { DEFAULT_REVIEW_LIMITS, type ReviewLimits } from "../domain/services/dueQueue";
 import { normalizeLocusSchedule } from "../domain/services/spacedRepetition";
-import { DEFAULT_STORM_TARGET, DEFAULT_WAKE_TIME, clampStormTarget, parseWakeTime } from "../domain/services/storm";
 
 export const DRAFT_SAVE_DELAY_MS = 900;
 export const DAILY_REVIEW_GOAL_STORAGE_KEY = "mp-daily-review-goal";
@@ -49,6 +49,29 @@ export function loadDailyReviewGoal(): number {
     return Math.max(1, Math.min(200, Math.round(parsed)));
   } catch {
     return DEFAULT_DAILY_REVIEW_GOAL;
+  }
+}
+
+export const REVIEW_LIMITS_STORAGE_KEY = "mp-review-limits";
+
+const clampLimit = (value: unknown, fallback: number) =>
+  typeof value === "number" && Number.isFinite(value) ? Math.max(0, Math.min(9999, Math.round(value))) : fallback;
+
+/** The day's review limits as given, each clamped to [0, 9999]; anything unreadable is the default. */
+export function normalizeReviewLimits(raw: Partial<ReviewLimits> | null | undefined): ReviewLimits {
+  return {
+    newPerDay: clampLimit(raw?.newPerDay, DEFAULT_REVIEW_LIMITS.newPerDay),
+    reviewsPerDay: clampLimit(raw?.reviewsPerDay, DEFAULT_REVIEW_LIMITS.reviewsPerDay),
+  };
+}
+
+/** Read this device's daily review limits. Kept per device, like the daily goal. */
+export function loadReviewLimits(): ReviewLimits {
+  if (typeof window === "undefined") return DEFAULT_REVIEW_LIMITS;
+  try {
+    return normalizeReviewLimits(JSON.parse(window.localStorage.getItem(REVIEW_LIMITS_STORAGE_KEY) ?? "null"));
+  } catch {
+    return DEFAULT_REVIEW_LIMITS;
   }
 }
 
@@ -133,37 +156,4 @@ export function persistSaveStopViews(on: boolean) {
   } catch {
     // Storage unavailable; the in-memory value still applies for this session.
   }
-}
-
-export const STORM_TARGET_STORAGE_KEY = "mp-storm-target";
-export const WAKE_TIME_STORAGE_KEY = "mp-wake-time";
-
-function readStorage(key: string): string | null {
-  if (typeof window === "undefined") return null;
-  try {
-    return window.localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-
-export function writeStoredValue(key: string, value: string) {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(key, value);
-  } catch {
-    // Storage can be unavailable (private mode); the value just is not remembered.
-  }
-}
-
-/** The last Storm target the learner chose. */
-export function loadStormTarget(): number {
-  const raw = readStorage(STORM_TARGET_STORAGE_KEY);
-  return clampStormTarget(raw ? Number(raw) : DEFAULT_STORM_TARGET);
-}
-
-/** The learner's wake time, "HH:MM", used to schedule first reviews after sleep. */
-export function loadWakeTime(): string {
-  const raw = readStorage(WAKE_TIME_STORAGE_KEY);
-  return raw && parseWakeTime(raw) ? raw : DEFAULT_WAKE_TIME;
 }

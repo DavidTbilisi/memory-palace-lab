@@ -10,7 +10,6 @@ It combines an infinite canvas, CAST semantic edges, route-based recall, spaced 
 - Turn graph structure into ordered routes and run recall-first walk sessions.
 - Use a due-based review queue that prioritizes weak or unseen loci.
 - Track local telemetry in the Insights page (node/edge/route/review/session events).
-- Run theSystem pipelines and materialize them into ready-to-walk graph runs.
 - Read everything in one Library: first-session lessons, the curated theSystem guides, the Neural OS wiki mirror, the glossary with the bilingual CAST lexicon, and the Palace DSL reference.
 - Keep preferences in one Settings page: review goal, AI key, idle tips, atlas terminology, backup/restore, sync, updates, the METER bridge.
 - Optionally sync palaces and review schedules across your devices through a folder they all see (Dropbox, iCloud, Syncthing, a network share). No server and no account: everything is encrypted with a passphrase only you hold, so whoever hosts the folder cannot read it. Off by default.
@@ -32,9 +31,6 @@ It combines an infinite canvas, CAST semantic edges, route-based recall, spaced 
 
 ### Insights analytics
 ![Insights analytics](docs/screenshots/04-insights.png)
-
-### System Workbench
-![System Workbench](docs/screenshots/05-system-workbench.png)
 
 ### Atlas hierarchy
 ![Atlas hierarchy](docs/screenshots/06-atlas.png)
@@ -181,7 +177,7 @@ npm test
 npm run test:ui
 ```
 
-UI tests cover key workflows including palace creation, routes/walk mode, review queue behavior, CAST edges, atlas hierarchy, command palette, and theSystem materialization.
+UI tests cover key workflows including palace creation, routes/walk mode, review queue behavior, CAST edges, atlas hierarchy, and the command palette.
 
 ## Generate README Screenshots
 

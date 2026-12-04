@@ -176,8 +176,8 @@ test("route and walk workflow", async ({ page }) => {
   await addSelectedToRoute(page);
   const stops = page.getByRole("region", { name: "Route Route 1" }).getByRole("list", { name: "Stops" });
   await expect(stops.getByRole("listitem")).toHaveCount(2);
+  await expect(stops.getByRole("button", { name: /^Remove stop 0,/ })).toBeVisible();
   await expect(stops.getByRole("button", { name: /^Remove stop 1,/ })).toBeVisible();
-  await expect(stops.getByRole("button", { name: /^Remove stop 2,/ })).toBeVisible();
 
   await page.getByRole("button", { name: "Toggle walk mode" }).click();
   await expect(page.getByText("Step 1/2")).toBeVisible();
@@ -265,7 +265,7 @@ test("spaced review queue surfaces the due locus by its route, not its node", as
   const due = page.getByRole("region", { name: "Due loci" });
   // Grouped by deck, then palace; the stop goes by its number on the route, never its node.
   await expect(due.getByText("Tutorial Palace · 1 due", { exact: true })).toBeVisible();
-  await expect(due.getByText("Stop 1", { exact: true })).toBeVisible();
+  await expect(due.getByText("Stop 0", { exact: true })).toBeVisible();
   await expect(due.getByText("Spaced Route", { exact: true })).toBeVisible();
   await expect(due).not.toContainText("Queue Node");
   await expect(page.getByRole("button", { name: "Review now" })).toBeVisible();
@@ -526,55 +526,3 @@ test("portal node opens a linked palace and route", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Portal Target" })).toBeVisible();
   await expect(page.getByText("Step 1/1")).toBeVisible();
 });
-
-test("theSystem pipeline materializes into graph workflow state", async ({ page }) => {
-  await bootstrapTutorialPalace(page);
-
-  await addNode(page);
-  await editSelectedNode(page, { title: "Closures" });
-
-  await page.getByRole("button", { name: /^System$/ }).click();
-  await expect(page.getByText("graph-native thinking workflows")).toBeVisible();
-  await page.getByRole("button", { name: "Comprehension Protocol" }).click();
-
-  await expect(page.locator("#system-session-focus")).toHaveValue("Closures");
-  await page.locator("#system-session-title").fill("Understanding closures");
-  await page.locator("#system-session-outcome").fill("Explain closures from scratch and debug them in code.");
-  await page.getByLabel("Locate notes").fill("JavaScript scope, lexical environment, and function factories.");
-  await page.getByLabel("Represent notes").fill("Plain language, code example, and scope chain diagram.");
-  await page.getByRole("button", { name: /materialize to graph/i }).click();
-
-  await expect(page.getByText(/graph run with 7 nodes/i)).toBeVisible();
-  // The run's route is the palace's only route, so it is the one the graph page offers to walk.
-  await page.getByRole("button", { name: /^Graph$/ }).click();
-  await expect(page.getByRole("combobox", { name: "Walk route" })).toContainText("Comprehension run: Understanding closures");
-
-  await page.evaluate(() => {
-    const store = (window as { __mp_store?: { getState: () => unknown } }).__mp_store;
-    if (!store) throw new Error("missing dev store hook");
-    const state = store.getState() as {
-      routes: Array<{ id: string; name: string }>;
-      loci: Array<{ routeId: string }>;
-      editorRef: {
-        getCurrentPageShapeIds: () => Iterable<string>;
-        getShape: (id: string) => { type?: string; meta?: Record<string, unknown>; props?: Record<string, unknown> } | undefined;
-      } | null;
-    };
-
-    const route = state.routes.find((candidate) => candidate.name === "Comprehension run: Understanding closures");
-    if (!route) throw new Error("comprehension route missing");
-    const routeLoci = state.loci.filter((locus) => locus.routeId === route.id);
-    if (routeLoci.length !== 6) throw new Error(`expected 6 loci for comprehension run, got ${routeLoci.length}`);
-
-    const editor = state.editorRef;
-    if (!editor) throw new Error("editor not ready");
-    const shapes = Array.from(editor.getCurrentPageShapeIds()).map((id) => editor.getShape(id));
-    const overview = shapes.find((shape) => shape?.type === "geo" && shape?.meta?.mpTitle === "Comprehension: Understanding closures");
-    if (!overview) throw new Error("overview node missing");
-    const focusEdge = shapes.find(
-      (shape) => shape?.type === "arrow" && JSON.stringify(shape?.props?.richText ?? "").includes("focuses on"),
-    );
-    if (!focusEdge) throw new Error("selected-node attachment edge missing");
-  });
-});
-

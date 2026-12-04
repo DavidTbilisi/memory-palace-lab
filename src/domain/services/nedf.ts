@@ -12,7 +12,7 @@ import {
   type TimelineCard,
 } from "../entities/types";
 import { discriminationChoices } from "./confusion";
-import { applySm2Schedule, normalizeLocusSchedule } from "./spacedRepetition";
+import { applySm2Schedule, isStopHeld, learningFields, normalizeLocusSchedule } from "./spacedRepetition";
 import { parseTimelineDate } from "./timeline";
 
 export const NEDF_SLOT_LABELS: Record<NedfSlot, string> = {
@@ -147,6 +147,7 @@ function stopSchedule(locus: Locus, nowIso: string): SlotSchedule {
     repetitions: normalized.repetitions!,
     nextReviewAt: normalized.nextReviewAt!,
     lastReviewedAt: normalized.lastReviewedAt ?? null,
+    ...learningFields(normalized),
   };
 }
 
@@ -178,6 +179,8 @@ export function dueStopCards(
   nowIso = new Date().toISOString(),
 ): StopCard[] {
   const now = Date.parse(nowIso);
+  // A suspended or skipped stop has nothing due, which keeps it out of every queue and count.
+  if (isStopHeld(locus, nowIso)) return [];
   return stopCards(locus, node, nowIso)
     .filter((card) => dueMs(card) <= now)
     .sort((a, b) => dueMs(a) - dueMs(b));
@@ -246,7 +249,7 @@ export function decodeSlotSchedules(value: unknown): Locus["slotSchedules"] {
     const entry = raw[slot];
     if (isSlotSchedule(entry)) {
       const { interval, easeFactor, repetitions, nextReviewAt, lastReviewedAt } = entry;
-      schedules[slot] = { interval, easeFactor, repetitions, nextReviewAt, lastReviewedAt };
+      schedules[slot] = { interval, easeFactor, repetitions, nextReviewAt, lastReviewedAt, ...learningFields(entry) };
     }
   }
   return Object.keys(schedules).length > 0 ? schedules : undefined;

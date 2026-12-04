@@ -4,14 +4,11 @@ import { hasConfusionLink } from "./confusion";
 import { readLoggedConfusion, unorderedPairKey } from "./confusionReview";
 import { buildDueQueue, isRouteInReview, cardLookup, reviewedLoci, type DueQueueSnapshot } from "./dueQueue";
 import { dueStopCards, isSlotFilled, stopCards, type StopCard } from "./nedf";
-import { eventPhase } from "./reviewMetrics";
 
 /**
  * Memory strength (backlog 04): which stops are weak, how healthy each palace
  * is, whether recall is trending up or down, and which routes are expensive to
- * walk. The unit of strength is a stop; due-ness comes from `buildDueQueue`,
- * and only Siege ratings count (a Storm is a burst of encoding, not a measure
- * of what has stuck).
+ * walk. The unit of strength is a stop; due-ness comes from `buildDueQueue`.
  */
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -132,7 +129,7 @@ export type MemoryStrengthDashboard = {
     averageStrength: number | null;
     activePalaces: number;
     reviewSessions: number;
-    siegeRatings: number;
+    walkRatings: number;
     trendDirection: TrendDirection;
     trendDelta: number | null;
     /** Mean score of the recent and the earlier days the trend compares; null without a verdict. */
@@ -146,7 +143,7 @@ export type MemoryStrengthDashboard = {
   confusionHotspots: ConfusionHotspot[];
 };
 
-export type SiegeRating = {
+export type WalkRating = {
   event: AnalyticsEvent;
   rating: RecallRating;
   locusId: string | null;
@@ -215,11 +212,11 @@ function coerceSlot(value: unknown): CardKey | null {
   return typeof value === "string" && (CARD_KEYS as readonly string[]).includes(value) ? (value as CardKey) : null;
 }
 
-/** Walk ratings made in Siege (the daily drip); Storm ratings are left out. */
-export function siegeRatings(events: readonly AnalyticsEvent[]): SiegeRating[] {
-  const ratings: SiegeRating[] = [];
+/** Every walk rating, with the stop and slot it was for. */
+export function walkRatings(events: readonly AnalyticsEvent[]): WalkRating[] {
+  const ratings: WalkRating[] = [];
   for (const event of events) {
-    if (event.eventType !== "walk_recall_rated" || eventPhase(event) === "storm") continue;
+    if (event.eventType !== "walk_recall_rated") continue;
     const payload = parseAnalyticsPayload(event);
     const rating = coerceRecallRating(payload.rating);
     if (!rating) continue;
@@ -246,7 +243,7 @@ function makeTrendLabel(dayKey: string) {
   return date.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 }
 
-function buildTrendSeries(ratings: readonly SiegeRating[], now: string, days: number): TrendPoint[] {
+function buildTrendSeries(ratings: readonly WalkRating[], now: string, days: number): TrendPoint[] {
   const buckets = new Map<string, RecallRating[]>();
   for (const { event, rating } of ratings) {
     const dayKey = new Date(event.createdAt).toISOString().slice(0, 10);
@@ -287,11 +284,11 @@ function trendSummaryFromPoints(points: TrendPoint[]) {
   return { direction: trendDirectionFromDelta(delta), delta, recent: Math.round(recent), previous: Math.round(previous) };
 }
 
-/** The newest Siege rating for each stop card, keyed by locus and slot. */
-function latestRatingsIndex(ratings: readonly SiegeRating[]) {
-  const byLocus = new Map<string, SiegeRating>();
-  const byRouteNode = new Map<string, SiegeRating>();
-  const keep = (map: Map<string, SiegeRating>, key: string, entry: SiegeRating) => {
+/** The newest rating for each stop card, keyed by locus and slot. */
+function latestRatingsIndex(ratings: readonly WalkRating[]) {
+  const byLocus = new Map<string, WalkRating>();
+  const byRouteNode = new Map<string, WalkRating>();
+  const keep = (map: Map<string, WalkRating>, key: string, entry: WalkRating) => {
     const current = map.get(key);
     if (!current || Date.parse(entry.event.createdAt) >= Date.parse(current.event.createdAt)) map.set(key, entry);
   };
@@ -306,7 +303,7 @@ function latestRatingsIndex(ratings: readonly SiegeRating[]) {
    * A slot card never rated on its own carries its stop's history, as its schedule does
    * (`stopCards`), so it falls back to the stop's slot-less rating.
    */
-  return (locus: Locus, slot: CardKey | null): SiegeRating | null => {
+  return (locus: Locus, slot: CardKey | null): WalkRating | null => {
     const find = (slotKey: string) =>
       byLocus.get(`${locus.id}|${slotKey}`) ?? byRouteNode.get(`${locus.routeId}|${locus.nodeId}|${slotKey}`) ?? null;
     return (slot ? find(slot) : null) ?? find("");
@@ -316,7 +313,7 @@ function latestRatingsIndex(ratings: readonly SiegeRating[]) {
 type CardStrength = {
   card: StopCard;
   state: StrengthState;
-  rating: SiegeRating | null;
+  rating: WalkRating | null;
   score: number;
 };
 
@@ -326,7 +323,7 @@ function cardState(card: StopCard, isDue: boolean, rated: boolean, nowMs: number
   return nowMs - Date.parse(card.schedule.nextReviewAt) >= OVERDUE_AFTER_MS ? "overdue" : "due_now";
 }
 
-function scoreCard(rating: SiegeRating | null, state: StrengthState) {
+function scoreCard(rating: WalkRating | null, state: StrengthState) {
   if (!rating && state === "fresh") return UNRATED_SCORE;
   return clamp(Math.round(scoreFromRating(rating?.rating ?? null) - statePenalty(state)), 0, 100);
 }
@@ -408,7 +405,7 @@ function isWeak(stop: StopStrengthItem) {
 function buildPalaceHealthItems(input: {
   snapshots: readonly DueQueueSnapshot[];
   stops: readonly StopStrengthItem[];
-  ratings: readonly SiegeRating[];
+  ratings: readonly WalkRating[];
   dueByPalace: ReadonlyMap<string, number>;
   now: string;
   trendDays: number;
@@ -477,10 +474,10 @@ function frictionReasons(input: {
 function buildRouteFrictionItems(input: {
   snapshots: readonly DueQueueSnapshot[];
   stops: readonly StopStrengthItem[];
-  ratings: readonly SiegeRating[];
+  ratings: readonly WalkRating[];
   dueByRoute: ReadonlyMap<string, number>;
 }): RouteFrictionItem[] {
-  const byRoute = new Map<string, SiegeRating[]>();
+  const byRoute = new Map<string, WalkRating[]>();
   for (const entry of input.ratings) {
     if (!entry.event.routeId) continue;
     const list = byRoute.get(entry.event.routeId) ?? [];
@@ -550,7 +547,7 @@ type PairTally = {
 };
 
 /**
- * Pairs the learner mixed up in Siege reviews, per palace. A pair logged twice or more, or once
+ * Pairs the learner mixed up in reviews, per palace. A pair logged twice or more, or once
  * and not yet linked, is a hotspot; most logged first, then most recent. Pairs whose palace or
  * nodes are gone are left out, since there is nothing left to review.
  */
@@ -561,7 +558,7 @@ export function confusionHotspots(
 ): ConfusionHotspot[] {
   const tallies = new Map<string, PairTally>();
   for (const event of events) {
-    if (eventPhase(event) === "storm" || !event.palaceId) continue;
+    if (!event.palaceId) continue;
     const logged = readLoggedConfusion(event);
     if (!logged) continue;
     const key = `${event.palaceId}|${unorderedPairKey(logged.nodeId, logged.otherNodeId)}`;
@@ -644,7 +641,7 @@ export function buildMemoryStrengthDashboard(input: {
 
   const queue = buildDueQueue(input.snapshots, now);
   const dueLocusIds = new Set(queue.items.map((item) => item.locusId));
-  const ratings = siegeRatings(input.analyticsEvents);
+  const ratings = walkRatings(input.analyticsEvents);
   const stops = buildStopItems(input.snapshots, dueLocusIds, latestRatingsIndex(ratings), now);
 
   const palaceHealth = buildPalaceHealthItems({
@@ -666,7 +663,7 @@ export function buildMemoryStrengthDashboard(input: {
       averageStrength: averageStrength === null ? null : Math.round(averageStrength),
       activePalaces: palaceHealth.filter((item) => item.totalTrackedItems > 0 || item.reviewCount > 0).length,
       reviewSessions: new Set(ratings.map((entry) => entry.event.sessionId).filter(Boolean)).size,
-      siegeRatings: ratings.length,
+      walkRatings: ratings.length,
       trendDirection: trendSummary.direction,
       trendDelta: trendSummary.delta,
       trendRecentScore: trendSummary.recent,

@@ -95,6 +95,6 @@ export function dueStopName(
 ): string {
   // A timeline stop is labelled with its date, which is the answer an Event → date card asks for.
   const label = slot === "eventToDate" ? "" : locusLabel?.trim();
-  const place = label || (stopNumber ? `Stop ${stopNumber}` : "Unlabelled stop");
+  const place = label || (stopNumber != null ? `Stop ${stopNumber}` : "Unlabelled stop");
   return slot ? `${place} · ${CARD_LABELS[slot]} card` : place;
 }

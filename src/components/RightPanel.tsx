@@ -58,7 +58,7 @@ export function RightPanel() {
   return (
     <aside
       aria-label="Side panel"
-      className="flex w-72 shrink-0 flex-col border-l border-zinc-800 bg-zinc-950"
+      className="flex w-72 shrink-0 flex-col border-l border-zinc-800 bg-zinc-950 max-md:absolute max-md:inset-y-0 max-md:right-0 max-md:z-30 max-md:max-w-[85vw] max-md:shadow-2xl"
     >
       <div role="tablist" aria-label="Side panel" className="flex shrink-0 items-end gap-1 border-b border-zinc-800 px-2 pt-1">
         <Tab

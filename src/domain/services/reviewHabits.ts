@@ -1,5 +1,5 @@
 import type { AnalyticsEvent, Locus } from "../entities/types";
-import { reviewedLoci, type DueQueueSnapshot, type GlobalDueItem } from "./dueQueue";
+import { buildDueQueue, reviewedLoci, type DueQueueSnapshot, type GlobalDueItem } from "./dueQueue";
 
 /** Why a walk ended before its last stop (backlog 21). */
 export const QUIT_REASONS = ["bored", "tired", "interrupted", "done"] as const;
@@ -49,22 +49,24 @@ export function hasQueueSnapshotOn(events: readonly AnalyticsEvent[], dayKey: st
 
 /**
  * The day's queue in numbers. Due stops leave out paused decks (they are counted on their own);
- * total and never-reviewed count every stop in review, paused or not.
+ * total and never-reviewed count every stop in review, paused or not. The queue is built afresh
+ * without the daily limits: a backlog cut to the day's share would never show as growing.
  */
 export function queueSnapshotPayload(input: {
-  items: readonly GlobalDueItem[];
   pausedItems: readonly GlobalDueItem[];
   snapshots: readonly DueQueueSnapshot[];
   nowIso?: string;
 }) {
   const nowMs = Date.parse(input.nowIso ?? new Date().toISOString());
-  const daysLate = input.items.map((item) => Math.max(0, (nowMs - Date.parse(item.nextReviewAt)) / DAY_MS));
+  const pausedPalaces = new Set(input.pausedItems.map((item) => item.palaceId));
+  const items = buildDueQueue(input.snapshots, new Date(nowMs).toISOString()).items.filter((item) => !pausedPalaces.has(item.palaceId));
+  const daysLate = items.map((item) => Math.max(0, (nowMs - Date.parse(item.nextReviewAt)) / DAY_MS));
   const stops: Locus[] = input.snapshots.flatMap((snapshot) => reviewedLoci(snapshot.loci, snapshot.routes));
   return {
     day: localDayKey(new Date(nowMs).toISOString()),
     totalStops: stops.length,
     neverReviewedStops: stops.filter((locus) => !wasReviewed(locus)).length,
-    dueStops: input.items.length,
+    dueStops: items.length,
     dueOverOneDay: daysLate.filter((days) => days >= 1).length,
     meanDaysLate: daysLate.length ? Math.round((daysLate.reduce((a, b) => a + b, 0) / daysLate.length) * 10) / 10 : 0,
     pausedDueStops: input.pausedItems.length,

@@ -129,3 +129,14 @@ Distinguishers, and hotspots on the Strength tab.
     were finished, most early closes came within the first four stops, and the queue had grown to nearly every stop, with nothing to
     say whether boredom, tiredness or interruptions caused it. Three small events answer that:
     a daily queue snapshot, energy at the start of a walk, and a one-tap reason when a walk ends early.
+
+23. [Sync through Google Drive](./23-google-drive-sync.feature)
+    Why: the folder vault (18) never reached a second machine. Linux has no Drive client to
+    replicate the folder, a phone cannot see one, and the passphrase was forgotten. A second
+    VaultRemote over Drive's hidden app folder, with Google sign-in as the only lock, fixes
+    all three and is the ground the Android app (24) stands on.
+
+25. [Anki Parity](./25-anki-parity.feature)
+    Why: David wants one app instead of this one plus Anki. Every card stays a stop on a route;
+    what is copied is the review loop around it. Delivered so far: quick add and learning
+    steps. One item at a time, each its own commit.

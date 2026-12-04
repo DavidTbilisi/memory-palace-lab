@@ -5,7 +5,6 @@ import { PageContentRouter } from "./PageContentRouter";
 
 vi.mock("./AnalyticsPanel", () => ({ AnalyticsPanel: () => <div data-testid="insights" /> }));
 vi.mock("./MemoryStrengthPanel", () => ({ MemoryStrengthPanel: () => <div data-testid="strength" /> }));
-vi.mock("./TheSystemWorkbench", () => ({ TheSystemWorkbench: () => <div data-testid="system" /> }));
 vi.mock("./AtlasEditorPage", () => ({
   AtlasEditorPage: ({ onOpenPalace }: { onOpenPalace: (id: string) => void }) => (
     <button type="button" onClick={() => onOpenPalace("p9")}>

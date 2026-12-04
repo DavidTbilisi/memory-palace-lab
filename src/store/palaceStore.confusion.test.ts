@@ -61,7 +61,6 @@ beforeEach(() => {
     editorRef: null,
     analyticsEvents: [],
     analyticsLoaded: true,
-    storm: null,
     walkOpen: false,
     walkRouteId: "route-a",
     walkIndex: 0,
@@ -85,7 +84,6 @@ describe("rating Again", () => {
       nodeId: "n1",
       nodeTitle: "Mutex",
       slot: "distinguisher",
-      phase: "siege",
     });
   });
 
@@ -111,18 +109,6 @@ describe("rating Again", () => {
     store().rateWalkRecall("again");
     store().setWalkOpen(false);
     expect(store().walkMissPrompt).toBeNull();
-  });
-
-  it("marks a miss in a Storm's palace as Storm", async () => {
-    usePalaceStore.setState({
-      storm: { id: "s", palaceId: "palace-1", routeId: "route-a", routeName: "Locks", target: 5, startedAt: FAR, nodeIds: [] },
-    });
-    store().rateWalkRecall("again");
-    expect(store().walkMissPrompt?.phase).toBe("storm");
-    usePalaceStore.setState({ storm: null });
-    await store().explainWalkMiss("blank");
-    await vi.waitFor(() => expect(missEvents()).toHaveLength(1));
-    expect(missEvents()[0]!.payload.phase).toBe("storm");
   });
 });
 

@@ -725,3 +725,46 @@ describe("walk check-in", () => {
     expect(JSON.parse(good!.payloadJson).energy).toBeNull();
   });
 });
+
+// ── undoWalkRating ──────────────────────────────────────────────────────────
+
+describe("undoWalkRating", () => {
+  const store = () => usePalaceStore.getState();
+  const first = () => store().loci.find((locus) => locus.id === "l1")!;
+
+  it("puts the stop's schedule back, returns to it, and lets it be rated again", () => {
+    const known: Locus = { ...loci[0]!, interval: 15, easeFactor: 2.5, repetitions: 3, nextReviewAt: "2020-01-01T00:00:00.000Z" };
+    resetWalkState({ loci: [known, ...loci.slice(1)], walkRatingCounts: { again: 0, hard: 0, good: 0, easy: 0 }, walkUndo: null });
+    store().setWalkOpen(true);
+    store().rateWalkRecall("again");
+    expect(first()).toMatchObject({ step: 1, lapses: 1, repetitions: 0 });
+    // A rating moves the walk on by itself.
+    expect(store().walkIndex).toBe(1);
+
+    store().undoWalkRating();
+    expect(first()).toMatchObject({ interval: 15, repetitions: 3, nextReviewAt: "2020-01-01T00:00:00.000Z" });
+    expect(first().step).toBeUndefined();
+    expect(first().lapses).toBeUndefined();
+    expect(store()).toMatchObject({ walkIndex: 0, walkStepRated: false, walkMissPrompt: null, walkUndo: null });
+    expect(store().walkRatingCounts.again).toBe(0);
+
+    // Nothing left to undo, so a second press changes nothing.
+    store().rateWalkRecall("good");
+    const rated = first();
+    store().undoWalkRating();
+    store().undoWalkRating();
+    expect(first()).toMatchObject({ interval: 15, repetitions: 3 });
+    expect(rated.repetitions).toBe(4);
+  });
+
+  it("does not reach into a walk that has ended", () => {
+    resetWalkState({ walkUndo: null });
+    store().setWalkOpen(true);
+    store().rateWalkRecall("good");
+    const rated = first();
+    store().setWalkOpen(false);
+    store().setWalkOpen(true);
+    store().undoWalkRating();
+    expect(first()).toEqual(rated);
+  });
+});

@@ -50,8 +50,7 @@ vi.mock("../content/library", async () => {
 vi.mock("./hooks/useLearningProgress", () => ({
   useLearningProgress: () => ({ checks: [], allDone: false, nodeCount: 0, edgeCount: 0 }),
 }));
-const setSystemDraftTemplate = vi.fn();
-const storeState: Record<string, unknown> = { currentPalace: null, editorRef: null, setSystemDraftTemplate };
+const storeState: Record<string, unknown> = { currentPalace: null, editorRef: null };
 vi.mock("../store/palaceStore", () => ({
   usePalaceStore: vi.fn((selector: (state: Record<string, unknown>) => unknown) => selector(storeState)),
 }));
@@ -68,7 +67,6 @@ function setup(target: Parameters<typeof LibraryPage>[0]["target"] = null) {
   const props = {
     target,
     onOpenPalaceWorkspace: vi.fn(),
-    onOpenSystem: vi.fn(),
     onOpenCommandPalette: vi.fn(),
   };
   render(<LibraryPage {...props} />);
@@ -127,20 +125,23 @@ describe("LibraryPage", () => {
     expect(screen.getByRole("button", { name: /NAVIGATOR/ })).toBeInTheDocument();
   });
 
-  it("disables Encode this without a palace and runs a document as a pipeline with one", async () => {
+  it("disables Encode this without a palace and opens the graph to add a document as a node with one", async () => {
     const user = userEvent.setup();
     storeState.currentPalace = null;
-    const first = render(<LibraryPage target={{ section: "guides", slug: "navigator", version: 1 }} onOpenPalaceWorkspace={vi.fn()} onOpenSystem={vi.fn()} onOpenCommandPalette={vi.fn()} />);
+    const first = render(<LibraryPage target={{ section: "guides", slug: "navigator", version: 1 }} onOpenPalaceWorkspace={vi.fn()} onOpenCommandPalette={vi.fn()} />);
     await screen.findByText("Guide intro.");
-    expect(screen.getByRole("button", { name: "Run as pipeline" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Add as node" })).toBeDisabled();
     first.unmount();
 
     storeState.currentPalace = { id: "p1", name: "Palace" };
     storeState.editorRef = {};
-    render(<LibraryPage target={{ section: "guides", slug: "navigator", version: 2 }} onOpenPalaceWorkspace={vi.fn()} onOpenSystem={vi.fn()} onOpenCommandPalette={vi.fn()} />);
+    render(<LibraryPage target={{ section: "guides", slug: "navigator", version: 2 }} onOpenPalaceWorkspace={vi.fn()} onOpenCommandPalette={vi.fn()} />);
     await screen.findByText("Guide intro.");
-    await user.click(screen.getByRole("button", { name: "Run as pipeline" }));
-    expect(setSystemDraftTemplate).toHaveBeenCalledWith(expect.objectContaining({ id: "doc:navigator", docsSlug: "navigator" }));
-    expect(requestNavigation).toHaveBeenCalledWith("system");
+    // The node itself is drawn on the next frame, on a real canvas; library.spec.ts covers it.
+    const frame = vi.spyOn(window, "requestAnimationFrame").mockReturnValue(0);
+    await user.click(screen.getByRole("button", { name: "Add as node" }));
+    expect(requestNavigation).toHaveBeenCalledWith("graph");
+    expect(frame).toHaveBeenCalled();
+    frame.mockRestore();
   });
 });

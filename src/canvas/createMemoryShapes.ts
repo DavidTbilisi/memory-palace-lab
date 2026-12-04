@@ -151,6 +151,22 @@ export type ImportedMemoryNodeInput = {
   content: string;
 };
 
+/**
+ * Where a node made without a pointer goes: under everything on the page, at its left edge, so
+ * a run of quick adds reads top to bottom. The point is the node's centre; a node is 180 × 100.
+ */
+export function pointBelowContent(editor: Editor): { x: number; y: number } {
+  let left = Infinity;
+  let bottom = 0;
+  for (const id of editor.getCurrentPageShapeIds()) {
+    const bounds = editor.getShapePageBounds(id);
+    if (!bounds) continue;
+    left = Math.min(left, bounds.x);
+    bottom = Math.max(bottom, bounds.y + bounds.h);
+  }
+  return { x: (Number.isFinite(left) ? left : 0) + 90, y: bottom + 40 + 50 };
+}
+
 export function createGeoMemoryNode(
   editor: Editor,
   palaceId: string,

@@ -17,6 +17,11 @@ env:
     | Windows  | `.msi` or `.exe` |
     | macOS    | `.dmg` (universal — Intel + Apple Silicon) |
     | Linux    | `.AppImage`, `.deb`, or `.rpm` |
+    | Android  | `.apk` (64-bit ARM phones) |
+
+    ### Android
+    The phone app does not update itself: install the new `.apk` over the old one, and your palaces stay.
+    Android asks once to allow installs from your browser or file manager.
 
     ### Windows SmartScreen warning
     Windows may show an "unrecognized app" warning because the installer is not yet code-signed.
@@ -157,6 +162,9 @@ jobs:
           # Signs updater artifacts and emits latest.json for the in-app updater.
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          # Google sign-in for Drive sync (docs/google-drive-sync.md). Vite reads them at build.
+          VITE_GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          VITE_GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
         with:
           # Upload into the draft made by create-release. With releaseId set, tauri-action
           # does not look for or create a release; tagName is still needed, because a draft's
@@ -169,11 +177,20 @@ jobs:
           # Empty on Windows and macOS, where tauri-action runs the Tauri CLI itself.
           tauriScript: ${{ matrix.tauriScript }}
 
+  android:
+    needs: create-release
+    permissions:
+      contents: write
+    uses: ./.github/workflows/android.yml
+    with:
+      release_id: ${{ needs.create-release.outputs.release_id }}
+    secrets: inherit
+
   # Each build job merges its platforms into latest.json, so two jobs that finish at the
   # same moment can still drop one. An incomplete release must fail here, while it is
   # still a draft, not reach the in-app updater.
   verify-release:
-    needs: [create-release, build]
+    needs: [create-release, build, android]
     permissions:
       # Only reads, but GitHub hides draft releases from tokens without write access:
       # with contents: read the API answers 403 "Resource not accessible by integration".
@@ -189,7 +206,7 @@ jobs:
           names=$(jq -r '.assets[].name' <<<"$release")
           echo "$names"
           missing=0
-          for pattern in '\.dmg$' '\.app\.tar\.gz$' '\.msi$' '-setup\.exe$' '\.AppImage$' '\.deb$' '\.rpm$' '^latest\.json$'; do
+          for pattern in '\.dmg$' '\.app\.tar\.gz$' '\.msi$' '-setup\.exe$' '\.AppImage$' '\.deb$' '\.rpm$' '_arm64\.apk$' '^latest\.json$'; do
             if ! grep -Eq -- "$pattern" <<<"$names"; then
               echo "::error::No release asset matches $pattern"
               missing=1

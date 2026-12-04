@@ -10,8 +10,6 @@
     "fs:allow-appdata-read-recursive",
     "fs:allow-watch",
     "opener:default",
-    "updater:default",
-    "process:allow-restart",
     {
       "identifier": "opener:allow-open-url",
       "allow": [
@@ -22,6 +20,13 @@
     },
     "fs:default",
     "dialog:default",
+    {
+      "identifier": "http:default",
+      "allow": [
+        { "url": "https://oauth2.googleapis.com/*" },
+        { "url": "https://www.googleapis.com/*" }
+      ]
+    },
     {
       "identifier": "fs:scope",
       "allow": [

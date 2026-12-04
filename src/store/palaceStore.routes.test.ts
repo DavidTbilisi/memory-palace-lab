@@ -128,14 +128,14 @@ describe("addStopsToActiveRoute", () => {
     store().addStopsToActiveRoute(["n5"]);
 
     expect(stopNodes("route-a")).toEqual(["n1", "n2", "n3", "n5"]);
-    expect(store().routeNotice).toMatchObject({ message: "Added Node 5 as stop 4", canUndo: false });
+    expect(store().routeNotice).toMatchObject({ message: "Added Node 5 as stop 3", canUndo: false });
   });
 
   it("refuses a node the route already visits", () => {
     store().addStopsToActiveRoute(["n2"]);
 
     expect(stopNodes("route-a")).toEqual(["n1", "n2", "n3"]);
-    expect(store().routeNotice?.message).toBe("Node 2 is already stop 2");
+    expect(store().routeNotice?.message).toBe("Node 2 is already stop 1");
   });
 
   it("reports a batch, counting the skipped nodes", () => {
@@ -165,7 +165,7 @@ describe("removeStop and undo", () => {
   it("removes a stop and puts it back on undo", () => {
     store().removeStop("l2");
     expect(stopIds("route-a")).toEqual(["l1", "l3"]);
-    expect(store().routeNotice).toMatchObject({ message: "Removed Node 2 (stop 2)", canUndo: true });
+    expect(store().routeNotice).toMatchObject({ message: "Removed Node 2 (stop 1)", canUndo: true });
 
     store().undoRouteChange();
     expect(stopIds("route-a")).toEqual(["l1", "l2", "l3"]);
@@ -202,29 +202,29 @@ describe("stop views", () => {
 
     expect(viewFor).toHaveBeenCalledWith("n5");
     expect(store().loci.find((locus) => locus.nodeId === "n5")?.view).toEqual(view);
-    expect(store().routeNotice?.message).toBe("Added Node 5 as stop 4 with this view");
+    expect(store().routeNotice?.message).toBe("Added Node 5 as stop 3 with this view");
   });
 
   it("adds the stop without a view when none could be taken", () => {
     store().addStopsToActiveRoute(["n5"], { viewFor: () => null });
 
     expect(store().loci.find((locus) => locus.nodeId === "n5")).not.toHaveProperty("view");
-    expect(store().routeNotice?.message).toBe("Added Node 5 as stop 4");
+    expect(store().routeNotice?.message).toBe("Added Node 5 as stop 3");
   });
 
   it("saves, replaces, and removes a stop's view, each with an undo", () => {
     store().setStopView("l2", view);
     expect(stop("l2")?.view).toEqual(view);
-    expect(store().routeNotice).toMatchObject({ message: "Saved the view for stop 2", canUndo: true });
+    expect(store().routeNotice).toMatchObject({ message: "Saved the view for stop 1", canUndo: true });
 
     store().setStopView("l2", wideView);
-    expect(store().routeNotice?.message).toBe("Replaced the view of stop 2");
+    expect(store().routeNotice?.message).toBe("Replaced the view of stop 1");
     store().undoRouteChange();
     expect(stop("l2")?.view).toEqual(view);
 
     store().setStopView("l2", null);
     expect(stop("l2")).not.toHaveProperty("view");
-    expect(store().routeNotice?.message).toBe("Removed the saved view of stop 2");
+    expect(store().routeNotice?.message).toBe("Removed the saved view of stop 1");
     store().undoRouteChange();
     expect(stop("l2")?.view).toEqual(view);
 

@@ -8,7 +8,6 @@
  *   - Portal node creation via the inspector
  *   - Node content editing and alias persistence
  *   - Large palace graph (20+ nodes via DSL) performance sanity check
- *   - theSystem pipeline → graph state integrity
  *   - Atlas hierarchy editor
  *   - DSL round-trip: canvas changes reflected in serialiser output
  */
@@ -425,14 +424,14 @@ test.describe("route locus management", () => {
     const route = page.getByRole("region", { name: "Route Label Test Route" });
     const stops = route.getByRole("list", { name: "Stops" }).getByRole("listitem");
     await expect(stops).toHaveCount(1);
-    await expect(route.getByRole("button", { name: "Remove stop 1, Station One" })).toBeVisible();
+    await expect(route.getByRole("button", { name: "Remove stop 0, Station One" })).toBeVisible();
 
     // Double-click the stop to rename it.
     await stops.first().getByRole("button", { name: "Station One", exact: true }).dblclick();
-    await route.getByLabel("Label for stop 1").fill("Custom Label");
-    await route.getByLabel("Label for stop 1").press("Enter");
+    await route.getByLabel("Label for stop 0").fill("Custom Label");
+    await route.getByLabel("Label for stop 0").press("Enter");
 
-    await expect(route.getByRole("button", { name: "Remove stop 1, Custom Label" })).toBeVisible();
+    await expect(route.getByRole("button", { name: "Remove stop 0, Custom Label" })).toBeVisible();
     await expect
       .poll(() =>
         page.evaluate(() => {
@@ -482,8 +481,8 @@ test.describe("route locus management", () => {
 
     const route = page.getByRole("region", { name: "Route Ordered Route" });
     await expect(route.getByRole("list", { name: "Stops" }).getByRole("listitem")).toHaveCount(2);
-    await expect(route.getByRole("button", { name: "Remove stop 1, First" })).toBeVisible();
-    await expect(route.getByRole("button", { name: "Remove stop 2, Second" })).toBeVisible();
+    await expect(route.getByRole("button", { name: "Remove stop 0, First" })).toBeVisible();
+    await expect(route.getByRole("button", { name: "Remove stop 1, Second" })).toBeVisible();
     expect((await routeSummary(page)).find((r) => r.name === "Ordered Route")?.stops).toEqual([
       "First",
       "Second",
@@ -519,7 +518,7 @@ test.describe("route locus management", () => {
     await expect(
       page
         .getByRole("region", { name: "Route Persist Route" })
-        .getByRole("button", { name: "Remove stop 1, Anchor Node" }),
+        .getByRole("button", { name: "Remove stop 0, Anchor Node" }),
     ).toBeVisible();
   });
 
@@ -790,73 +789,6 @@ test.describe("atlas hierarchy editor", () => {
     // Both should appear under the same "Engineering" group
     const engineeringHeaders = page.getByText("Engineering", { exact: true });
     await expect(engineeringHeaders).toBeVisible();
-  });
-});
-
-// ── theSystem PIPELINE ────────────────────────────────────────────────────────
-
-test.describe("theSystem pipeline materialization", () => {
-  test("Comprehension Protocol creates route with 6 loci", async ({ page }) => {
-    await bootstrapTutorial(page);
-    await addNode(page);
-    await editSelectedNode(page, { title: "Recursion" });
-
-    await page.getByRole("button", { name: /^System$/ }).click();
-    await page.getByRole("button", { name: "Comprehension Protocol" }).click();
-
-    await expect(page.locator("#system-session-focus")).toHaveValue("Recursion");
-    await page.locator("#system-session-title").fill("Mastering Recursion");
-    await page.locator("#system-session-outcome").fill("Explain recursion using base cases.");
-    await page.getByLabel("Locate notes").fill("Stack frames, base case, recursive call.");
-    await page.getByLabel("Represent notes").fill("Factorial example and call tree diagram.");
-    await page.getByRole("button", { name: /materialize to graph/i }).click();
-
-    await expect(page.getByText(/graph run with 7 nodes/i)).toBeVisible({ timeout: 15000 });
-
-    const lociCount = await page.evaluate(() => {
-      const store = (window as { __mp_store?: { getState: () => unknown } }).__mp_store;
-      if (!store) return 0;
-      const state = store.getState() as {
-        routes: Array<{ id: string; name: string }>;
-        loci: Array<{ routeId: string }>;
-      };
-      const route = state.routes.find((r) => r.name.includes("Mastering Recursion"));
-      if (!route) return 0;
-      return state.loci.filter((l) => l.routeId === route.id).length;
-    });
-    expect(lociCount).toBe(6);
-  });
-
-  test("materialized graph adds system_run_materialized analytics event", async ({ page }) => {
-    await bootstrapTutorial(page);
-    await addNode(page);
-    await editSelectedNode(page, { title: "Promises" });
-
-    await page.getByRole("button", { name: /^System$/ }).click();
-    await page.getByRole("button", { name: "Comprehension Protocol" }).click();
-
-    await page.locator("#system-session-title").fill("Async Promises");
-    await page.locator("#system-session-outcome").fill("Understand promise chaining.");
-    await page.getByLabel("Locate notes").fill("Resolve, reject, then, catch.");
-    await page.getByLabel("Represent notes").fill("Promise chain diagram.");
-    await page.getByRole("button", { name: /materialize to graph/i }).click();
-
-    await expect(page.getByText(/graph run with 7 nodes/i)).toBeVisible({ timeout: 15000 });
-
-    await expect
-      .poll(
-        () =>
-          page.evaluate(() => {
-            const store = (window as { __mp_store?: { getState: () => unknown } }).__mp_store;
-            if (!store) return false;
-            const events = (
-              store.getState() as { analyticsEvents: Array<{ eventType: string }> }
-            ).analyticsEvents;
-            return events.some((e) => e.eventType === "system_run_materialized");
-          }),
-        { timeout: 10000 },
-      )
-      .toBe(true);
   });
 });
 

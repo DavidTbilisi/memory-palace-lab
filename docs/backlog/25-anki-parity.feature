@@ -1,0 +1,144 @@
+# ROI: High
+# Psych leverage: High — the palace method encodes; what keeps the material is the review loop,
+#   and Anki's loop has years of tuning this app lacked: a new or failed card repeated within
+#   the day, a way to park or skip a card, limits that keep a big import from flooding a
+#   session. Each is retrieval practice or spacing done better, not decoration.
+# Tech leverage: Medium; every item rides on what exists. A card is still a stop on a route,
+#   schedules stay in `loci` and its `settings_json`, and one rating function serves the desktop
+#   walk and the phone's Recall.
+# Source: David, 2026-11-30: "I want to have a full replacement of Anki app".
+# Status: in progress. Delivered 2026-12-01: quick add, learning steps, undo a rating,
+#   suspend / skip today / leech, daily limits.
+#   Planned, in order: paste or CSV into a route; typed answer; cloze; card templates and
+#   reverse cards; .apkg import; FSRS; image occlusion; card browser; audio.
+
+Feature: Anki parity
+  In order to keep everything I learn in one app
+  As a learner who used Anki for plain cards
+  I want this app to add, schedule and manage cards as well as Anki does,
+  with every card still a stop on a route
+
+  # Quick add
+
+  Scenario: Add a stop by typing it on the desktop
+    Given a palace with an active route in the Routes tab
+    When I type a cue and an answer in the route's quick-add row and press Enter
+    Then a node titled with the answer appears under everything on the canvas
+    And it is the route's next stop, labelled with the cue
+    And the cursor is back in the cue field
+
+  Scenario: Add a stop from the phone
+    Given the phone's Add tab with a route picked
+    When I type a cue and an answer and press "Add stop"
+    Then the card is that route's next stop
+    And the same route is picked the next time I open the tab
+
+  Scenario: A note without a route still goes to the Inbox
+    Given the phone's Add tab left on "Inbox"
+    When I save a note
+    Then it is a node in the Inbox palace, on no route, as before
+
+  # Learning steps
+
+  Scenario: A quick-added card is learned the day it is added
+    Given a card I just added with quick add
+    Then it is due straight away
+    When I rate it Good
+    Then it is due again in 10 minutes
+    When I rate it Good again
+    Then it is due in 1 day, and from then on by the usual schedule
+
+  Scenario: A failed card comes back the same day
+    Given a card I knew, due for review
+    When I rate it Again
+    Then it is due again in 10 minutes, not tomorrow
+    And its lapse is counted
+    When I then rate it Good
+    Then it is due in 1 day
+
+  Scenario: Steps within a learning card
+    Given a card on a learning step
+    Then Again sends it back to the first step, due in 1 minute
+    And Hard repeats the step it is on
+    And Easy ends the steps at once
+
+  Scenario: The phone's Recall repeats a learning card in the same session
+    Given Recall with one due card
+    When I rate it Again
+    Then the same card is asked again after the rest of the queue
+    And each rating button shows when it would bring the card back
+
+  Scenario: A stop placed on the canvas keeps its first review a day later
+    Given a stop added by clicking a node in Route mode
+    Then it is first due a day later, as before
+
+  # Undo a rating
+
+  Scenario: Take back a mis-tapped rating on the phone
+    Given Recall, just after I rated a card
+    When I press "Undo last rating"
+    Then the card's schedule is what it was before the rating
+    And the card is asked again, unrevealed
+    And a copy queued for its learning step is gone
+
+  Scenario: Take back the last rating in a desktop walk
+    Given a walk that moved on after I rated a stop
+    When I press U or the Undo button
+    Then the stop's schedule is what it was before the rating
+    And the walk is back on that stop, ready to be rated again
+    And the rating no longer counts in the walk's summary
+
+  Scenario: The log says a rating was taken back
+    When a rating is undone
+    Then a "walk_rating_undone" event is recorded beside the rating it takes back
+
+  Scenario: The last stop of a walk cannot be undone
+    Given I rated the last stop and the walk ended with its summary
+    Then Undo is not offered
+
+  # Suspend, skip today, leech
+
+  Scenario: Suspend a stop
+    Given a due stop
+    When I suspend it from the Routes tab, the Review page, or the phone's Recall
+    Then it is never due: no due mark, no place in the queue, no count toward what is due
+    And a walk of its route still visits it
+    When I resume it in the Routes tab, or on the phone in its palace
+    Then it is due again by its own schedule, which did not move
+
+  Scenario: Skip a stop for today
+    Given a due stop
+    When I press "Skip today" on the Review page or in the phone's Recall
+    Then it leaves the queue without a rating
+    And it is due again when the next day starts
+
+  Scenario: A leech is pointed out
+    Given a card failed 8 times after I had known it
+    Then the Routes tab marks its stop "leech"
+    And the phone's Recall says so on the card and suggests re-encoding or suspending it
+
+  # Daily limits
+
+  Scenario: A day's queue takes on only so many new stops and reviews
+    Given Settings › Review with "New stops a day" 20 and "Reviews a day" 200
+    And 50 due stops never reviewed before
+    Then the Review page and the phone's Recall list the 20 that have waited longest
+    And both say "30 new stops left for another day: today's limit is reached."
+
+  Scenario: What was done today counts
+    Given I already met 20 new stops today
+    Then no further new stop is listed today, and reviews still are
+
+  Scenario: A card being learned is never held back
+    Given a card on its learning steps and both limits used up
+    Then the card is still listed
+
+  Scenario: Go past the limit on the phone
+    Given Recall finished with stops left for another day
+    When I press "Review them anyway"
+    Then Recall lists everything due, for this visit
+
+  Scenario: Limits do not hide a stop from the rest of the app
+    Given a stop the limits held back
+    Then its route still marks it due in the Routes tab
+    And the Strength tab still counts it as due

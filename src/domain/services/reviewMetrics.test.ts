@@ -2,12 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { NedfSlot, RecallRating } from "../entities/types";
 import { createAnalyticsEvent } from "./analyticsService";
 import {
-  buildRetentionSeries,
   buildSlotRetention,
   computeDailyStreak,
   countReviewedToday,
-  countStormReviewedToday,
-  eventPhase,
 } from "./reviewMetrics";
 
 const rated = (rating: RecallRating, slot: NedfSlot | null, routeId = "r1") =>
@@ -45,41 +42,25 @@ describe("buildSlotRetention", () => {
   });
 });
 
-describe("Storm and Siege reviews", () => {
+describe("daily goal and streak", () => {
   const NOW = new Date(2026, 8, 28, 20).toISOString();
-  const at = (daysAgo: number) => new Date(2026, 8, 28 - daysAgo, 12).toISOString();
-  const review = (daysAgo: number, phase?: "storm") =>
+  const review = (daysAgo: number) =>
     createAnalyticsEvent({
       eventType: "walk_recall_rated",
       eventGroup: "review",
       palaceId: "p1",
       routeId: "r1",
       nodeId: "n1",
-      createdAt: at(daysAgo),
-      payload: { rating: "good", ...(phase ? { phase } : {}) },
+      createdAt: new Date(2026, 8, 28 - daysAgo, 12).toISOString(),
+      payload: { rating: "good" },
     });
 
-  it("reads the phase from the payload, Siege unless marked Storm", () => {
-    expect(eventPhase(review(0))).toBe("siege");
-    expect(eventPhase(review(0, "storm"))).toBe("storm");
+  it("counts only today's reviews toward the goal", () => {
+    expect(countReviewedToday([review(0), review(0), review(1)], NOW)).toBe(2);
   });
 
-  it("counts only Siege reviews toward today's goal, and reports the Storm ones apart", () => {
-    const events = [review(0), ...Array.from({ length: 30 }, () => review(0, "storm"))];
-    expect(countReviewedToday(events, NOW)).toBe(1);
-    expect(countStormReviewedToday(events, NOW)).toBe(30);
-  });
-
-  it("does not keep a streak alive on Storm reviews alone", () => {
+  it("counts consecutive days and stops at a missed one", () => {
     expect(computeDailyStreak([review(0), review(1), review(2)], NOW)).toBe(3);
-    expect(computeDailyStreak([review(0), review(1, "storm"), review(2)], NOW)).toBe(1);
-  });
-
-  it("filters retention by phase, and counts both when no phase is asked for", () => {
-    const events = [review(1), review(1, "storm"), review(1, "storm")];
-    const count = (phase?: "siege" | "storm") => buildRetentionSeries(events, 30, { phase }, NOW)[0]?.count;
-    expect(count()).toBe(3);
-    expect(count("siege")).toBe(1);
-    expect(count("storm")).toBe(2);
+    expect(computeDailyStreak([review(0), review(2)], NOW)).toBe(1);
   });
 });

@@ -21,10 +21,7 @@ import { usePalaceStore } from "../store/palaceStore";
 import { EXAMPLE_BLUEPRINTS, ensureExamplePalace, examplePalaceName, populateExamplePalace } from "./examplePalaces";
 
 function fakeEditor(): Editor {
-  return {
-    getShape: vi.fn(() => ({ meta: {}, props: {} })),
-    updateShape: vi.fn(),
-  } as unknown as Editor;
+  return {} as Editor;
 }
 
 describe("populateExamplePalace", () => {
@@ -40,6 +37,8 @@ describe("populateExamplePalace", () => {
       const result = populateExamplePalace(fakeEditor(), "palace-1", id);
 
       expect(createGeoMemoryNode).toHaveBeenCalledTimes(blueprint.nodes.length);
+      const { title, content } = blueprint.nodes[0]!;
+      expect(vi.mocked(createGeoMemoryNode).mock.calls[0]?.[3]).toEqual({ title, content });
       expect(createMemoryArrow).toHaveBeenCalledTimes(blueprint.edges.length);
       expect(result.createdNodeCount).toBe(blueprint.nodes.length);
       expect(result.route.name).toBe(blueprint.route.name);

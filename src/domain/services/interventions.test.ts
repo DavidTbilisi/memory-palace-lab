@@ -69,11 +69,6 @@ describe("re-encode suggestions", () => {
     expect(build(events)).toEqual([]);
   });
 
-  it("leaves out Storm ratings, which measure encoding rather than what has stuck", () => {
-    const events = ["again", "again", "again"].map((r) => rated("closure", r as RecallRating, { phase: "storm" }));
-    expect(build(events)).toEqual([]);
-  });
-
   it("starts a node afresh once it has been re-encoded, counting only the ratings after", () => {
     const misses = ["again", "hard", "again"].map((r) => rated("closure", r as RecallRating));
     expect(build(misses)).toHaveLength(1);

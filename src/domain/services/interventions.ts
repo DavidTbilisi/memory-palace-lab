@@ -1,7 +1,7 @@
 import type { AnalyticsEvent } from "../entities/types";
 import { parseAnalyticsPayload } from "./analyticsService";
 import { isRouteInReview, type DueQueueSnapshot } from "./dueQueue";
-import { siegeRatings, type ConfusionHotspot, type RouteFrictionItem, type SiegeRating } from "./memoryStrengthService";
+import { walkRatings, type ConfusionHotspot, type RouteFrictionItem, type WalkRating } from "./memoryStrengthService";
 import { describePlan, planRouteSurgery, type RouteSurgeryPlan, type StopStats } from "./routeSurgery";
 
 /**
@@ -101,7 +101,7 @@ function reEncodeSuggestions(snapshots: readonly DueQueueSnapshot[], events: rea
   }
   const since = lastReEncodedAt(events);
   const byNode = new Map<string, { rating: string; at: number }[]>();
-  for (const entry of siegeRatings(events)) {
+  for (const entry of walkRatings(events)) {
     const nodeId = entry.event.nodeId;
     if (!nodeId || !reviewed.has(nodeId)) continue;
     const at = Date.parse(entry.event.createdAt);
@@ -175,7 +175,7 @@ function contrastSuggestions(hotspots: readonly ConfusionHotspot[]): Interventio
 }
 
 /** What the reviews say about each stop, by locus. */
-function stopStats(ratings: readonly SiegeRating[]): Map<string, StopStats> {
+function stopStats(ratings: readonly WalkRating[]): Map<string, StopStats> {
   const byLocus = new Map<string, { latest: { rating: string; at: number }; misses: number; reveals: number[] }>();
   for (const entry of ratings) {
     if (!entry.locusId) continue;
@@ -198,7 +198,7 @@ function stopStats(ratings: readonly SiegeRating[]): Map<string, StopStats> {
 }
 
 /** Routes changed by surgery that have not had `ROUTE_SETTLE_RATINGS` ratings since. */
-function unsettledRoutes(events: readonly AnalyticsEvent[], ratings: readonly SiegeRating[]): Set<string> {
+function unsettledRoutes(events: readonly AnalyticsEvent[], ratings: readonly WalkRating[]): Set<string> {
   const unsettled = new Set<string>();
   for (const event of events) {
     if (event.eventType !== INTERVENTION_ACCEPTED) continue;
@@ -219,7 +219,7 @@ function routeSuggestions(
   events: readonly AnalyticsEvent[],
   friction: readonly RouteFrictionItem[],
 ): RouteSurgeryIntervention[] {
-  const ratings = siegeRatings(events);
+  const ratings = walkRatings(events);
   const stats = stopStats(ratings);
   const unsettled = unsettledRoutes(events, ratings);
   const suggestions: RouteSurgeryIntervention[] = [];

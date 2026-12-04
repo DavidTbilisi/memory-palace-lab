@@ -46,8 +46,8 @@ test("Strength ranks the weak stop, flags the fragile route, and starts a walk a
     .poll(() => page.evaluate(() => (window as { __mp_store?: { getState: () => { loci: unknown[] } } }).__mp_store!.getState().loci.length))
     .toBe(3);
 
-  // A week of Siege history: Semaphore and Barrier recalled well early on, Mutex failing lately
-  // and now three days overdue. A Storm "easy" on Mutex today must not rescue it.
+  // A week of history: Semaphore and Barrier recalled well early on, Mutex failing lately
+  // and now three days overdue.
   await page.evaluate(() => {
     type Locus = { id: string; routeId: string; nodeId: string; nextReviewAt?: string; lastReviewedAt?: string | null; repetitions?: number; interval?: number };
     type Event = {
@@ -91,7 +91,6 @@ test("Strength ranks the weak stop, flags the fragile route, and starts a walk a
       rated("Mutex", 3, "again", { timeToRevealMs: 30_000 }),
       rated("Mutex", 2, "again", { timeToRevealMs: 28_000 }),
       rated("Mutex", 1, "hard", { timeToRevealMs: 26_000 }),
-      rated("Mutex", 0, "easy", { phase: "storm", timeToRevealMs: 1_000 }),
     ];
     store.setState({ loci, analyticsEvents: [...seeded.reverse(), ...state.analyticsEvents] });
   });
@@ -104,7 +103,6 @@ test("Strength ranks the weak stop, flags the fragile route, and starts a walk a
   await expect(stops.first()).toContainText("Mutex");
   await expect(stops.first()).toContainText("Critical");
   await expect(stops.first()).toContainText("Overdue");
-  // The Storm "easy" is ignored: the last Siege rating is Hard.
   await expect(stops.first()).toContainText("last: hard");
 
   const route = page.getByRole("region", { name: "Route friction" }).getByTestId("strength-route").filter({ hasText: "Locks" });

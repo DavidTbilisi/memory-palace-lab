@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Eye, Footprints } from "lucide-react";
+import { ChevronLeft, ChevronRight, Eye, Footprints, Undo2 } from "lucide-react";
 import { useEffect, useMemo } from "react";
 import { Button } from "./ui/button";
 import { usePalaceStore } from "../store/palaceStore";
@@ -91,7 +91,7 @@ function RecallRatingButtons({
         type="button"
         className="border-rose-800/70 bg-rose-950/30 text-rose-100 hover:bg-rose-900/40"
         onClick={() => rateWalkRecall("again")}
-        onMouseEnter={() => onHoverHintChange?.("Rate recall as Again. This marks a miss and keeps the weakness visible.")}
+        onMouseEnter={() => onHoverHintChange?.("Rate recall as Again. This marks a miss; the stop is due again in 10 minutes.")}
         onMouseLeave={() => onHoverHintChange?.(null)}
       >
         1 Again
@@ -144,6 +144,8 @@ export function WalkModeBar({ onHoverHintChange }: Props) {
   const walkStepRated = usePalaceStore((s) => s.walkStepRated);
   const revealWalkAnswer = usePalaceStore((s) => s.revealWalkAnswer);
   const rateWalkRecall = usePalaceStore((s) => s.rateWalkRecall);
+  const undoWalkRating = usePalaceStore((s) => s.undoWalkRating);
+  const canUndoRating = usePalaceStore((s) => !!s.walkUndo && s.walkUndo.sessionId === s.walkSessionId);
   const walkNext = usePalaceStore((s) => s.walkNext);
   const walkPrev = usePalaceStore((s) => s.walkPrev);
   const setWalkIndex = usePalaceStore((s) => s.setWalkIndex);
@@ -261,6 +263,12 @@ export function WalkModeBar({ onHoverHintChange }: Props) {
         return;
       }
 
+      if (event.key === "u" || event.key === "U") {
+        event.preventDefault();
+        undoWalkRating();
+        return;
+      }
+
       const rating = ratingByKey[event.key];
       if (!rating) return;
       if (walkRecallMode && !walkAnswerRevealed) return;
@@ -272,6 +280,7 @@ export function WalkModeBar({ onHoverHintChange }: Props) {
   }, [
     rateWalkRecall,
     revealWalkAnswer,
+    undoWalkRating,
     setWalkOpen,
     walkAnswerRevealed,
     walkNext,
@@ -464,6 +473,19 @@ export function WalkModeBar({ onHoverHintChange }: Props) {
                 size="sm"
                 variant="ghost"
                 type="button"
+                aria-label="Undo the last rating"
+                className="shrink-0"
+                onClick={() => undoWalkRating()}
+                disabled={!canUndoRating}
+                onMouseEnter={() => onHoverHintChange?.("Take back the last rating and rate that stop again. (U)")}
+                onMouseLeave={() => onHoverHintChange?.(null)}
+              >
+                <Undo2 className="h-4 w-4" />
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                type="button"
                 aria-label="Previous step"
                 className="shrink-0"
                 onClick={() => walkPrev()}
@@ -495,6 +517,7 @@ export function WalkModeBar({ onHoverHintChange }: Props) {
           >
             <span><kbd className="rounded bg-zinc-800 px-1 text-zinc-300">Space</kbd> Reveal</span>
             <span><kbd className="rounded bg-zinc-800 px-1 text-zinc-300">1-4</kbd> Rate</span>
+            <span><kbd className="rounded bg-zinc-800 px-1 text-zinc-300">U</kbd> Undo</span>
             <span><kbd className="rounded bg-zinc-800 px-1 text-zinc-300">←/→</kbd> Nav</span>
             <span><kbd className="rounded bg-zinc-800 px-1 text-zinc-300">Esc</kbd> Close</span>
           </div>

@@ -69,7 +69,7 @@ export function stopLabel(locus: Pick<Locus, "label">, nodeTitle: string | null 
 export type RouteMembership = {
   route: MemoryRoute;
   routeIndex: number;
-  /** 1-based stop numbers of the node in this route (usually one). */
+  /** Stop numbers of the node in this route, counted from 0 (usually one). */
   positions: number[];
 };
 
@@ -82,8 +82,7 @@ export function routesContainingNode(
   const memberships: RouteMembership[] = [];
   routes.forEach((route, routeIndex) => {
     const positions = orderedLoci(loci.filter((locus) => locus.routeId === route.id))
-      .map((locus, index) => (locus.nodeId === nodeId ? index + 1 : 0))
-      .filter((position) => position > 0);
+      .flatMap((locus, index) => (locus.nodeId === nodeId ? [index] : []));
     if (positions.length > 0) memberships.push({ route, routeIndex, positions });
   });
   return memberships;

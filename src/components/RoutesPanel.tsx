@@ -9,6 +9,8 @@ import {
   GripVertical,
   MoreHorizontal,
   MousePointerClick,
+  Pause,
+  Play,
   Plus,
   SeparatorHorizontal,
   X,
@@ -25,7 +27,9 @@ import {
 import { captureStopView, memoryNodeCenter, selectedMemoryNodePoints } from "../canvas/routeCanvas";
 import { ROUTE_COLORS, type Locus, type MemoryRoute, type RouteDirection } from "../domain/entities/types";
 import { cardLookup, countDueLoci, isRouteInReview } from "../domain/services/dueQueue";
+import { stopCards } from "../domain/services/nedf";
 import { SECTIONED_ROUTE_STOPS } from "../domain/services/routeSections";
+import { isStopHeld, LEECH_LAPSES } from "../domain/services/spacedRepetition";
 import {
   ROUTE_COLOR_HEX,
   STOP_ORDER_LABELS,
@@ -297,6 +301,62 @@ function AddSelectedMenu({ routeId, stops }: { routeId: string; stops: Locus[] }
   );
 }
 
+const quickAddInputClass =
+  "h-7 min-w-0 flex-1 rounded border border-zinc-700 bg-zinc-900 px-1.5 text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:ring-1 focus:ring-violet-500";
+
+/**
+ * Type a card and press Enter: the answer becomes a new node under the canvas's content, added
+ * as the route's next stop, and the cue is that stop's label. The focus returns to the cue, so
+ * a run of cards needs no mouse.
+ */
+function QuickAddStop({ routeId }: { routeId: string }) {
+  const quickAddStop = usePalaceStore((s) => s.quickAddStop);
+  const hasCanvas = usePalaceStore((s) => s.editorRef !== null);
+  const [cue, setCue] = useState("");
+  const [answer, setAnswer] = useState("");
+  const cueRef = useRef<HTMLInputElement>(null);
+  return (
+    <form
+      className="mt-1.5 flex gap-1.5"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!answer.trim()) return;
+        quickAddStop(routeId, cue, answer);
+        setCue("");
+        setAnswer("");
+        cueRef.current?.focus();
+      }}
+    >
+      <input
+        ref={cueRef}
+        value={cue}
+        onChange={(event) => setCue(event.target.value)}
+        aria-label="Cue for a new stop"
+        placeholder="Cue"
+        className={quickAddInputClass}
+      />
+      <input
+        value={answer}
+        onChange={(event) => setAnswer(event.target.value)}
+        aria-label="Answer for a new stop"
+        placeholder="Answer ↵"
+        className={quickAddInputClass}
+      />
+      <Button
+        size="sm"
+        type="submit"
+        variant="secondary"
+        className="h-7 px-2"
+        aria-label="Add stop"
+        title="Add as the next stop (Enter)"
+        disabled={!hasCanvas || !answer.trim()}
+      >
+        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+      </Button>
+    </form>
+  );
+}
+
 function StopLabelEditor({
   stop,
   number,
@@ -501,6 +561,7 @@ function StopList({
   infoFor: (nodeId: string) => StopInfo;
 }) {
   const setStopSection = usePalaceStore((s) => s.setStopSection);
+  const holdStops = usePalaceStore((s) => s.holdStops);
   const nodes = usePalaceStore((s) => s.nodes);
   const cardsOf = useMemo(() => cardLookup(nodes), [nodes]);
   const [editingSectionId, setEditingSectionId] = useState<string | null>(null);
@@ -567,6 +628,8 @@ function StopList({
         const custom = stop.label.trim().length > 0;
         const current = currentIndex === index;
         const due = reviewed && countDueLoci([stop], nowIso, cardsOf) > 0;
+        const held = isStopHeld(stop, nowIso);
+        const lapses = Math.max(...stopCards(stop, cardsOf(stop.nodeId), nowIso).map((card) => card.schedule.lapses ?? 0));
         const section = stop.section?.trim() ? stop : null;
         return (
           <Fragment key={stop.id}>
@@ -596,7 +659,7 @@ function StopList({
               <button
                 type="button"
                 data-stop-grip
-                aria-label={`Move stop ${index + 1}, ${missing ? "missing node" : label}`}
+                aria-label={`Move stop ${index}, ${missing ? "missing node" : label}`}
                 title="Drag, or use the arrow keys, to move this stop"
                 className="cursor-grab touch-none rounded p-0.5 text-zinc-600 hover:text-zinc-300 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-violet-500 active:cursor-grabbing"
                 onPointerDown={(event) => {
@@ -621,12 +684,12 @@ function StopList({
                 <GripVertical className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
               <span className="w-5 shrink-0 text-right font-semibold tabular-nums" style={{ color }}>
-                {index + 1}
+                {index}
               </span>
               {editingId === stop.id ? (
                 <StopLabelEditor
                   stop={stop}
-                  number={index + 1}
+                  number={index}
                   placeholder={title ?? "Stop label"}
                   onDone={() => setEditingId(null)}
                 />
@@ -662,10 +725,36 @@ function StopList({
               {due ? (
                 <span className="shrink-0 rounded bg-amber-500/15 px-1 text-[10px] font-medium text-amber-300">due</span>
               ) : null}
+              {held ? (
+                <span className="shrink-0 rounded bg-zinc-700/40 px-1 text-[10px] font-medium text-zinc-400">
+                  {stop.suspended ? "suspended" : "skipped"}
+                </span>
+              ) : null}
+              {lapses >= LEECH_LAPSES ? (
+                <span
+                  title={`Failed ${lapses} times after you knew it. Re-encode it, or suspend it.`}
+                  className="shrink-0 rounded bg-rose-500/15 px-1 text-[10px] font-medium text-rose-300"
+                >
+                  leech
+                </span>
+              ) : null}
+              <button
+                type="button"
+                aria-label={`${held ? "Resume" : "Suspend"} stop ${index}, ${missing ? "missing node" : label}`}
+                aria-pressed={held}
+                title={held ? "Put this stop back in review" : "Suspend: never due until you resume it. Walks still visit it."}
+                onClick={() => {
+                  const palaceId = usePalaceStore.getState().currentPalace?.id;
+                  if (palaceId) void holdStops([{ palaceId, locusIds: [stop.id] }], { suspended: !held, buriedUntil: null });
+                }}
+                className="rounded p-0.5 text-zinc-600 hover:bg-zinc-800 hover:text-zinc-200 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-violet-500"
+              >
+                {held ? <Play className="h-3.5 w-3.5" aria-hidden="true" /> : <Pause className="h-3.5 w-3.5" aria-hidden="true" />}
+              </button>
               {sectionable && !section ? (
                 <button
                   type="button"
-                  aria-label={`Start a section at stop ${index + 1}`}
+                  aria-label={`Start a section at stop ${index}`}
                   title="Start a section here"
                   onClick={() => {
                     const sectionCount = stops.filter((candidate) => candidate.section?.trim()).length;
@@ -679,14 +768,14 @@ function StopList({
               ) : null}
               <StopViewControl
                 stop={stop}
-                number={index + 1}
+                number={index}
                 label={missing ? "missing node" : label}
                 color={color}
                 missing={missing}
               />
               <button
                 type="button"
-                aria-label={`Remove stop ${index + 1}, ${missing ? "missing node" : label}`}
+                aria-label={`Remove stop ${index}, ${missing ? "missing node" : label}`}
                 title="Remove stop"
                 onClick={() => removeStop(stop.id)}
                 className="rounded p-0.5 text-zinc-600 hover:bg-zinc-800 hover:text-zinc-200 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-violet-500"
@@ -910,6 +999,7 @@ function RouteCard({
             </Button>
             <AddSelectedMenu routeId={route.id} stops={stops} />
           </div>
+          <QuickAddStop routeId={route.id} />
           {building ? (
             <p className="mt-1.5 text-[11px] leading-4 text-violet-200/80">
               Click nodes on the canvas in walk order
