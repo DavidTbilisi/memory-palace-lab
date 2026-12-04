@@ -40,7 +40,6 @@ import {
 import { applyMotifScaffold } from "../canvas/applyMotifScaffold";
 import type { MotifScaffold } from "../domain/services/cast/motifTemplates";
 import { SessionSummaryModal } from "../components/SessionSummaryModal";
-import { StormSummaryModal } from "../components/StormSummaryModal";
 import { OnboardingPanel } from "../components/OnboardingPanel";
 import { buildPrimaryContextHint } from "../domain/services/contextualTips";
 import { usePalaceStore } from "../store/palaceStore";
@@ -59,6 +58,7 @@ import {
   type NavigationTarget,
 } from "./pages";
 import { useExternalMcpSync } from "./useExternalMcpSync";
+import { useBackButton } from "../hooks/useBackButton";
 import { createTutorialPalace } from "../system/examplePalaces";
 import { loadWikiIndex } from "../content/wikiLibrary";
 import { isMemoryNodeShape } from "../canvas/memoryNodeShape";
@@ -84,6 +84,7 @@ export function MemoryPalaceApp() {
     setShowInspector,
     applyViewMode: applyShellViewMode,
   } = useShellLayout();
+  useBackButton("full", currentPage, setCurrentPage);
 
   const editorRef = usePalaceStore((s) => s.editorRef);
   const selectedShapeId = usePalaceStore((s) => s.selectedShapeId);
@@ -320,7 +321,7 @@ export function MemoryPalaceApp() {
     }
   };
 
-  // Opening the Routes tab (toolbar Route, palette, System) brings the side panel back;
+  // Opening the Routes tab (toolbar Route, palette) brings the side panel back;
   // hiding the panel resets the tab so the next open can do that again.
   const routePanelOpen = usePalaceStore((s) => s.routePanelOpen);
   useEffect(() => {
@@ -613,12 +614,14 @@ export function MemoryPalaceApp() {
     return hasConfusionLink(canvasConfusionEdges(editor), pendingCast.sourceNodeId, pendingCast.targetNodeId);
   }, [pendingCast]);
 
+  // Phones draw the app under the status and gesture bars; the safe-area insets keep it clear of them.
   return (
-    <div className="flex h-screen w-screen flex-col overflow-hidden bg-zinc-950 text-zinc-100">
+    <div className="flex h-screen w-screen flex-col overflow-hidden bg-zinc-950 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] text-zinc-100">
       {/* Below xl the toolbar wraps to its own row. At xl and up the nav is centred when there is room, and
-          the toolbar's column never gets narrower than the toolbar, so it can't spill over the nav's tabs. */}
-      <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-zinc-800 px-3 py-2 xl:grid xl:grid-cols-[minmax(0,1fr)_auto_1fr]">
-        <div className="group flex min-w-[12rem] flex-1 items-center gap-3 overflow-hidden xl:min-w-0">
+          the toolbar's column never gets narrower than the toolbar, so it can't spill over the nav's tabs.
+          Below md (phones) everything sits in one row that scrolls sideways, which leaves the canvas room. */}
+      <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-zinc-800 px-3 py-2 max-md:flex-nowrap max-md:overflow-x-auto xl:grid xl:grid-cols-[minmax(0,1fr)_auto_1fr]">
+        <div className="group flex min-w-[12rem] flex-1 items-center gap-3 overflow-hidden max-md:min-w-0 max-md:flex-none xl:min-w-0">
           <h1 className="shrink-0 text-sm font-semibold tracking-tight text-violet-200">
             {title}
           </h1>
@@ -656,9 +659,19 @@ export function MemoryPalaceApp() {
       <WebModeBanner />
       <UpdateBanner />
 
-      <div className="flex min-h-0 flex-1">
+      <div className="flex min-h-0 flex-1 max-md:relative">
         {showSidebar ? (
-          <PalaceSidebar onOpenImport={() => setImportOpen(true)} />
+          <>
+            {/* On a phone the sidebar covers the canvas, and its toggle may be scrolled out of
+                view in the header; a tap beside it closes it. */}
+            <button
+              type="button"
+              aria-label="Close palace sidebar"
+              onClick={() => setShowSidebar(false)}
+              className="absolute inset-0 z-20 bg-black/50 md:hidden"
+            />
+            <PalaceSidebar onOpenImport={() => setImportOpen(true)} />
+          </>
         ) : null}
 
         <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
@@ -751,7 +764,6 @@ export function MemoryPalaceApp() {
         onReviewAnother={() => setCurrentPage("review")}
         onBackToPalace={() => setCurrentPage("graph")}
       />
-      <StormSummaryModal />
     </div>
   );
 }

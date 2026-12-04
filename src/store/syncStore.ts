@@ -5,7 +5,9 @@ import {
   type VaultRemote,
 } from "../domain/repositories/vaultRemote";
 import {
+  createAccountVaultDescriptor,
   createVaultDescriptor,
+  openAccountVault,
   parseVaultDescriptor,
   unlockVault,
 } from "../domain/sync/vaultCrypto";
@@ -18,6 +20,7 @@ import {
 import type { SyncAction } from "../domain/sync/syncPlan";
 import {
   loadDeviceName,
+  loadGoogleAccount,
   loadLastSyncedAt,
   loadOrCreateDeviceId,
   loadSyncConnection,
@@ -28,6 +31,12 @@ import {
 import { loadAARRecords, saveAllAARRecords } from "../infrastructure/aarStorage";
 import { getPalaceRepository } from "../infrastructure/palaceRepositoryProvider";
 import { createTauriVaultRemote } from "../infrastructure/sync/tauriVaultRemote";
+import {
+  createGoogleDriveVaultRemote,
+  GOOGLE_DRIVE_DIR,
+  isGoogleDriveDir,
+} from "../infrastructure/sync/googleDriveVaultRemote";
+import { getGoogleAuth } from "../infrastructure/sync/googleAuth";
 import { createTauriSyncStateStore } from "../infrastructure/sync/syncStateStore";
 import { createTauriAssetStore } from "../infrastructure/sync/tauriAssetStore";
 import { usePalaceStore } from "./palaceStore";
@@ -43,11 +52,45 @@ import { usePalaceStore } from "./palaceStore";
 
 let sessionKey: CryptoKey | null = null;
 
+function defaultRemote(dir: string): VaultRemote {
+  if (!isGoogleDriveDir(dir)) return createTauriVaultRemote();
+  return createGoogleDriveVaultRemote({
+    fetch: async (input, init) => (await import("@tauri-apps/plugin-http")).fetch(input, init),
+    accessToken: (force) => getGoogleAuth().accessToken(force),
+  });
+}
+
 /** Overridable so tests, and the Playwright spec, can drive a fake vault. */
-let remoteFactory: () => VaultRemote = createTauriVaultRemote;
-export function setVaultRemoteFactory(factory: () => VaultRemote) {
+let remoteFactory: (dir: string) => VaultRemote = defaultRemote;
+export function setVaultRemoteFactory(factory: (dir: string) => VaultRemote) {
   remoteFactory = factory;
   sessionKey = null;
+}
+
+/** Bumped to abandon a sign-in the user cancelled; its late result is then ignored. */
+let googleAttempt = 0;
+
+/** Reads the key of the account vault in Google Drive. There is no passphrase to ask for. */
+async function openDriveVault(dir: string): Promise<{ key: CryptoKey; vaultId: string } | null> {
+  const text = await remoteFactory(dir).read(dir, VAULT_DESCRIPTOR_PATH);
+  if (!text) return null;
+  const descriptor = parseVaultDescriptor(text);
+  const key = descriptor ? await openAccountVault(descriptor) : null;
+  if (!descriptor || !key) throw new Error("The vault in your Google Drive could not be opened.");
+  return { key, vaultId: descriptor.vaultId };
+}
+
+/** A Drive vault needs no unlock step: its key is fetched on first use. Throws to say why not. */
+async function ensureDriveKey(dir: string): Promise<void> {
+  if (sessionKey || !isGoogleDriveDir(dir)) return;
+  const opened = await openDriveVault(dir);
+  if (!opened) throw new Error("The vault is missing from your Google Drive. Disconnect and sign in again.");
+  sessionKey = opened.key;
+}
+
+function googleState() {
+  const account = loadGoogleAccount();
+  return { googleSignedIn: !!account, googleEmail: account?.email ?? null };
 }
 
 export type SyncStatus = "disconnected" | "locked" | "ready" | "working" | "error";
@@ -71,6 +114,9 @@ export type SyncStore = {
   attention: number;
   deviceName: string;
   lastSyncedAt: string | null;
+  /** The Google account behind a Drive vault, as far as this device knows. */
+  googleSignedIn: boolean;
+  googleEmail: string | null;
   /** Non-conflict work the last plan found, for the "N to push, M to pull" summary. */
   pending: SyncAction[];
   conflicts: Extract<SyncAction, { kind: "conflict" }>[];
@@ -85,6 +131,9 @@ export type SyncStore = {
   checkFolder(dir: string): Promise<FolderCheck>;
   connect(dir: string, passphrase: string): Promise<void>;
   unlock(passphrase: string): Promise<void>;
+  /** Signs in with Google if needed, then joins or creates the vault in its app folder. */
+  connectGoogle(): Promise<void>;
+  cancelGoogleSignIn(): void;
   requestAttention(): void;
   disconnect(): void;
   setDeviceName(name: string): void;
@@ -96,7 +145,7 @@ export type SyncStore = {
 
 function engineFor(dir: string, key: CryptoKey) {
   return createVaultSyncEngine({
-    remote: remoteFactory(),
+    remote: remoteFactory(dir),
     dir,
     key,
     repo: getPalaceRepository(),
@@ -115,11 +164,13 @@ function messageOf(error: unknown): string {
 const connection = loadSyncConnection();
 
 export const useSyncStore = create<SyncStore>((set, get) => ({
-  // A stored connection means "locked", never "ready": the passphrase is not persisted, so
-  // every launch starts locked and the user types it once.
-  status: connection ? "locked" : "disconnected",
+  // A stored folder connection means "locked", never "ready": the passphrase is not
+  // persisted, so every launch starts locked and the user types it once. A Drive vault has
+  // no passphrase, so it starts ready.
+  status: connection ? (isGoogleDriveDir(connection.dir) ? "ready" : "locked") : "disconnected",
   dir: connection?.dir ?? null,
-  unlocked: false,
+  unlocked: isGoogleDriveDir(connection?.dir),
+  ...googleState(),
   attention: 0,
   deviceName: loadDeviceName(),
   lastSyncedAt: loadLastSyncedAt(),
@@ -134,9 +185,12 @@ export const useSyncStore = create<SyncStore>((set, get) => ({
     const state = get();
     if (state.unlocked || state.status === "working") return;
     const stored = loadSyncConnection();
+    const drive = isGoogleDriveDir(stored?.dir);
     set({
-      status: stored ? "locked" : "disconnected",
+      status: stored ? (drive ? "ready" : "locked") : "disconnected",
       dir: stored?.dir ?? null,
+      unlocked: drive,
+      ...googleState(),
       deviceName: loadDeviceName(),
       lastSyncedAt: loadLastSyncedAt(),
     });
@@ -144,7 +198,7 @@ export const useSyncStore = create<SyncStore>((set, get) => ({
 
   async checkFolder(dir) {
     try {
-      const probe = await remoteFactory().probe(dir);
+      const probe = await remoteFactory(dir).probe(dir);
       if (probe.hasDescriptor) return { kind: "existing", probe };
       return { kind: "new", probe };
     } catch (error) {
@@ -159,7 +213,7 @@ export const useSyncStore = create<SyncStore>((set, get) => ({
   async connect(dir, passphrase) {
     set({ status: "working", error: null });
     try {
-      const remote = remoteFactory();
+      const remote = remoteFactory(dir);
       const canonicalDir = await remote.init(dir);
       const existing = await remote.read(canonicalDir, VAULT_DESCRIPTOR_PATH);
 
@@ -191,7 +245,7 @@ export const useSyncStore = create<SyncStore>((set, get) => ({
     if (!dir) return;
     set({ status: "working", error: null });
     try {
-      const text = await remoteFactory().read(dir, VAULT_DESCRIPTOR_PATH);
+      const text = await remoteFactory(dir).read(dir, VAULT_DESCRIPTOR_PATH);
       if (!text) throw new Error("The vault folder is missing or has not finished downloading.");
       const descriptor = parseVaultDescriptor(text);
       if (!descriptor) throw new Error("The vault descriptor is unreadable.");
@@ -205,9 +259,42 @@ export const useSyncStore = create<SyncStore>((set, get) => ({
     }
   },
 
+  async connectGoogle() {
+    const attempt = ++googleAttempt;
+    const stale = () => attempt !== googleAttempt;
+    set({ status: "working", error: null });
+    try {
+      if (!loadGoogleAccount()) await getGoogleAuth().signIn();
+      if (stale()) return;
+      const dir = GOOGLE_DRIVE_DIR;
+      let opened = await openDriveVault(dir);
+      if (!opened) {
+        // The first device. A second device that signs in a moment later finds this one.
+        const { descriptor, key } = await createAccountVaultDescriptor();
+        await remoteFactory(dir).write(dir, VAULT_DESCRIPTOR_PATH, JSON.stringify(descriptor, null, 2));
+        opened = { key, vaultId: descriptor.vaultId };
+      }
+      if (stale()) return;
+      sessionKey = opened.key;
+      saveSyncConnection({ dir, vaultId: opened.vaultId });
+      set({ status: "ready", dir, unlocked: true, error: null, ...googleState() });
+    } catch (error) {
+      if (stale()) return;
+      set({ status: "error", error: messageOf(error), ...googleState() });
+    }
+  },
+
+  cancelGoogleSignIn() {
+    googleAttempt += 1;
+    const dir = get().dir;
+    set({ status: dir ? "ready" : "disconnected", error: null });
+  },
+
   disconnect() {
     // Forgets the vault on this device only. The folder and everything in it is left alone,
-    // and the local palaces are untouched — disconnecting is not a delete.
+    // and the local palaces are untouched — disconnecting is not a delete. A Drive vault also
+    // forgets the Google sign-in, so the next connect can choose another account.
+    if (isGoogleDriveDir(get().dir)) getGoogleAuth().signOut();
     sessionKey = null;
     saveSyncConnection(null);
     set({
@@ -221,6 +308,7 @@ export const useSyncStore = create<SyncStore>((set, get) => ({
       garbage: null,
       error: null,
       lastSyncedAt: null,
+      ...googleState(),
     });
   },
 
@@ -235,6 +323,15 @@ export const useSyncStore = create<SyncStore>((set, get) => ({
 
   async syncNow() {
     const { dir } = get();
+    if (dir && isGoogleDriveDir(dir)) {
+      set({ status: "working", error: null });
+      try {
+        await ensureDriveKey(dir);
+      } catch (error) {
+        set({ status: "error", error: messageOf(error), ...googleState() });
+        return;
+      }
+    }
     if (!dir || !sessionKey) {
       set({ status: "locked", unlocked: false, error: "Enter your passphrase to sync." });
       return;
@@ -293,7 +390,7 @@ export const useSyncStore = create<SyncStore>((set, get) => ({
         error: null,
       });
     } catch (error) {
-      set({ status: "error", error: messageOf(error) });
+      set({ status: "error", error: messageOf(error), ...googleState() });
     }
   },
 
@@ -304,6 +401,14 @@ export const useSyncStore = create<SyncStore>((set, get) => ({
    */
   async reclaimSpace() {
     const { dir } = get();
+    if (dir && isGoogleDriveDir(dir)) {
+      try {
+        await ensureDriveKey(dir);
+      } catch (error) {
+        set({ status: "error", error: messageOf(error), ...googleState() });
+        return;
+      }
+    }
     if (!dir || !sessionKey) {
       set({ status: "locked", unlocked: false, error: "Enter your passphrase first." });
       return;
@@ -321,3 +426,10 @@ export const useSyncStore = create<SyncStore>((set, get) => ({
     set({ report: null, garbage: null });
   },
 }));
+
+// Sync is driven from Settings by hand, which makes the two-device check in
+// scripts/two-device-sync/ unrunnable without a handle on the store: the vault folder and
+// passphrase have to be typed into a native dialog that no test can reach.
+if (import.meta.env.DEV) {
+  (window as { __mp_sync_store?: typeof useSyncStore }).__mp_sync_store = useSyncStore;
+}

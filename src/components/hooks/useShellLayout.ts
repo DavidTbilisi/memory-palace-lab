@@ -12,11 +12,14 @@ export type ShellLayout = {
   showInspector: boolean;
 };
 
+const NARROW =
+  typeof window !== "undefined" && (window.matchMedia?.("(max-width: 767px)").matches ?? false);
+
 const DEFAULT_LAYOUT: ShellLayout = {
   currentPage: "graph",
   viewMode: "balanced",
-  showSidebar: true,
-  showInspector: true,
+  showSidebar: !NARROW,
+  showInspector: !NARROW,
 };
 
 type StoredLayout = Partial<{

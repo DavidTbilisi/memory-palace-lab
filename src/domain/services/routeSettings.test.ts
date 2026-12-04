@@ -115,4 +115,20 @@ describe("stop settings codec", () => {
     expect(encodeStopSettings({ section: null })).toBe("{}");
     expect(decodeStopSettings(JSON.stringify({ view, section: 7 }))).toEqual({ view });
   });
+
+  it("round-trips a learning step and lapse count, alone or inside a card's schedule", () => {
+    const card = { interval: 1, easeFactor: 2.3, repetitions: 0, nextReviewAt: "2026-12-01T10:10:00.000Z", lastReviewedAt: null };
+    const stop = { step: 1, lapses: 2, slotSchedules: { essence: { ...card, step: 0, lapses: 1 } } };
+    expect(decodeStopSettings(encodeStopSettings(stop))).toEqual(stop);
+    // A stop that is not being learned and never lapsed stores neither.
+    expect(encodeStopSettings({ step: undefined, lapses: 0 })).toBe("{}");
+    expect(decodeStopSettings('{"step":"1","lapses":-3}')).toEqual({});
+  });
+
+  it("round-trips a suspended stop and a skip, and stores neither when unset", () => {
+    const held = { suspended: true, buriedUntil: "2026-12-02T00:00:00.000Z" };
+    expect(decodeStopSettings(encodeStopSettings(held))).toEqual(held);
+    expect(encodeStopSettings({ suspended: false, buriedUntil: null })).toBe("{}");
+    expect(decodeStopSettings('{"suspended":"yes","buriedUntil":"soon"}')).toEqual({});
+  });
 });

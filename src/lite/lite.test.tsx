@@ -1,0 +1,258 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it } from "vitest";
+import { buildDueQueue, type GlobalDueItem } from "../domain/services/dueQueue";
+import type { PalaceSnapshot } from "../domain/entities/types";
+import { getPalaceRepository } from "../infrastructure/palaceRepositoryProvider";
+import { INBOX_NAME, loadInboxNotes, splitCapture } from "./inbox";
+import { captureToInbox } from "./inboxCapture";
+import { LiteNotes } from "./LiteNotes";
+import { cardFor, LiteRecall } from "./LiteRecall";
+
+describe("quick capture", () => {
+  it("takes the first line as the title and escapes the rest", () => {
+    expect(splitCapture("  Kitchen \n\nknife <sharp>\n& block ")).toEqual({
+      title: "Kitchen",
+      content: "<p>knife &lt;sharp&gt;</p><p>&amp; block</p>",
+    });
+  });
+
+  it("files notes into one Inbox palace, newest first, without opening its canvas", async () => {
+    await captureToInbox("First\nwith a note");
+    await captureToInbox("Second");
+    const inboxes = (await getPalaceRepository().listPalaces()).filter((p) => p.name === INBOX_NAME);
+    expect(inboxes).toHaveLength(1);
+    const notes = await loadInboxNotes();
+    expect(notes.map((n) => [n.title, n.content])).toEqual([
+      ["Second", ""],
+      ["First", "<p>with a note</p>"],
+    ]);
+    // The canvas the desktop opens holds the same nodes.
+    const snap = await getPalaceRepository().loadPalace(inboxes[0].id);
+    expect(snap!.palace.editorSnapshot).toContain("with a note");
+  });
+
+  it("refuses an empty note", async () => {
+    await expect(captureToInbox("   \n ")).rejects.toThrow("Write something first.");
+  });
+});
+
+describe("quick add", () => {
+  it("adds a card to the picked route as its next stop, and Recall asks its cue straight away", async () => {
+    const repo = getPalaceRepository();
+    const palace = await repo.createPalace("Capitals");
+    const snap = (await repo.loadPalace(palace.id))!;
+    await repo.savePalace({ ...snap, routes: [{ id: "r-cap", palaceId: palace.id, name: "Europe" }] });
+
+    render(<LiteNotes version={0} />);
+    await screen.findByRole("option", { name: "Capitals › Europe" });
+    fireEvent.change(screen.getByRole("combobox", { name: "Add to" }), { target: { value: "r-cap" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Cue" }), { target: { value: "Capital of Georgia" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Answer" }), { target: { value: "Tbilisi\non the Kura" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add stop" }));
+    await screen.findByText("Added as stop 0 of Europe.");
+
+    // The form is ready for the next card, and the same route is offered again next time.
+    expect(screen.getByRole("textbox", { name: "Cue" })).toHaveValue("");
+    expect(localStorage.getItem("mp.liteAddRoute")).toBe("r-cap");
+
+    const saved = (await repo.loadPalace(palace.id))!;
+    expect(saved.nodes.map((node) => [node.title, node.content])).toEqual([["Tbilisi", "<p>on the Kura</p>"]]);
+    expect(saved.loci).toMatchObject([{ routeId: "r-cap", nodeId: saved.nodes[0]!.id, orderIndex: 0, label: "Capital of Georgia" }]);
+    expect(saved.palace.editorSnapshot).toContain("Tbilisi");
+
+    // Typed rather than encoded on the canvas, so it starts on the learning steps, due now.
+    expect(saved.loci[0]!.step).toBe(0);
+    const due = buildDueQueue([saved]).items;
+    expect(cardFor(due[0]!, saved)).toMatchObject({ cue: "Capital of Georgia", answer: "Tbilisi — on the Kura" });
+  });
+});
+
+const item = (over: Partial<GlobalDueItem> = {}): GlobalDueItem => ({
+  palaceId: "p1",
+  palaceName: "Palace",
+  routeId: "r1",
+  routeName: "Route",
+  nodeId: "n1",
+  locusId: "l1",
+  locusLabel: "Door",
+  nodeTitle: "Kettle",
+  nextReviewAt: "2020-01-01T00:00:00.000Z",
+  slot: null,
+  dueCards: 1,
+  stopNumber: 1,
+  kind: "review",
+  ...over,
+});
+
+const snapWith = (node: Partial<PalaceSnapshot["nodes"][number]>): PalaceSnapshot =>
+  ({
+    palace: { id: "p1", name: "Palace", createdAt: "" },
+    canvasObjects: [],
+    nodes: [{ id: "n1", objectId: "o1", title: "Kettle", content: "<p>boils <b>water</b></p>", ...node }],
+    edges: [],
+    routes: [],
+    loci: [],
+  }) as unknown as PalaceSnapshot;
+
+describe("recall cards", () => {
+  it("asks for the stop by its place and answers with the node and its note", () => {
+    expect(cardFor(item(), snapWith({}))).toMatchObject({ cue: "Door", answer: "Kettle — boils water" });
+  });
+
+  it("asks an NEDF card's own question", () => {
+    const card = cardFor(item({ slot: "essence" }), snapWith({ nedf: { essence: "makes tea water hot" } }));
+    expect(card).toMatchObject({ cue: "makes tea water hot", answer: "Kettle" });
+  });
+});
+
+describe("recall on the phone", () => {
+  // Earlier tests leave due cards behind; each of these counts its own.
+  beforeEach(async () => {
+    const repo = getPalaceRepository();
+    for (const palace of await repo.listPalaces()) await repo.purgePalace(palace.id);
+  });
+
+  it("rates a due stop, saves its schedule, and counts the review", async () => {
+    const repo = getPalaceRepository();
+    const palace = await repo.createPalace("Recall test");
+    const snap = (await repo.loadPalace(palace.id))!;
+    await repo.savePalace({
+      ...snap,
+      nodes: [{ id: "n9", objectId: "o9", title: "Lamp", content: "" } as PalaceSnapshot["nodes"][number]],
+      routes: [{ id: "r9", palaceId: palace.id, name: "Hall", inReview: true }],
+      loci: [{ id: "l9", routeId: "r9", nodeId: "n9", orderIndex: 0, label: "Shelf", nextReviewAt: "2020-01-01T00:00:00.000Z" }],
+    });
+
+    render(<LiteRecall version={0} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Show answer" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Good/ }));
+    await screen.findByText(/Nothing else is due/);
+
+    const saved = (await repo.loadPalace(palace.id))!.loci[0];
+    expect(Date.parse(saved.nextReviewAt!)).toBeGreaterThan(Date.now());
+    const events = await repo.listAnalyticsEvents();
+    expect(events.some((e) => e.eventType === "walk_recall_rated" && e.nodeId === "n9")).toBe(true);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Check again" })).toBeTruthy());
+  });
+
+  it("asks a failed card again in the same session until it is passed", async () => {
+    const repo = getPalaceRepository();
+    const palace = await repo.createPalace("Steps test");
+    const snap = (await repo.loadPalace(palace.id))!;
+    await repo.savePalace({
+      ...snap,
+      nodes: [{ id: "n7", objectId: "o7", title: "Lamp", content: "" } as PalaceSnapshot["nodes"][number]],
+      routes: [{ id: "r7", palaceId: palace.id, name: "Hall", inReview: true }],
+      loci: [{ id: "l7", routeId: "r7", nodeId: "n7", orderIndex: 0, label: "Shelf", repetitions: 3, interval: 15, nextReviewAt: "2020-01-01T00:00:00.000Z" }],
+    });
+    const stop = async () => (await repo.loadPalace(palace.id))!.loci[0]!;
+
+    render(<LiteRecall version={0} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Show answer" }));
+    // Each button says when its rating brings the card back.
+    expect(screen.getByRole("button", { name: /^Again/ })).toHaveTextContent("10m");
+    expect(screen.getByRole("button", { name: /^Good/ })).toHaveTextContent("1mo");
+    fireEvent.click(screen.getByRole("button", { name: /^Again/ }));
+
+    // Failed: the same card is next, 2 of 2, on a learning step.
+    await screen.findByText(/^2 of 2/);
+    expect(await stop()).toMatchObject({ step: 1, lapses: 1 });
+    fireEvent.click(screen.getByRole("button", { name: "Show answer" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Good/ }));
+
+    await screen.findByText(/Nothing else is due/);
+    const passed = await stop();
+    expect(passed).not.toHaveProperty("step");
+    expect(Date.parse(passed.nextReviewAt!)).toBeGreaterThan(Date.now() + 23 * 3600_000);
+  });
+
+  it("skips a card until tomorrow or suspends it, without rating it", async () => {
+    const repo = getPalaceRepository();
+    const palace = await repo.createPalace("Hold test");
+    const snap = (await repo.loadPalace(palace.id))!;
+    const node = (id: string, title: string) => ({ id, objectId: `o-${id}`, title, content: "" }) as PalaceSnapshot["nodes"][number];
+    const stop = (id: string, nodeId: string, orderIndex: number, lapses?: number) => ({
+      id, routeId: "r5", nodeId, orderIndex, label: `Place ${orderIndex}`, repetitions: 2, interval: 6,
+      nextReviewAt: `2020-01-0${orderIndex + 1}T00:00:00.000Z`, ...(lapses ? { lapses } : {}),
+    });
+    await repo.savePalace({
+      ...snap,
+      nodes: [node("a", "Lamp"), node("b", "Chair"), node("c", "Rug")],
+      routes: [{ id: "r5", palaceId: palace.id, name: "Hall", inReview: true }],
+      loci: [stop("la", "a", 0), stop("lb", "b", 1, 8), stop("lc", "c", 2)],
+    });
+    const saved = async (id: string) => (await repo.loadPalace(palace.id))!.loci.find((locus) => locus.id === id)!;
+
+    render(<LiteRecall version={0} />);
+    await screen.findByText(/^1 of 3/);
+    fireEvent.click(screen.getByRole("button", { name: "Skip today" }));
+    await screen.findByText(/^1 of 2/);
+    expect(Date.parse((await saved("la")).buriedUntil!)).toBeGreaterThan(Date.now());
+    expect((await saved("la")).repetitions).toBe(2);
+
+    // The second card has been failed eight times: it says so, and can be parked.
+    expect(screen.getByText(/Leech: failed 8 times/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Suspend" }));
+    await screen.findByText(/^1 of 1/);
+    expect(await saved("lb")).toMatchObject({ suspended: true });
+    expect(screen.queryByText(/Leech/)).toBeNull();
+  });
+
+  it("stops at the day's limit of new cards, and goes past it when asked", async () => {
+    const repo = getPalaceRepository();
+    const palace = await repo.createPalace("Limit test");
+    const snap = (await repo.loadPalace(palace.id))!;
+    const ids = ["a", "b", "c"];
+    await repo.savePalace({
+      ...snap,
+      nodes: ids.map((id) => ({ id, objectId: `o-${id}`, title: `Node ${id}`, content: "" }) as PalaceSnapshot["nodes"][number]),
+      routes: [{ id: "r6", palaceId: palace.id, name: "Hall", inReview: true }],
+      loci: ids.map((id, at) => ({ id: `l-${id}`, routeId: "r6", nodeId: id, orderIndex: at, label: `Place ${at}`, nextReviewAt: `2020-01-0${at + 1}T00:00:00.000Z` })),
+    });
+    localStorage.setItem("mp-review-limits", JSON.stringify({ newPerDay: 1, reviewsPerDay: 200 }));
+    try {
+      render(<LiteRecall version={0} />);
+      await screen.findByText(/^1 of 1/);
+      fireEvent.click(screen.getByRole("button", { name: "Show answer" }));
+      fireEvent.click(screen.getByRole("button", { name: /^Easy/ }));
+      await screen.findByText("2 new stops left for another day: today's limit is reached.");
+
+      fireEvent.click(screen.getByRole("button", { name: "Review them anyway" }));
+      await screen.findByText(/^1 of 2/);
+    } finally {
+      localStorage.removeItem("mp-review-limits");
+    }
+  });
+
+  it("takes back a mis-tapped rating: the schedule is restored and the card is asked again", async () => {
+    const repo = getPalaceRepository();
+    const palace = await repo.createPalace("Undo test");
+    const snap = (await repo.loadPalace(palace.id))!;
+    const before = { id: "l8", routeId: "r8", nodeId: "n8", orderIndex: 0, label: "Shelf", repetitions: 3, interval: 15, easeFactor: 2.5, nextReviewAt: "2020-01-01T00:00:00.000Z" };
+    await repo.savePalace({
+      ...snap,
+      nodes: [{ id: "n8", objectId: "o8", title: "Lamp", content: "" } as PalaceSnapshot["nodes"][number]],
+      routes: [{ id: "r8", palaceId: palace.id, name: "Hall", inReview: true }],
+      loci: [before],
+    });
+    const stop = async () => (await repo.loadPalace(palace.id))!.loci[0]!;
+
+    render(<LiteRecall version={0} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Show answer" }));
+    expect(screen.queryByRole("button", { name: "Undo last rating" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Again/ }));
+    await screen.findByText(/^2 of 2/);
+
+    fireEvent.click(screen.getByRole("button", { name: "Undo last rating" }));
+    // Back on the one card, unrevealed, with the copy queued for its learning step gone.
+    await screen.findByText(/^1 of 1/);
+    expect(screen.getByRole("button", { name: "Show answer" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Undo last rating" })).toBeNull();
+    const restored = await stop();
+    expect(restored).toMatchObject(before);
+    expect(restored.step).toBeUndefined();
+    expect(restored.lapses).toBeUndefined();
+    const events = (await repo.listAnalyticsEvents()).filter((event) => event.nodeId === "n8").map((event) => event.eventType);
+    expect(events.sort()).toEqual(["walk_rating_undone", "walk_recall_rated"]);
+  });
+});

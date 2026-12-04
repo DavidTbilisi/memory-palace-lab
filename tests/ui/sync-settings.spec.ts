@@ -28,6 +28,8 @@ test("Settings offers Sync and says it needs the desktop app", async ({ page }) 
 test("searching the command palette for sync finds Settings", async ({ page }) => {
   // The keyword only helps if someone who thinks "sync" rather than "settings" lands there.
   await page.goto("/");
+  // The app is its own chunk, loaded after the page: a shortcut pressed before it renders is lost.
+  await expect(page.getByText("Memory Palace Lab").first()).toBeVisible();
   await page.keyboard.press("ControlOrMeta+k");
   await page.getByPlaceholder("Search pages, palaces, routes, nodes, and actions").fill("sync");
   await expect(page.getByRole("button", { name: /Settings/ }).first()).toBeVisible();

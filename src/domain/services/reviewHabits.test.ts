@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AnalyticsEvent, Locus, MemoryRoute, Palace } from "../entities/types";
-import type { DueQueueSnapshot, GlobalDueItem } from "./dueQueue";
+import { DEFAULT_REVIEW_LIMITS, buildDueQueue, type DueQueueSnapshot } from "./dueQueue";
 import { currentEnergy, energyIsFresh, hasQueueSnapshotOn, localDayKey, queueSnapshotPayload } from "./reviewHabits";
 
 const NOW = "2026-11-30T12:00:00.000Z";
@@ -14,60 +14,61 @@ function locus(id: string, routeId: string, extra: Partial<Locus> = {}): Locus {
   return { id, routeId, nodeId: `n-${id}`, orderIndex: 0, label: "", ...extra };
 }
 
-function due(locusId: string, nextReviewAt: string): GlobalDueItem {
-  return {
-    palaceId: "p1",
-    palaceName: "P",
-    routeId: "r1",
-    routeName: "Live",
-    nodeId: `n-${locusId}`,
-    locusId,
-    locusLabel: "",
-    nodeTitle: locusId,
-    nextReviewAt,
-    slot: null,
-    dueCards: 1,
-    stopNumber: 1,
-  };
-}
-
 describe("queueSnapshotPayload", () => {
   const snapshot: DueQueueSnapshot = {
     palace,
     routes,
     nodes: [],
     loci: [
-      locus("a", "r1", { lastReviewedAt: "2026-11-01T00:00:00.000Z" }),
-      locus("b", "r1"),
+      locus("a", "r1", { lastReviewedAt: "2026-11-01T00:00:00.000Z", nextReviewAt: "2026-11-27T12:00:00.000Z" }),
+      locus("b", "r1", { nextReviewAt: "2026-11-30T06:00:00.000Z" }),
       locus("c", "r1", {
+        nextReviewAt: "2026-12-05T00:00:00.000Z",
         slotSchedules: {
           essence: { interval: 1, easeFactor: 2.5, repetitions: 1, nextReviewAt: NOW, lastReviewedAt: "2026-11-29T00:00:00.000Z" },
         },
       }),
-      locus("d", "r2"),
+      locus("d", "r2", { nextReviewAt: "2026-11-01T00:00:00.000Z" }),
     ],
   };
 
   it("counts stops in review, never-reviewed stops, and how late the due ones run", () => {
-    const payload = queueSnapshotPayload({
-      items: [due("a", "2026-11-27T12:00:00.000Z"), due("b", "2026-11-30T06:00:00.000Z")],
-      pausedItems: [due("x", NOW)],
-      snapshots: [snapshot],
-      nowIso: NOW,
-    });
+    const payload = queueSnapshotPayload({ pausedItems: [], snapshots: [snapshot], nowIso: NOW });
     expect(payload).toMatchObject({
       totalStops: 3, // the draft route's stop is left out
       neverReviewedStops: 1, // c was reviewed through a card
       dueStops: 2,
       dueOverOneDay: 1,
       meanDaysLate: 1.6, // (3 + 0.25) / 2, to one decimal
-      pausedDueStops: 1,
+      pausedDueStops: 0,
       palaces: 1,
     });
   });
 
+  it("counts a paused deck's due stops apart from the others", () => {
+    const paused: DueQueueSnapshot = {
+      palace: { ...palace, id: "p2" },
+      routes: [{ id: "r3", palaceId: "p2", name: "Paused" }],
+      nodes: [],
+      loci: [locus("x", "r3", { nextReviewAt: "2026-11-01T00:00:00.000Z" })],
+    };
+    const pausedItems = buildDueQueue([paused], NOW).items;
+    expect(queueSnapshotPayload({ pausedItems, snapshots: [snapshot, paused], nowIso: NOW })).toMatchObject({
+      totalStops: 4,
+      dueStops: 2,
+      pausedDueStops: 1,
+    });
+  });
+
+  it("counts the whole backlog, past the day's limit on new stops", () => {
+    const loci = Array.from({ length: 110 }, (_, i) => locus(`n${i}`, "r1", { nextReviewAt: "2026-11-20T12:00:00.000Z" }));
+    const backlog: DueQueueSnapshot = { ...snapshot, loci };
+    expect(buildDueQueue([backlog], NOW, DEFAULT_REVIEW_LIMITS).items).toHaveLength(DEFAULT_REVIEW_LIMITS.newPerDay);
+    expect(queueSnapshotPayload({ pausedItems: [], snapshots: [backlog], nowIso: NOW })).toMatchObject({ dueStops: 110, dueOverOneDay: 110 });
+  });
+
   it("reports no lateness for an empty queue", () => {
-    expect(queueSnapshotPayload({ items: [], pausedItems: [], snapshots: [], nowIso: NOW }).meanDaysLate).toBe(0);
+    expect(queueSnapshotPayload({ pausedItems: [], snapshots: [], nowIso: NOW }).meanDaysLate).toBe(0);
   });
 });
 

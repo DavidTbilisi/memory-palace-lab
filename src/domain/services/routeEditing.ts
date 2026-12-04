@@ -55,7 +55,7 @@ function clamp(value: number, min: number, max: number) {
   return Math.max(min, Math.min(max, value));
 }
 
-export type SkippedStop = { nodeId: string; /** 1-based stop number the node already has. */ position: number };
+export type SkippedStop = { nodeId: string; /** The stop number the node already has, counted from 0. */ position: number };
 
 export type AppendStopsResult = { loci: Locus[]; added: Locus[]; skipped: SkippedStop[] };
 
@@ -80,7 +80,7 @@ export function appendStops(
   const route = orderedRoute(loci, routeId);
   const positionByNode = new Map<string, number>();
   route.forEach((locus, index) => {
-    if (!positionByNode.has(locus.nodeId)) positionByNode.set(locus.nodeId, index + 1);
+    if (!positionByNode.has(locus.nodeId)) positionByNode.set(locus.nodeId, index);
   });
   let nextOrderIndex = route.reduce((max, locus) => Math.max(max, locus.orderIndex), -1) + 1;
   let stopCount = route.length;
@@ -92,8 +92,8 @@ export function appendStops(
       skipped.push({ nodeId, position: existing });
       continue;
     }
-    stopCount += 1;
     positionByNode.set(nodeId, stopCount);
+    stopCount += 1;
     const view = options.viewFor?.(nodeId) ?? null;
     added.push({
       id: makeId(),

@@ -110,7 +110,7 @@ export function buildRouteOverlay(input: RouteOverlayInput): { paths: RoutePath[
         routeId: route.id,
         locusId: stop.id,
         nodeId: stop.nodeId,
-        number: stopIndex + 1,
+        number: stopIndex,
         x: box.x + 4 + slot * (STOP_BADGE_SIZE + STOP_BADGE_GAP),
         y: box.y + box.h - STOP_BADGE_SIZE / 2,
         color,

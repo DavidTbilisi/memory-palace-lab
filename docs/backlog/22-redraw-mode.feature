@@ -14,7 +14,7 @@
 #   marking Right, Missing or Wrong. Save score (once every stop is marked) logs `redraw_scored`:
 #   stops, right, missing, wrong, scorePct (right ÷ stops), drawMs, strokes, rescheduled, and the mark
 #   for each node. A due stop without cards of its own is rescheduled (Right = Good, Missing or
-#   Wrong = Again); a stop that is not due, a stop with NEDF or timeline cards, and stops on a
+#   Wrong = Again); a stop that is not due, a suspended or skipped stop, a stop with NEDF or timeline cards, and stops on a
 #   draft route keep their schedules. Cancel logs nothing.
 # Not built: keeping the drawings (only the stroke count is logged), and a history of redraw scores
 #   on Insights. Both are worth adding if redraw becomes the learner's main review.

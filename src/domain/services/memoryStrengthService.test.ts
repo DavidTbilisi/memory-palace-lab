@@ -71,7 +71,6 @@ function rated(input: {
   sessionId?: string;
   timeToRevealMs?: number;
   slot?: string;
-  phase?: "storm";
 }): AnalyticsEvent {
   return createAnalyticsEvent({
     eventType: "walk_recall_rated",
@@ -86,7 +85,6 @@ function rated(input: {
       locusId: input.locusId ?? null,
       slot: input.slot ?? null,
       timeToRevealMs: input.timeToRevealMs,
-      ...(input.phase ? { phase: input.phase } : {}),
     },
   });
 }
@@ -121,7 +119,7 @@ describe("memoryStrengthService", () => {
 
     const dashboard = buildMemoryStrengthDashboard({ snapshots, analyticsEvents: events, now: NOW });
 
-    expect(dashboard.overview).toMatchObject({ totalDue: 1, totalOverdue: 1, reviewSessions: 2, siegeRatings: 2 });
+    expect(dashboard.overview).toMatchObject({ totalDue: 1, totalOverdue: 1, reviewSessions: 2, walkRatings: 2 });
     expect(dashboard.actionItems.map((item) => item.title)).toEqual(["Weak Node", "Strong Node"]);
     expect(dashboard.actionItems[0]).toMatchObject({
       palaceName: "Weak Palace",
@@ -256,22 +254,6 @@ describe("memoryStrengthService", () => {
     expect(dashboard.routeFriction.map((item) => item.routeName)).toEqual(["Reviewed"]);
   });
 
-  it("counts Siege ratings only: a Storm rating changes no score, trend, or friction", () => {
-    const snapshots = [
-      snapshot({ id: "p", name: "Palace" }, [{ id: "r", name: "Route" }], [
-        { locusId: "l", nodeId: "n", title: "Node", routeId: "r", nextReviewAt: "2026-05-01T00:00:00.000Z" },
-      ]),
-    ];
-    const siege = rated({ palaceId: "p", routeId: "r", nodeId: "n", locusId: "l", createdAt: "2026-04-24T00:00:00.000Z", rating: "easy" });
-    const storm = rated({ palaceId: "p", routeId: "r", nodeId: "n", locusId: "l", createdAt: "2026-04-26T00:00:00.000Z", rating: "again", phase: "storm", timeToRevealMs: 30_000 });
-    const dashboard = buildMemoryStrengthDashboard({ snapshots, analyticsEvents: [siege, storm], now: NOW });
-    expect(dashboard.actionItems[0]).toMatchObject({ latestRating: "easy", urgency: "strong" });
-    expect(dashboard.overview.siegeRatings).toBe(1);
-    expect(dashboard.trend.reduce((total, point) => total + point.reviewCount, 0)).toBe(1);
-    expect(dashboard.routeFriction[0]).toMatchObject({ attemptCount: 1, status: "steady", averageRevealLatencyMs: null });
-    expect(dashboard.palaceHealth[0]!.reviewCount).toBe(1);
-  });
-
   it("flags a hesitant route unstable and explains why", () => {
     const snapshots = [snapshot({ id: "p", name: "Palace" }, [{ id: "r", name: "Wobbly" }])];
     const events = (["hard", "hard", "good"] as RecallRating[]).map((rating, index) =>
@@ -291,7 +273,7 @@ describe("memoryStrengthService", () => {
     ];
     const dashboard = buildMemoryStrengthDashboard({ snapshots, analyticsEvents: [], now: NOW });
     expect(dashboard.actionItems[0]).toMatchObject({ state: "fresh", due: true, strengthScore: 58, urgency: "weak" });
-    expect(dashboard.overview).toMatchObject({ totalDue: 1, siegeRatings: 0, trendDirection: "insufficient", trendDelta: null });
+    expect(dashboard.overview).toMatchObject({ totalDue: 1, walkRatings: 0, trendDirection: "insufficient", trendDelta: null });
     expect(dashboard.routeFriction).toEqual([]);
     expect(formatTrendDirection("insufficient")).toBe("Not enough data");
   });
@@ -352,10 +334,9 @@ describe("confusionHotspots", () => {
     });
   });
 
-  it("leaves out Storm misses, blanks, and a single miss of an already linked pair", () => {
+  it("leaves out blanks and a single miss of an already linked pair", () => {
     const linkedEdge = { sourceNodeId: "bar", targetNodeId: "mon", kind: "confusion" as const };
     const events = [
-      mixedUp("mutex", "sem", "2026-04-20T09:00:00.000Z", { phase: "storm" }),
       createAnalyticsEvent({
         eventType: "recall_miss_explained",
         eventGroup: "review",

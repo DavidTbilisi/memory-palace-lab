@@ -34,12 +34,11 @@ describe("measureInterventions", () => {
     expect(formatRecall(impact!.after)).toBe("80%");
   });
 
-  it("waits for three ratings after before judging, and ignores Storm ratings", () => {
+  it("waits for three ratings after before judging", () => {
     const events = [
       rated("a", "again"),
       accepted({ kind: "re-encode", nodeIds: ["a"], title: "Closure" }),
       rated("a", "good"),
-      rated("a", "good", "r", { phase: "storm" }),
       rated("a", "good"),
     ];
     expect(measureInterventions(events)[0]).toMatchObject({ ready: false, after: { good: 2, total: 2 } });

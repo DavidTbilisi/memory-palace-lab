@@ -199,6 +199,17 @@ export interface Locus {
   nextReviewAt?: string;
   repetitions?: number;
   lastReviewedAt?: string | null;
+  /**
+   * The learning step the stop's own card is on, while it is repeated minutes apart on the day
+   * it is new or was failed. Unset once it has moved to days.
+   */
+  step?: number;
+  /** How often the stop's own card was failed after it had been known. */
+  lapses?: number;
+  /** Parked: never due until resumed. A walk of its route still visits it. */
+  suspended?: boolean;
+  /** Skipped: not due before this time (the start of the next day when "Skip today" was used). */
+  buriedUntil?: string | null;
   /** What a walk shows at this stop; without one it zooms to the node. */
   view?: StopView | null;
   /** Starts a named section of the route at this stop. */
@@ -218,6 +229,9 @@ export interface SlotSchedule {
   repetitions: number;
   nextReviewAt: string;
   lastReviewedAt: string | null;
+  /** As `Locus.step` and `Locus.lapses`, for this card. */
+  step?: number;
+  lapses?: number;
 }
 
 /**
@@ -231,7 +245,7 @@ export interface StopView {
   h: number;
 }
 
-export type AnalyticsEventGroup = "palace" | "graph" | "review" | "system";
+export type AnalyticsEventGroup = "palace" | "graph" | "review";
 
 export type AnalyticsEventType =
   | "palace_created"
@@ -253,6 +267,8 @@ export type AnalyticsEventType =
   | "walk_stepped"
   | "walk_answer_revealed"
   | "walk_recall_rated"
+  /** The rating before it was taken back, so the stop's schedule was restored. */
+  | "walk_rating_undone"
   | "walk_closed"
   | "walk_completed"
   /** Why a recall rated Again missed: a confusion with another node, or a blank. */
@@ -268,10 +284,7 @@ export type AnalyticsEventType =
   /** Why a walk was closed before its last stop: bored, tired, interrupted or done (backlog 21). */
   | "walk_quit_explained"
   /** A route redrawn from memory and marked stop by stop: right, missing or wrong (backlog 22). */
-  | "redraw_scored"
-  | "storm_started"
-  | "storm_completed"
-  | "system_run_materialized";
+  | "redraw_scored";
 
 export type RecallRating = "again" | "hard" | "good" | "easy";
 

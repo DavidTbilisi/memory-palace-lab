@@ -43,7 +43,7 @@ export function formatEventDetail(event: AnalyticsEvent): string {
     const reason = typeof payload.reason === "string" ? payload.reason : "stopped";
     const step = typeof payload.stepIndex === "number" ? payload.stepIndex + 1 : null;
     const length = typeof payload.routeLength === "number" ? payload.routeLength : null;
-    return step && length ? `${reason} at stop ${step} of ${length}` : reason;
+    return step && length ? `${reason} at step ${step} of ${length}` : reason;
   }
   if (event.eventType === "redraw_scored") {
     const right = typeof payload.right === "number" ? payload.right : 0;
@@ -66,9 +66,6 @@ export function formatEventDetail(event: AnalyticsEvent): string {
   }
   if (event.eventType === "route_created") {
     return typeof payload.name === "string" && payload.name.trim() ? payload.name : "route";
-  }
-  if (event.eventType === "system_run_materialized") {
-    return typeof payload.pipelineTitle === "string" ? payload.pipelineTitle : "theSystem run";
   }
   return typeof payload.source === "string" ? payload.source : "local event";
 }

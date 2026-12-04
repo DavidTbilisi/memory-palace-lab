@@ -1,0 +1,364 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { Locus, PalaceSnapshot, RecallRating } from "../domain/entities/types";
+import { createAnalyticsEvent } from "../domain/services/analyticsService";
+import { confusionNeighbours } from "../domain/services/confusion";
+import { buildDueQueue, heldBackNote, type GlobalDueItem } from "../domain/services/dueQueue";
+import {
+  isSlotFilled,
+  isTimelineCard,
+  nedfCardText,
+  normalizeNedf,
+  rateStopCard,
+  timelineCardText,
+  type NedfCardText,
+} from "../domain/services/nedf";
+import { isDeckPaused } from "../domain/services/reviewDecks";
+import { formatGap, isLeech, isLearning, reviewStateOf, startOfTomorrow } from "../domain/services/spacedRepetition";
+import { dueStopName, hiddenStopCue } from "../domain/services/walkReveal";
+import { getPalaceRepository } from "../infrastructure/palaceRepositoryProvider";
+import { loadPausedDecks, loadReviewLimits, RECALL_RATING_VALUES } from "../store/palaceStoreHelpers";
+import { Loading } from "./Loading";
+
+const RATINGS: { rating: RecallRating; label: string; tone: string }[] = [
+  { rating: "again", label: "Again", tone: "bg-red-900/60 text-red-100" },
+  { rating: "hard", label: "Hard", tone: "bg-amber-900/60 text-amber-100" },
+  { rating: "good", label: "Good", tone: "bg-emerald-900/60 text-emerald-100" },
+  { rating: "easy", label: "Easy", tone: "bg-sky-900/60 text-sky-100" },
+];
+
+function textOf(html: string): string {
+  return new DOMParser().parseFromString(html, "text/html").body.textContent?.trim() ?? "";
+}
+
+/** What a due stop asks and answers: the same card text the desktop walk shows, from the saved rows. */
+export function cardFor(item: GlobalDueItem, snap: PalaceSnapshot): NedfCardText {
+  const titleOf = (id: string) => snap.nodes.find((node) => node.id === id)?.title ?? "";
+  const node = snap.nodes.find((candidate) => candidate.id === item.nodeId);
+  const title = node?.title || "Untitled node";
+  const nedf = normalizeNedf(node?.nedf);
+  const timeline =
+    node?.storeRole === "event" && node.address ? { date: node.address, dateImage: null } : null;
+  const neighbour = confusionNeighbours(snap.edges, item.nodeId)
+    .map(titleOf)
+    .filter(Boolean)
+    .sort((a, b) => a.localeCompare(b))[0];
+  const card = isTimelineCard(item.slot)
+    ? timeline
+      ? timelineCardText(item.slot, { title, ...timeline })
+      : null
+    : item.slot && isSlotFilled(nedf, item.slot)
+      ? nedfCardText(item.slot, nedf!, title, neighbour)
+      : null;
+  if (card) return card;
+  const content = textOf(node?.content ?? "");
+  return {
+    cue: hiddenStopCue(item.locusLabel),
+    prompt: "Recall what is stored here and what it means, then reveal.",
+    answer: [title, content].filter(Boolean).join(" — "),
+  };
+}
+
+/** `heldBack` says what the day's limits left out of `items`, when they left anything. */
+type Session = { snapshots: Map<string, PalaceSnapshot>; items: GlobalDueItem[]; heldBack: string | null };
+
+/** The due cards across the palaces, within this device's daily limits unless `overLimit`. */
+async function loadDue(overLimit: boolean): Promise<Session> {
+  const repo = getPalaceRepository();
+  const paused = loadPausedDecks();
+  const palaces = (await repo.listPalaces()).filter((palace) => !isDeckPaused(palace.atlasPath, paused));
+  const loaded = await Promise.all(palaces.map((palace) => repo.loadPalace(palace.id)));
+  const snapshots = new Map<string, PalaceSnapshot>();
+  for (const snap of loaded) if (snap) snapshots.set(snap.palace.id, snap);
+  const queue = buildDueQueue([...snapshots.values()], undefined, overLimit ? undefined : loadReviewLimits());
+  return { snapshots, items: queue.items, heldBack: heldBackNote(queue) };
+}
+
+/** Every due stop across the palaces, one card at a time: cue, reveal, rate. */
+export function LiteRecall({ version }: { version: number }) {
+  const [session, setSession] = useState<Session | null>(null);
+  const [index, setIndex] = useState(0);
+  const [revealed, setRevealed] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [reload, setReload] = useState(0);
+  // Set by "Review them anyway": this visit goes past the day's limits.
+  const [overLimit, setOverLimit] = useState(false);
+  const sessionId = useMemo(() => crypto.randomUUID(), []);
+  // On the clock of event.timeStamp (performance.now), which the clicks below stamp.
+  const shownAt = useRef(0);
+  const revealedAt = useRef(0);
+  // The last rating and the stop as it was before it, so a mis-tap can be taken back.
+  const [undo, setUndo] = useState<{ item: GlobalDueItem; before: Locus; rating: RecallRating; requeued: boolean } | null>(
+    null,
+  );
+
+  const undoRating = async () => {
+    if (!undo || busy || !session) return;
+    setBusy(true);
+    setError(null);
+    const repo = getPalaceRepository();
+    try {
+      const fresh = (await repo.loadPalace(undo.item.palaceId)) ?? session.snapshots.get(undo.item.palaceId)!;
+      // Only the schedule goes back: anything else edited since the rating is kept.
+      const next = {
+        ...fresh,
+        loci: fresh.loci.map((locus) =>
+          locus.id === undo.item.locusId ? { ...locus, ...reviewStateOf(undo.before) } : locus,
+        ),
+      };
+      await repo.savePalace(next);
+      session.snapshots.set(undo.item.palaceId, next);
+      // shortcut: the undone rating stays in the analytics log and its counts; this event says so.
+      await repo.appendAnalyticsEvents([
+        createAnalyticsEvent({
+          eventType: "walk_rating_undone",
+          eventGroup: "review",
+          sessionId,
+          palaceId: undo.item.palaceId,
+          routeId: undo.item.routeId,
+          nodeId: undo.item.nodeId,
+          payload: { rating: undo.rating, locusId: undo.item.locusId, routeName: undo.item.routeName, slot: undo.item.slot },
+        }),
+      ]);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : String(caught));
+      return;
+    } finally {
+      setBusy(false);
+    }
+    // The copy queued for its learning step goes too; it was the last thing added.
+    if (undo.requeued) session.items.pop();
+    setUndo(null);
+    setIndex((i) => i - 1);
+    setRevealed(false);
+    shownAt.current = performance.now();
+  };
+  /** Take the card shown out of this session and out of review: until tomorrow, or until resumed. */
+  const hold = async (held: GlobalDueItem, change: Pick<Locus, "suspended" | "buriedUntil">) => {
+    if (busy || !session) return;
+    setBusy(true);
+    setError(null);
+    const repo = getPalaceRepository();
+    try {
+      const fresh = (await repo.loadPalace(held.palaceId)) ?? session.snapshots.get(held.palaceId)!;
+      const next = {
+        ...fresh,
+        loci: fresh.loci.map((locus) => (locus.id === held.locusId ? { ...locus, ...change } : locus)),
+      };
+      await repo.savePalace(next);
+      session.snapshots.set(held.palaceId, next);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : String(caught));
+      return;
+    } finally {
+      setBusy(false);
+    }
+    // The stop is out, so every card of it still queued goes: this one and any after it.
+    setSession(
+      (current) =>
+        current && {
+          ...current,
+          items: current.items.filter((queued, at) => at < index || queued.locusId !== held.locusId),
+        },
+    );
+    setUndo(null);
+    setRevealed(false);
+    shownAt.current = performance.now();
+  };
+  const undoButton = undo ? (
+    <button
+      type="button"
+      disabled={busy}
+      onClick={() => void undoRating()}
+      className="h-11 rounded-md border border-zinc-700 px-4 text-sm text-zinc-300"
+    >
+      Undo last rating
+    </button>
+  ) : null;
+
+  useEffect(() => {
+    let live = true;
+    setSession(null);
+    void loadDue(overLimit).then((loaded) => {
+      if (!live) return;
+      setSession(loaded);
+      setIndex(0);
+      setRevealed(false);
+      setUndo(null);
+      shownAt.current = performance.now();
+    });
+    return () => {
+      live = false;
+    };
+  }, [version, reload, overLimit]);
+
+  if (!session) return <Loading />;
+  const item = session.items[index];
+  if (!item) {
+    return (
+      <div className="flex h-full flex-col items-center justify-center gap-4 p-6 text-center">
+        <p className="text-sm text-zinc-400">
+          {index > 0 ? `Done: ${index} reviewed. Nothing else is due.` : "Nothing is due."}
+        </p>
+        <button
+          type="button"
+          onClick={() => setReload((n) => n + 1)}
+          className="h-11 rounded-md border border-zinc-700 px-5 text-sm text-zinc-200"
+        >
+          Check again
+        </button>
+        {session.heldBack ? (
+          <>
+            <p className="text-sm text-zinc-500">{session.heldBack}</p>
+            <button
+              type="button"
+              onClick={() => setOverLimit(true)}
+              className="h-11 rounded-md border border-zinc-700 px-5 text-sm text-zinc-200"
+            >
+              Review them anyway
+            </button>
+          </>
+        ) : null}
+        {undoButton}
+        {error ? <p className="text-sm text-red-300">{error}</p> : null}
+      </div>
+    );
+  }
+  const snap = session.snapshots.get(item.palaceId)!;
+  const card = cardFor(item, snap);
+  const scheduleOf = (locus: Locus | undefined) => (item.slot ? locus?.slotSchedules?.[item.slot] : locus);
+  // When each rating would bring the card back, shown on its button.
+  const stop = snap.loci.find((locus) => locus.id === item.locusId);
+  const shownIso = new Date().toISOString();
+  const gapFor = (rating: RecallRating) => {
+    const next = stop && scheduleOf(rateStopCard(stop, item.slot, rating, shownIso))?.nextReviewAt;
+    return next ? formatGap(shownIso, next) : "";
+  };
+
+  const reveal = (at: number) => {
+    revealedAt.current = at;
+    setRevealed(true);
+  };
+
+  const rate = async (rating: RecallRating, at: number) => {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    const repo = getPalaceRepository();
+    const ratedAt = new Date().toISOString();
+    try {
+      // Read the palace again, so a save made since this session loaded is not overwritten.
+      const fresh = (await repo.loadPalace(item.palaceId)) ?? snap;
+      const next = {
+        ...fresh,
+        loci: fresh.loci.map((locus) =>
+          locus.id === item.locusId ? rateStopCard(locus, item.slot, rating, ratedAt) : locus,
+        ),
+      };
+      await repo.savePalace(next);
+      session.snapshots.set(item.palaceId, next);
+      // A card on its learning steps is asked again in this session, after the rest of the queue.
+      const schedule = scheduleOf(next.loci.find((locus) => locus.id === item.locusId));
+      const requeued = isLearning(schedule);
+      if (requeued) session.items.push({ ...item, nextReviewAt: schedule!.nextReviewAt! });
+      const before = fresh.loci.find((locus) => locus.id === item.locusId);
+      setUndo(before ? { item, before, rating, requeued } : null);
+      await repo.appendAnalyticsEvents([
+        createAnalyticsEvent({
+          eventType: "walk_recall_rated",
+          eventGroup: "review",
+          sessionId,
+          palaceId: item.palaceId,
+          routeId: item.routeId,
+          nodeId: item.nodeId,
+          payload: {
+            rating,
+            ratingValue: RECALL_RATING_VALUES[rating],
+            ratedAt,
+            locusId: item.locusId,
+            routeName: item.routeName,
+            nodeTitle: item.nodeTitle,
+            slot: item.slot,
+            timeToRevealMs: Math.round(revealedAt.current - shownAt.current),
+            timeFromRevealToRatingMs: Math.round(at - revealedAt.current),
+          },
+        }),
+      ]);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : String(caught));
+      return;
+    } finally {
+      setBusy(false);
+    }
+    setIndex((i) => i + 1);
+    setRevealed(false);
+    shownAt.current = at;
+  };
+
+  return (
+    <div className="flex h-full flex-col gap-4 overflow-y-auto p-4">
+      <p className="text-sm text-zinc-400">
+        {index + 1} of {session.items.length} · {item.palaceName}
+      </p>
+      {/* Which stop is asked: the one thing an unlabelled stop's card cannot be answered without. */}
+      <p className="text-xl font-medium text-zinc-100">
+        {item.routeName} · {dueStopName(item.locusLabel, item.slot, item.stopNumber)}
+      </p>
+      <p className="text-2xl leading-snug text-zinc-100">{card.cue || hiddenStopCue(item.locusLabel)}</p>
+      <p className="text-base text-zinc-300">{card.prompt}</p>
+      {revealed ? (
+        <>
+          <p className="rounded-md border border-zinc-800 bg-zinc-900 p-4 text-xl leading-relaxed text-zinc-100">{card.answer}</p>
+          <div className="mt-auto grid grid-cols-4 gap-2">
+            {RATINGS.map(({ rating, label, tone }) => (
+              <button
+                key={rating}
+                type="button"
+                disabled={busy}
+                aria-label={`${label}, back in ${gapFor(rating)}`}
+                onClick={(event) => void rate(rating, event.timeStamp)}
+                className={`flex h-14 flex-col items-center justify-center rounded-md text-base font-medium ${tone}`}
+              >
+                {label}
+                <span className="text-xs font-normal opacity-75">{gapFor(rating)}</span>
+              </button>
+            ))}
+          </div>
+        </>
+      ) : (
+        <button
+          type="button"
+          onClick={(event) => reveal(event.timeStamp)}
+          className="mt-auto h-12 rounded-md bg-violet-600 text-base font-medium text-white"
+        >
+          Show answer
+        </button>
+      )}
+      {isLeech(scheduleOf(stop)) ? (
+        <p className="text-sm text-amber-300">
+          Leech: failed {scheduleOf(stop)!.lapses} times after you knew it. Re-encode it on the desktop, or suspend it.
+        </p>
+      ) : null}
+      <div className="flex flex-wrap gap-2">
+        {undoButton}
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void hold(item, { buriedUntil: startOfTomorrow() })}
+          className="h-11 rounded-md border border-zinc-700 px-4 text-sm text-zinc-300"
+        >
+          Skip today
+        </button>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void hold(item, { suspended: true })}
+          className="h-11 rounded-md border border-zinc-700 px-4 text-sm text-zinc-300"
+        >
+          Suspend
+        </button>
+      </div>
+      {error ? <p className="text-sm text-red-300">{error}</p> : null}
+    </div>
+  );
+}

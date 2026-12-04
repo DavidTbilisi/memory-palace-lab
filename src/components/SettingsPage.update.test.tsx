@@ -11,6 +11,7 @@ const checkForUpdate = vi.fn<() => Promise<UpdateCheckResult>>();
 vi.mock("../store/palaceStore");
 vi.mock("../infrastructure/appUpdater", () => ({
   IS_TAURI_RUNTIME: true,
+  IS_MOBILE: false,
   checkForUpdate: () => checkForUpdate(),
   downloadAndInstallUpdate: vi.fn(),
 }));
@@ -21,6 +22,8 @@ describe("SettingsPage update check", () => {
     const state = {
       dailyReviewGoal: 10,
       setDailyReviewGoal: vi.fn(),
+      reviewLimits: { newPerDay: 20, reviewsPerDay: 200 },
+      setReviewLimits: vi.fn(),
       atlasLevelLabels: ["Domain", "Place", "Section"],
       setAtlasLevelLabels: vi.fn(),
       loadPalaces: vi.fn(),

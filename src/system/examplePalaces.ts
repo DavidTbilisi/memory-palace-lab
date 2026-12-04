@@ -1,5 +1,5 @@
 import type { Editor } from "@tldraw/editor";
-import { createMemoryArrow } from "../canvas/createMemoryShapes";
+import { createGeoMemoryNode, createMemoryArrow } from "../canvas/createMemoryShapes";
 import { EXAMPLES, exampleById, type ExampleId } from "../content/lessons";
 import {
   CAST_HOW,
@@ -10,7 +10,6 @@ import {
   type MemoryRoute,
 } from "../domain/entities/types";
 import { usePalaceStore } from "../store/palaceStore";
-import { createNamedNode } from "./materializeTheSystemPipeline";
 
 type BlueprintNode = { key: string; x: number; y: number; title: string; content: string };
 
@@ -147,7 +146,7 @@ export function populateExamplePalace(editor: Editor, palaceId: string, id: Exam
   const created = new Map<string, { shapeId: string; nodeId: string }>();
 
   for (const node of blueprint.nodes) {
-    created.set(node.key, createNamedNode(editor, palaceId, node.x, node.y, node.title, node.content));
+    created.set(node.key, createGeoMemoryNode(editor, palaceId, { x: node.x, y: node.y }, { title: node.title, content: node.content }));
   }
 
   for (const edge of blueprint.edges) {

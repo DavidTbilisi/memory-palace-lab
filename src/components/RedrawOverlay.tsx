@@ -132,10 +132,10 @@ export function RedrawOverlay() {
               return (
                 <li key={locus.id} data-testid="redraw-stop" className="border-b border-zinc-800/60 py-1.5 last:border-b-0">
                   <div className="truncate">
-                    <span className="text-zinc-500">{index + 1}.</span> <span className="font-medium">{title}</span>
+                    <span className="text-zinc-500">{index}.</span> <span className="font-medium">{title}</span>
                   </div>
                   {detail ? <div className="truncate text-zinc-400">{detail}</div> : null}
-                  <div className="mt-1 flex gap-1" role="group" aria-label={`Stop ${index + 1}: ${title}`}>
+                  <div className="mt-1 flex gap-1" role="group" aria-label={`Stop ${index}: ${title}`}>
                     {REDRAW_MARKS.map((option) => (
                       <Button
                         key={option}

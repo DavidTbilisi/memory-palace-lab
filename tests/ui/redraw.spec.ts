@@ -29,8 +29,8 @@ test("redraw covers the palace, then marks each stop over it and logs the score"
   await expect(page.getByTestId("redraw-stop")).toHaveCount(2);
   const save = page.getByRole("button", { name: "Save score" });
   await expect(save).toBeDisabled();
-  await page.getByRole("group", { name: /^Stop 1/ }).getByRole("button", { name: "Right" }).click();
-  await page.getByRole("group", { name: /^Stop 2/ }).getByRole("button", { name: "Missing" }).click();
+  await page.getByRole("group", { name: /^Stop 0/ }).getByRole("button", { name: "Right" }).click();
+  await page.getByRole("group", { name: /^Stop 1/ }).getByRole("button", { name: "Missing" }).click();
   await expect(page.getByTestId("redraw-score")).toHaveText("1 of 2 right");
   await save.click();
 

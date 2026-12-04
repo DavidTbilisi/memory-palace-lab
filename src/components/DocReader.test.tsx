@@ -60,17 +60,14 @@ describe("DocReader", () => {
   it("renders Encode this actions and disables them with a reason", async () => {
     const user = userEvent.setup();
     const onAddAsNode = vi.fn();
-    const onRunAsPipeline = vi.fn();
     const { rerender } = render(
-      <DocReader title="Doc" body={BODY} encodeActions={{ onAddAsNode, onRunAsPipeline, disabledReason: "Open a palace first" }} />,
+      <DocReader title="Doc" body={BODY} encodeActions={{ onAddAsNode, disabledReason: "Open a palace first" }} />,
     );
     expect(screen.getByRole("group", { name: "Encode this" })).toHaveAttribute("title", "Open a palace first");
     expect(screen.getByRole("button", { name: "Add as node" })).toBeDisabled();
 
-    rerender(<DocReader title="Doc" body={BODY} encodeActions={{ onAddAsNode, onRunAsPipeline, disabledReason: null }} />);
+    rerender(<DocReader title="Doc" body={BODY} encodeActions={{ onAddAsNode, disabledReason: null }} />);
     await user.click(screen.getByRole("button", { name: "Add as node" }));
-    await user.click(screen.getByRole("button", { name: "Run as pipeline" }));
     expect(onAddAsNode).toHaveBeenCalledTimes(1);
-    expect(onRunAsPipeline).toHaveBeenCalledTimes(1);
   });
 });

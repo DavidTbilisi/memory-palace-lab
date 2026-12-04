@@ -14,7 +14,6 @@ import { WalkModeBar } from "./WalkModeBar";
 import { RecallMissPrompt } from "./RecallMissPrompt";
 import { WalkCheckIn } from "./WalkCheckIn";
 import { RedrawOverlay, RedrawResultBanner } from "./RedrawOverlay";
-import { StormBar } from "./StormBar";
 import type { AssessHint } from "./hooks/useAssessHint";
 
 /** Route messages fade on their own; one that offers Undo stays up longer. */
@@ -74,7 +73,6 @@ export function GraphWorkspace({
       <RecallMissPrompt placement="walk" />
       <WalkCheckIn />
       <RedrawResultBanner />
-      <StormBar />
       <ExternalChangeBanner />
       <ReEncodeBanner />
       {assessHint && currentPalace ? (

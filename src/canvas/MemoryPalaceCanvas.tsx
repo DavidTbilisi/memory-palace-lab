@@ -67,6 +67,12 @@ const DIFFICULTY_BADGE_CLASS: Record<number, string> = {
 type Props = {
   palaceId: string;
   editorSnapshot: string | null | undefined;
+  /**
+   * The phone's light app: no tldraw UI, and the hand tool, so a finger pans and pinches
+   * instead of moving nodes. Not tldraw's read-only mode, which also blocks the app's own
+   * shape updates (saving a note, walk styling).
+   */
+  viewOnly?: boolean;
 };
 
 type PortalBadge = {
@@ -133,7 +139,7 @@ function parseEditorSnapshot(
   }
 }
 
-export function MemoryPalaceCanvas({ palaceId, editorSnapshot }: Props) {
+export function MemoryPalaceCanvas({ palaceId, editorSnapshot, viewOnly = false }: Props) {
   const setEditor = usePalaceStore((s) => s.setEditor);
   const setSelectedShapeId = usePalaceStore((s) => s.setSelectedShapeId);
   const queueDraftSave = usePalaceStore((s) => s.queueDraftSave);
@@ -484,24 +490,24 @@ export function MemoryPalaceCanvas({ palaceId, editorSnapshot }: Props) {
       // Duplicating or pasting a node copies its ids; a copy needs its own.
       const stopIdGuard = registerMemoryIdGuard(editor, () => palaceId);
       const encodes = installEncodeTracker(editor, (event) => {
-        const store = usePalaceStore.getState();
-        void store.recordAnalyticsEvent({
+        void usePalaceStore.getState().recordAnalyticsEvent({
           eventType: event.eventType,
           eventGroup: "graph",
           palaceId,
           nodeId: event.nodeId,
           payload: event.payload,
         });
-        // A node's first encode is what a Storm counts; recorded first, so the event is marked as Storm.
-        if (event.eventType === "node_encoded" && event.payload.first === true && event.nodeId) {
-          store.countStormEncode(event.nodeId);
-        }
       });
       setEditor(editor);
       queueBadgeRefresh();
       recomputeAvailableTags();
+      if (viewOnly) {
+        editor.setCurrentTool("hand");
+        editor.zoomToFit({ animation: { duration: 0 } });
+      }
 
       const onEvent = (info: TLEventInfo) => {
+        if (viewOnly) return;
         if ((info as { name?: string }).name === "double_click") {
           const point = editor.inputs.currentPagePoint;
           const hit = editor.getShapeAtPoint(point, {
@@ -694,6 +700,7 @@ export function MemoryPalaceCanvas({ palaceId, editorSnapshot }: Props) {
       recomputeAvailableTags,
       setEditor,
       setSelectedShapeId,
+      viewOnly,
     ],
   );
 
@@ -910,6 +917,7 @@ export function MemoryPalaceCanvas({ palaceId, editorSnapshot }: Props) {
         snapshot={initialSnapshot}
         onMount={onMount}
         components={TLDRAW_COMPONENTS}
+        hideUi={viewOnly}
       />
       <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden">
         {imageBackgrounds.map((bg) => (

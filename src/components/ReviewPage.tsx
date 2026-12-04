@@ -8,7 +8,7 @@ import {
   Layers3,
 } from "lucide-react";
 import { startReviewAt } from "../app/reviewNavigation";
-import type { GlobalDueItem } from "../domain/services/dueQueue";
+import { heldBackNote, type GlobalDueItem } from "../domain/services/dueQueue";
 import {
   firstDueInDeck,
   groupDueItemsByDeck,
@@ -16,9 +16,8 @@ import {
   type ReviewDeck,
 } from "../domain/services/reviewDecks";
 import { usePalaceStore } from "../store/palaceStore";
-import { countStormReviewedToday } from "../domain/services/reviewMetrics";
 import { useDueQueue } from "./hooks/useDueQueue";
-import { StormStartCard } from "./StormStartCard";
+import { startOfTomorrow } from "../domain/services/spacedRepetition";
 import { dueStopName } from "../domain/services/walkReveal";
 import { Button } from "./ui/button";
 import { TopIntervention } from "./Interventions";
@@ -46,6 +45,8 @@ type ReviewActions = {
   onReview: (item: GlobalDueItem) => void;
   /** Sets the next review of one stop, or of every stop in a deck. */
   onSetStopTime: (item: GlobalDueItem, nextReviewAt: string) => Promise<void>;
+  /** Take a due stop out of the queue: until tomorrow, or until it is resumed in its Routes tab. */
+  onHoldStop: (item: GlobalDueItem, hold: "skip" | "suspend") => Promise<void>;
   onSetDeckTime: (deck: ReviewDeck, nextReviewAt: string) => Promise<void>;
   pausedDecks: readonly string[];
   onSetDeckPaused: (deck: ReviewDeck, paused: boolean) => void;
@@ -153,6 +154,24 @@ function DueItemCard({
             onClick={() => setSettingTime((open) => !open)}
           >
             <CalendarClock className="h-4 w-4" />
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            title="Not today: this stop is due again tomorrow"
+            onClick={() => void actions.onHoldStop(item, "skip")}
+          >
+            Skip today
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            title="Never due until you resume it in its palace's Routes tab"
+            onClick={() => void actions.onHoldStop(item, "suspend")}
+          >
+            Suspend
           </Button>
           <Button
             type="button"
@@ -340,14 +359,12 @@ export function ReviewPage({ onOpenPalaceWorkspace }: Props) {
   const pausedDecks = usePalaceStore((s) => s.pausedDecks);
   const setDeckPaused = usePalaceStore((s) => s.setDeckPaused);
   const rescheduleStops = usePalaceStore((s) => s.rescheduleStops);
-  const analyticsEvents = usePalaceStore((s) => s.analyticsEvents);
-  const stormReviewedToday = useMemo(
-    () => countStormReviewedToday(analyticsEvents),
-    [analyticsEvents],
-  );
+  const holdStops = usePalaceStore((s) => s.holdStops);
   const {
     items: dueItems,
     pausedItems,
+    heldNew,
+    heldReviews,
     loading: loadingDue,
     streak,
     reviewedToday,
@@ -394,6 +411,19 @@ export function ReviewPage({ onOpenPalaceWorkspace }: Props) {
       announceTime(
         dueStopName(item.locusLabel, item.slot, item.stopNumber),
         nextReviewAt,
+      );
+    },
+    async onHoldStop(item, hold) {
+      await holdStops(
+        [{ palaceId: item.palaceId, locusIds: [item.locusId] }],
+        hold === "suspend" ? { suspended: true } : { buriedUntil: startOfTomorrow() },
+      );
+      refresh();
+      const name = dueStopName(item.locusLabel, item.slot, item.stopNumber);
+      setNotice(
+        hold === "suspend"
+          ? `${name} is suspended. Resume it in the Routes tab of ${item.palaceName}.`
+          : `${name} is skipped until tomorrow.`,
       );
     },
     async onSetDeckTime(deck, nextReviewAt) {
@@ -517,20 +547,7 @@ export function ReviewPage({ onOpenPalaceWorkspace }: Props) {
                 ? "Start your streak again today."
                 : "Keep the chain alive today."}
           </div>
-          {stormReviewedToday > 0 ? (
-            <div
-              data-testid="storm-reviews-note"
-              className="mt-1 text-xs text-zinc-500"
-            >
-              {stormReviewedToday}{" "}
-              {stormReviewedToday === 1 ? "review" : "reviews"} during a Storm
-              today {stormReviewedToday === 1 ? "is" : "are"} not counted: the
-              goal measures the daily reviews.
-            </div>
-          ) : null}
         </section>
-
-        <StormStartCard onStarted={onOpenPalaceWorkspace} />
 
         <section
           aria-label="Due loci"
@@ -545,6 +562,11 @@ export function ReviewPage({ onOpenPalaceWorkspace }: Props) {
           >
             {notice}
           </div>
+          {heldBackNote({ heldNew, heldReviews }) ? (
+            <div className="mt-2 text-xs text-zinc-400">
+              {heldBackNote({ heldNew, heldReviews })} Change the limits in Settings › Review.
+            </div>
+          ) : null}
           <div className="mt-4 space-y-3">
             {loadingDue ? (
               <div className="rounded-2xl border border-dashed border-zinc-800 bg-zinc-950/40 px-4 py-6 text-sm text-zinc-500">

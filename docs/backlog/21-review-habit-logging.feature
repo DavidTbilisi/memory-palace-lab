@@ -7,7 +7,7 @@
 #   but not the queue's history, the learner's state, or why walks ended, so the cause of the
 #   drop-off could not be read from the data.
 #   Built: a `review_queue_snapshot` once a local day (stops in review, never reviewed, due, due over
-#   a day late, mean days late, paused-and-due); a one-tap energy question (1 to 5) when a walk
+#   a day late, mean days late, paused-and-due), counted before the daily limits hold any back; a one-tap energy question (1 to 5) when a walk
 #   starts, asked again after 30 minutes, with the answer also stamped on every rating as `energy`;
 #   and a one-tap "why" (Bored, Tired, Interrupted, Done for now) when a walk is closed before its
 #   last stop. `walk_closed` now carries `ratedCount`. Skipping either question logs nothing.

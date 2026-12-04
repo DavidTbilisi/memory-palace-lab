@@ -135,3 +135,14 @@ Distinguishers, and hotspots on the Strength tab.
     learner said that is what made it boring. Redraw covers the palace, has the route drawn from
     memory, then lays the drawing over the real palace to mark each stop Right, Missing or Wrong.
     Drawing is the creative act; the palace stays the answer key.
+
+23. [Sync through Google Drive](./23-google-drive-sync.feature)
+    Why: the folder vault (18) never reached a second machine. Linux has no Drive client to
+    replicate the folder, a phone cannot see one, and the passphrase was forgotten. A second
+    VaultRemote over Drive's hidden app folder, with Google sign-in as the only lock, fixes
+    all three and is the ground the Android app (24) stands on.
+
+25. [Anki Parity](./25-anki-parity.feature)
+    Why: David wants one app instead of this one plus Anki. Every card stays a stop on a route;
+    what is copied is the review loop around it. Delivered so far: quick add and learning
+    steps. One item at a time, each its own commit.

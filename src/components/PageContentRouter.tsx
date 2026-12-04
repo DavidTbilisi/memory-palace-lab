@@ -7,7 +7,6 @@ import { LibraryPage, type LibraryTarget } from "./LibraryPage";
 import { MemoryStrengthPanel } from "./MemoryStrengthPanel";
 import { ReviewPage } from "./ReviewPage";
 import { SettingsPage } from "./SettingsPage";
-import { TheSystemWorkbench } from "./TheSystemWorkbench";
 import { pageById, type AppPage } from "../app/pages";
 import type { LibrarySection } from "../content/library";
 
@@ -82,14 +81,6 @@ const PAGE_BODIES: Record<
 > = {
   review: ({ onNavigate }) => <ReviewPage onOpenPalaceWorkspace={() => onNavigate("graph")} />,
   insights: (props) => card("insights", <AnalyticsPanel />, props),
-  system: (props) =>
-    card(
-      "system",
-      <TheSystemWorkbench
-        onOpenGuide={(slug) => props.onOpenLibrary({ section: "guides", slug })}
-      />,
-      props,
-    ),
   difficulty: (props) => card("difficulty", <DifficultyPanel />, props),
   strength: (props) => card("strength", <MemoryStrengthPanel />, props),
   atlas: (props) =>
@@ -104,7 +95,6 @@ const PAGE_BODIES: Record<
     <LibraryPage
       target={libraryTarget}
       onOpenPalaceWorkspace={() => onNavigate("graph")}
-      onOpenSystem={() => onNavigate("system")}
       onOpenCommandPalette={onOpenCommandPalette}
     />
   ),

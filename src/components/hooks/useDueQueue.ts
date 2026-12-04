@@ -39,6 +39,9 @@ export type DueQueueState = {
   items: GlobalDueItem[];
   /** Due stops held back because their deck is paused. */
   pausedItems: GlobalDueItem[];
+  /** Due stops left for another day by the daily limits: new ones, and reviews. */
+  heldNew: number;
+  heldReviews: number;
   dueCountAll: number;
   dueCountCurrent: number;
   averageInterval: number | null;
@@ -58,6 +61,7 @@ export function useDueQueue(): DueQueueState {
   const nodes = usePalaceStore((s) => s.nodes);
   const edges = usePalaceStore((s) => s.edges);
   const analyticsEvents = usePalaceStore((s) => s.analyticsEvents);
+  const reviewLimits = usePalaceStore((s) => s.reviewLimits);
   const analyticsLoaded = usePalaceStore((s) => s.analyticsLoaded);
   const loadAnalyticsEvents = usePalaceStore((s) => s.loadAnalyticsEvents);
   const dailyReviewGoal = usePalaceStore((s) => s.dailyReviewGoal);
@@ -148,10 +152,10 @@ export function useDueQueue(): DueQueueState {
       isDeckPaused(pathById.get(snapshot.palace.id) ?? snapshot.palace.atlasPath, pausedDecks);
     const held = snapshots.filter(paused);
     return {
-      queue: buildDueQueue(snapshots.filter((snapshot) => !paused(snapshot))),
+      queue: buildDueQueue(snapshots.filter((snapshot) => !paused(snapshot)), undefined, reviewLimits),
       pausedItems: held.length > 0 ? buildDueQueue(held).items : [],
     };
-  }, [palaces, pausedDecks, snapshots]);
+  }, [palaces, pausedDecks, reviewLimits, snapshots]);
 
   const reviewedToday = useMemo(() => countReviewedToday(analyticsEvents), [analyticsEvents]);
   const streak = useMemo(() => computeDailyStreak(analyticsEvents), [analyticsEvents]);
@@ -162,6 +166,8 @@ export function useDueQueue(): DueQueueState {
     snapshots,
     items: queue.items,
     pausedItems,
+    heldNew: queue.heldNew,
+    heldReviews: queue.heldReviews,
     dueCountAll: queue.items.length,
     dueCountCurrent: currentPalaceId ? (queue.countByPalace.get(currentPalaceId) ?? 0) : 0,
     averageInterval: queue.averageInterval,
