@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.28.0 — 2026-12-04
 
 ### Redraw a route from memory
 
