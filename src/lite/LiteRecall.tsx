@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { TYPED_ANSWER_FIELD, TypedAnswerResult } from "../components/TypedAnswerResult";
 import type { Locus, PalaceSnapshot, RecallRating } from "../domain/entities/types";
 import { createAnalyticsEvent } from "../domain/services/analyticsService";
 import { confusionNeighbours } from "../domain/services/confusion";
@@ -14,6 +15,7 @@ import {
 } from "../domain/services/nedf";
 import { isDeckPaused } from "../domain/services/reviewDecks";
 import { formatGap, isLeech, isLearning, reviewStateOf, startOfTomorrow } from "../domain/services/spacedRepetition";
+import { typedAnswerFor } from "../domain/services/typedAnswer";
 import { dueStopName, hiddenStopCue } from "../domain/services/walkReveal";
 import { getPalaceRepository } from "../infrastructure/palaceRepositoryProvider";
 import { loadPausedDecks, loadReviewLimits, RECALL_RATING_VALUES } from "../store/palaceStoreHelpers";
@@ -78,6 +80,8 @@ export function LiteRecall({ version }: { version: number }) {
   const [session, setSession] = useState<Session | null>(null);
   const [index, setIndex] = useState(0);
   const [revealed, setRevealed] = useState(false);
+  // What was typed on the last card revealed. While answers are being typed, the next field takes the cursor.
+  const [typed, setTyped] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [reload, setReload] = useState(0);
@@ -226,6 +230,8 @@ export function LiteRecall({ version }: { version: number }) {
   }
   const snap = session.snapshots.get(item.palaceId)!;
   const card = cardFor(item, snap);
+  const node = snap.nodes.find((candidate) => candidate.id === item.nodeId);
+  const typedTarget = typedAnswerFor(item.slot, node?.title ?? "", node?.storeRole === "event" ? node.address : null);
   const scheduleOf = (locus: Locus | undefined) => (item.slot ? locus?.slotSchedules?.[item.slot] : locus);
   // When each rating would bring the card back, shown on its button.
   const stop = snap.loci.find((locus) => locus.id === item.locusId);
@@ -308,6 +314,11 @@ export function LiteRecall({ version }: { version: number }) {
       <p className="text-base text-zinc-300">{card.prompt}</p>
       {revealed ? (
         <>
+          {typed && typedTarget ? (
+            <p className="text-lg text-zinc-100">
+              <TypedAnswerResult typed={typed} expected={typedTarget} slot={item.slot} />
+            </p>
+          ) : null}
           <p className="rounded-md border border-zinc-800 bg-zinc-900 p-4 text-xl leading-relaxed text-zinc-100">{card.answer}</p>
           <div className="mt-auto grid grid-cols-4 gap-2">
             {RATINGS.map(({ rating, label, tone }) => (
@@ -326,13 +337,29 @@ export function LiteRecall({ version }: { version: number }) {
           </div>
         </>
       ) : (
-        <button
-          type="button"
-          onClick={(event) => reveal(event.timeStamp)}
-          className="mt-auto h-12 rounded-md bg-violet-600 text-base font-medium text-white"
+        <form
+          // Every card starts with an empty field, also one asked again or after a skip.
+          key={`${index}:${item.locusId}:${item.slot}`}
+          className="mt-auto flex flex-col gap-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const text = new FormData(event.currentTarget).get("answer");
+            setTyped(typeof text === "string" ? text.trim() : "");
+            reveal(event.timeStamp);
+          }}
         >
-          Show answer
-        </button>
+          {typedTarget ? (
+            <input
+              {...TYPED_ANSWER_FIELD}
+              autoFocus={!!typed}
+              enterKeyHint="done"
+              className="h-12 rounded-md border border-zinc-700 bg-zinc-900 px-3 text-base text-zinc-100 placeholder:text-zinc-500"
+            />
+          ) : null}
+          <button type="submit" className="h-12 rounded-md bg-violet-600 text-base font-medium text-white">
+            Show answer
+          </button>
+        </form>
       )}
       {isLeech(scheduleOf(stop)) ? (
         <p className="text-sm text-amber-300">

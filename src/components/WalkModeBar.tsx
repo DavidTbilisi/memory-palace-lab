@@ -1,6 +1,8 @@
 import { ChevronLeft, ChevronRight, Eye, Footprints, PencilLine, Undo2 } from "lucide-react";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "./ui/button";
+import { Input } from "./ui/input";
+import { TYPED_ANSWER_FIELD, TypedAnswerResult } from "./TypedAnswerResult";
 import { usePalaceStore } from "../store/palaceStore";
 import { routeColorHex } from "../domain/services/routeBuilder";
 import { sectionNameAt } from "../domain/services/routeSections";
@@ -20,6 +22,7 @@ import type { MemoryPalaceMeta } from "../canvas/memoryMeta";
 import { isMemoryNodeShape } from "../canvas/memoryNodeShape";
 import { canvasConfusionEdges } from "../canvas/confusionLinks";
 import { confusionNeighbours } from "../domain/services/confusion";
+import { typedAnswerFor } from "../domain/services/typedAnswer";
 import { hiddenStopCue } from "../domain/services/walkReveal";
 
 type Props = {
@@ -142,6 +145,7 @@ export function WalkModeBar({ onHoverHintChange }: Props) {
   const setWalkCueOnly = usePalaceStore((s) => s.setWalkCueOnly);
   const walkAnswerRevealed = usePalaceStore((s) => s.walkAnswerRevealed);
   const walkStepRated = usePalaceStore((s) => s.walkStepRated);
+  const walkStepEnteredAt = usePalaceStore((s) => s.walkStepEnteredAt);
   const revealWalkAnswer = usePalaceStore((s) => s.revealWalkAnswer);
   const rateWalkRecall = usePalaceStore((s) => s.rateWalkRecall);
   const undoWalkRating = usePalaceStore((s) => s.undoWalkRating);
@@ -228,6 +232,13 @@ export function WalkModeBar({ onHoverHintChange }: Props) {
   const progressPct = count > 0 ? Math.round(((walkIndex + 1) / count) * 100) : 0;
   const waitingForRating = walkRecallMode && !walkStepRated;
 
+  // The last answer typed and the visit to a stop it was typed on, so it shows only there. While
+  // answers are being typed, the next stop's field takes the cursor.
+  const [typed, setTyped] = useState<{ step: string | null; text: string } | null>(null);
+  const revealForm = useRef<HTMLFormElement>(null);
+  const typedTarget = currentLocus ? typedAnswerFor(walkSlot, nodeState.title, nodeState.timeline?.date) : null;
+  const typedHere = typed?.text && typed.step === walkStepEnteredAt ? typed.text : null;
+
   useEffect(() => {
     if (!walkOpen) return;
     const ratingByKey: Record<string, RecallRating> = {
@@ -260,7 +271,8 @@ export function WalkModeBar({ onHoverHintChange }: Props) {
       if (event.key === " ") {
         if (walkRecallMode && !walkAnswerRevealed) {
           event.preventDefault();
-          revealWalkAnswer();
+          // Through the form, so an answer typed before the click away from its field is checked.
+          revealForm.current?.requestSubmit();
         }
         return;
       }
@@ -281,7 +293,6 @@ export function WalkModeBar({ onHoverHintChange }: Props) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [
     rateWalkRecall,
-    revealWalkAnswer,
     undoWalkRating,
     setWalkOpen,
     walkAnswerRevealed,
@@ -294,7 +305,8 @@ export function WalkModeBar({ onHoverHintChange }: Props) {
   return (
     <div
       className={`flex items-center gap-2 overflow-hidden border-b px-2 py-1.5 transition-colors ${
-        walkOpen ? "border-violet-700 bg-violet-950/40" : "border-zinc-800 bg-zinc-900/90"
+        // During a walk the bar wraps rather than squeeze the cue away, as it did beside open side panels.
+        walkOpen ? "flex-wrap border-violet-700 bg-violet-950/40" : "border-zinc-800 bg-zinc-900/90"
       }`}
     >
       <Button
@@ -372,7 +384,7 @@ export function WalkModeBar({ onHoverHintChange }: Props) {
             Cue only
           </Button>
 
-          <div className="flex min-w-0 flex-1 flex-col gap-1 overflow-hidden">
+          <div className="flex min-w-72 flex-1 flex-col gap-1 overflow-hidden">
             <div className="flex min-w-0 items-center gap-2 overflow-hidden">
               <span className="rounded bg-violet-700/70 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-violet-100">
                 {walkRecallMode ? "Recall-first" : "Walk active"}
@@ -455,10 +467,16 @@ export function WalkModeBar({ onHoverHintChange }: Props) {
                   title={walkRecallMode && !walkAnswerRevealed ? promptText : answerText}
                   className="h-5 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-xs leading-5 text-zinc-300"
                 >
-                  {walkRecallMode && !walkAnswerRevealed ? promptText : answerText || "No saved answer on this node yet."}
+                  {!hiding && typedHere && typedTarget ? (
+                    <>
+                      <TypedAnswerResult typed={typedHere} expected={typedTarget} slot={walkSlot} />
+                      {" · "}
+                    </>
+                  ) : null}
+                  {hiding ? promptText : answerText || "No saved answer on this node yet."}
                 </div>
               </div>
-              <div className="hidden h-1.5 w-28 shrink-0 overflow-hidden rounded-full bg-zinc-800 lg:block">
+              <div className="hidden h-1.5 w-28 shrink-0 overflow-hidden rounded-full bg-zinc-800 2xl:block">
                 <div className="h-full bg-violet-400 transition-all" style={{ width: `${progressPct}%` }} />
               </div>
             </div>
@@ -467,18 +485,45 @@ export function WalkModeBar({ onHoverHintChange }: Props) {
           <div className="ml-auto flex shrink-0 items-center gap-2 border-l border-zinc-800/80 pl-2">
             <div className="flex min-w-[12rem] justify-end md:min-w-[16rem] lg:min-w-[20rem]">
               {walkRecallMode && !walkAnswerRevealed ? (
-                <Button
-                  size="sm"
-                  type="button"
-                  aria-label="Reveal answer"
-                  className="ml-auto"
-                  onClick={() => revealWalkAnswer()}
-                  onMouseEnter={() => onHoverHintChange?.("Reveal the hidden answer for this step and unlock grading.")}
-                  onMouseLeave={() => onHoverHintChange?.(null)}
+                <form
+                  // A new visit to a stop starts with an empty field.
+                  key={walkStepEnteredAt}
+                  ref={revealForm}
+                  className="flex min-w-0 flex-1 items-center justify-end gap-2"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    const text = new FormData(event.currentTarget).get("answer");
+                    setTyped({ step: walkStepEnteredAt, text: typeof text === "string" ? text.trim() : "" });
+                    revealWalkAnswer();
+                  }}
                 >
-                  <Eye className="h-4 w-4" />
-                  Reveal
-                </Button>
+                  {typedTarget ? (
+                    <Input
+                      {...TYPED_ANSWER_FIELD}
+                      autoFocus={!!typed?.text}
+                      className="h-8 min-w-0 flex-1 text-xs"
+                      // Back to the walk's own keys; a second Esc closes the walk.
+                      onKeyDown={(event) => {
+                        if (event.key === "Escape") event.currentTarget.blur();
+                      }}
+                      onMouseEnter={() =>
+                        onHoverHintChange?.("Type what is stored here, then Enter: the reveal shows how it differs. You still rate it.")
+                      }
+                      onMouseLeave={() => onHoverHintChange?.(null)}
+                    />
+                  ) : null}
+                  <Button
+                    size="sm"
+                    type="submit"
+                    aria-label="Reveal answer"
+                    className="shrink-0"
+                    onMouseEnter={() => onHoverHintChange?.("Reveal the hidden answer for this step and unlock grading.")}
+                    onMouseLeave={() => onHoverHintChange?.(null)}
+                  >
+                    <Eye className="h-4 w-4" />
+                    Reveal
+                  </Button>
+                </form>
               ) : (
                 <RecallRatingButtons onHoverHintChange={onHoverHintChange} />
               )}
@@ -528,7 +573,7 @@ export function WalkModeBar({ onHoverHintChange }: Props) {
           </div>
           <div
             data-testid="walk-shortcut-hint"
-            className="ml-1 hidden shrink-0 items-center gap-2 border-l border-zinc-800/60 pl-2 text-[10px] text-zinc-500 xl:flex"
+            className="ml-1 hidden shrink-0 items-center gap-2 border-l border-zinc-800/60 pl-2 text-[10px] text-zinc-500 2xl:flex"
             aria-label="Walk mode keyboard shortcuts"
           >
             <span><kbd className="rounded bg-zinc-800 px-1 text-zinc-300">Space</kbd> Reveal</span>

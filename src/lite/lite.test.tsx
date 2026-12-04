@@ -166,6 +166,42 @@ describe("recall on the phone", () => {
     expect(Date.parse(passed.nextReviewAt!)).toBeGreaterThan(Date.now() + 23 * 3600_000);
   });
 
+  it("checks a typed answer, leaves the rating to the learner, and starts the next card empty", async () => {
+    const repo = getPalaceRepository();
+    const palace = await repo.createPalace("Typed test");
+    const snap = (await repo.loadPalace(palace.id))!;
+    const titles = ["Lamp", "Chair", "Rug"];
+    await repo.savePalace({
+      ...snap,
+      nodes: titles.map((title) => ({ id: title, objectId: `o-${title}`, title, content: "" }) as PalaceSnapshot["nodes"][number]),
+      routes: [{ id: "r4", palaceId: palace.id, name: "Hall", inReview: true }],
+      loci: titles.map((title, at) => ({ id: `l-${title}`, routeId: "r4", nodeId: title, orderIndex: at, label: `Place ${at}`, repetitions: 2, interval: 6, nextReviewAt: `2020-01-0${at + 1}T00:00:00.000Z` })),
+    });
+    const field = () => screen.getByRole<HTMLInputElement>("textbox", { name: /Type the answer/ });
+    const answer = (text: string) => {
+      fireEvent.change(field(), { target: { value: text } });
+      fireEvent.click(screen.getByRole("button", { name: "Show answer" }));
+    };
+
+    render(<LiteRecall version={0} />);
+    await screen.findByText(/^1 of 3/);
+    expect(field()).not.toHaveFocus();
+    answer("lmp");
+    expect(screen.getByTestId("typed-answer-diff")).toHaveTextContent("You typed lmp → Lamp");
+    expect((await repo.loadPalace(palace.id))!.loci[0]!.repetitions).toBe(2);
+    fireEvent.click(screen.getByRole("button", { name: /^Hard/ }));
+
+    // Answers are being typed, so the next field takes the cursor. A skipped card's text goes with it.
+    await screen.findByText(/^2 of 3/);
+    expect(field()).toHaveFocus();
+    fireEvent.change(field(), { target: { value: "Cha" } });
+    fireEvent.click(screen.getByRole("button", { name: "Skip today" }));
+    await screen.findByText(/^2 of 2/);
+    expect(field().value).toBe("");
+    answer(" rug ");
+    expect(screen.getByText("✓ Correct")).toBeTruthy();
+  });
+
   it("skips a card until tomorrow or suspends it, without rating it", async () => {
     const repo = getPalaceRepository();
     const palace = await repo.createPalace("Hold test");
