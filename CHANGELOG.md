@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### The phone app updates itself
+
+- **A banner offers each new version.** Tap **Update**: the app downloads it and Android installs it over the old one, so your palaces stay. The first time, Android asks you to allow this app to install updates. **Settings › About** in the full app has the same check.
+- v0.30.0 itself still has to be installed by hand; the updates after it come this way.
+
 ### Cloze cards
 
 - **Hide words in a sentence.** Title a node `{{c1::Tbilisi}} is the capital of {{c2::Georgia}}` and put it on a route: each number is a card of its own, with its own schedule. The card shows the sentence with that blank as […], or with your hint if you write `{{c2::Georgia::country}}`. These are Anki's own marks, and they work wherever you type a title, also in quick add and on the phone.

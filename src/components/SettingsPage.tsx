@@ -563,7 +563,7 @@ export function SettingsPage() {
                 Check for updates
               </Button>
             ) : (
-              <span>Updates are available in the desktop app only.</span>
+              <span>Updates are available in the desktop and Android apps only.</span>
             )}
             {update.phase === "checking" ? <span>Checking...</span> : null}
             {update.phase === "up-to-date" ? (
@@ -573,7 +573,7 @@ export function SettingsPage() {
               <>
                 <span>v{update.version} is available.</span>
                 <Button size="sm" type="button" onClick={runInstall}>
-                  Install and restart
+                  {IS_MOBILE ? "Update" : "Install and restart"}
                 </Button>
               </>
             ) : null}

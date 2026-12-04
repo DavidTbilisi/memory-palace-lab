@@ -5,12 +5,14 @@ import type { UpdateCheckResult } from "../infrastructure/appUpdater";
 import { UpdateBanner } from "./UpdateBanner";
 
 const checkForUpdate = vi.fn<() => Promise<UpdateCheckResult>>();
+const install = vi.fn<() => Promise<void>>();
 const openUrl = vi.fn<(url: string) => Promise<void>>();
 
 vi.mock("../infrastructure/appUpdater", () => ({
   IS_TAURI_RUNTIME: true,
+  IS_MOBILE: false,
   checkForUpdate: () => checkForUpdate(),
-  downloadAndInstallUpdate: vi.fn(),
+  downloadAndInstallUpdate: () => install(),
 }));
 
 vi.mock("@tauri-apps/plugin-opener", () => ({
@@ -45,6 +47,18 @@ describe("UpdateBanner", () => {
 
     await user.click(toggle);
     expect(screen.queryByText("Sync between devices")).not.toBeInTheDocument();
+  });
+
+  it("UpdateBanner offers to try again after a failed update", async () => {
+    checkForUpdate.mockResolvedValue({ status: "available", version: "0.14.0" });
+    install.mockRejectedValueOnce(new Error("The update was cancelled.")).mockReturnValueOnce(new Promise(() => {}));
+    const user = userEvent.setup();
+    render(<UpdateBanner />);
+
+    await user.click(await screen.findByRole("button", { name: "Install & restart" }));
+    await screen.findByText("Update failed: The update was cancelled.");
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    await screen.findByText(/Downloading v0\.14\.0/);
   });
 
   it("UpdateBanner opens a link in the notes outside the app window", async () => {

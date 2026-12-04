@@ -1,0 +1,14 @@
+{
+  "$schema": "../gen/schemas/mobile-schema.json",
+  "identifier": "android",
+  "description": "Update the phone app from the latest GitHub release",
+  "platforms": ["android"],
+  "windows": ["main"],
+  "permissions": [
+    "apk-updater:allow-install",
+    {
+      "identifier": "http:default",
+      "allow": [{ "url": "https://github.com/DavidTbilisi/memory-palace-lab/releases/latest/download/latest.json" }]
+    }
+  ]
+}
