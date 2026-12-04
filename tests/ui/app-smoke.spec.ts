@@ -60,12 +60,11 @@ test("shell pages and layout workflow", async ({ page }) => {
   await page.goto("/");
 
   await expect(page.getByText("Memory Palace Lab")).toBeVisible();
-  await page.getByRole("button", { name: /^System$/ }).click();
-  await expect(page.getByText("graph-native thinking workflows")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Comprehension Protocol" })).toBeVisible();
-  await page.getByRole("button", { name: /Read the guide/ }).first().click();
+  await page.getByRole("button", { name: /^Library$/ }).click();
   await expect(page.getByRole("heading", { name: "Library" })).toBeVisible();
   await expect(page.getByLabel("Search the Library")).toBeVisible();
+  await page.getByRole("tab", { name: "Guides" }).click();
+  await page.getByRole("button", { name: /NAVIGATOR/ }).first().click();
   await expect(page.getByRole("heading", { name: /NAVIGATOR/ })).toBeVisible();
   await expect(page.locator("#the-system-doc-content")).toContainText("Acronym = order");
   await expect(page.getByRole("tablist", { name: "Document sections" })).toBeVisible();

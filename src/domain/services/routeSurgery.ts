@@ -19,7 +19,7 @@ export const WEAK_MAX = 5;
 
 /** What the reviews say about one stop, by locus. */
 export type StopStats = {
-  /** The latest Siege rating was Again or Hard. */
+  /** The latest rating was Again or Hard. */
   weak: boolean;
   misses: number;
   averageRevealMs: number | null;

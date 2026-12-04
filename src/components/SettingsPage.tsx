@@ -127,8 +127,6 @@ export function SettingsPage() {
   const setDailyReviewGoal = usePalaceStore((s) => s.setDailyReviewGoal);
   const reviewLimits = usePalaceStore((s) => s.reviewLimits);
   const setReviewLimits = usePalaceStore((s) => s.setReviewLimits);
-  const wakeTime = usePalaceStore((s) => s.wakeTime);
-  const setWakeTime = usePalaceStore((s) => s.setWakeTime);
   const loadPalaces = usePalaceStore((s) => s.loadPalaces);
   const loadAARRecords = usePalaceStore((s) => s.loadAARRecords);
   const palaces = usePalaceStore((s) => s.palaces);
@@ -295,7 +293,7 @@ export function SettingsPage() {
         <Section
           icon={Target}
           title="Review"
-          blurb="How many loci you aim to review per day, how much a day's queue takes on, and when you wake. Material from a Storm is first reviewed at your wake time, after you have slept on it."
+          blurb="How many loci you aim to review per day, and how much a day's queue takes on."
         >
           <div className="flex items-center gap-2">
             <Label
@@ -348,18 +346,6 @@ export function SettingsPage() {
               />
             </div>
           ))}
-          <div className="mt-2 flex items-center gap-2">
-            <Label htmlFor="settings-wake-time" className="text-xs text-zinc-400">
-              Wake time
-            </Label>
-            <Input
-              id="settings-wake-time"
-              type="time"
-              value={wakeTime}
-              onChange={(event) => setWakeTime(event.target.value)}
-              className="h-8 w-28 text-xs"
-            />
-          </div>
         </Section>
 
         <Section

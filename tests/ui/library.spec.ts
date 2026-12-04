@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test("library deep links, wiki search, and encode-this pipeline", async ({ page }) => {
+test("library deep links, wiki search, and encode-this node", async ({ page }) => {
   await page.goto("/");
 
   // A palace is needed for "Encode this".
@@ -22,17 +22,11 @@ test("library deep links, wiki search, and encode-this pipeline", async ({ page 
   await page.getByRole("button", { name: /^Wiki Spaced Repetition/ }).first().click();
   await expect(page.locator("#the-system-doc-content")).not.toContainText("Loading document");
 
-  // Encode this → Run as pipeline lands on System with the document as steps.
+  // Encode this → Add as node lands on the graph with the document as a node.
   await page.getByRole("tab", { name: "Guides" }).click();
   await page.getByRole("button", { name: /NAVIGATOR/ }).first().click();
   await expect(page.locator("#the-system-doc-content")).toContainText("Acronym = order");
-  await page.getByRole("button", { name: "Run as pipeline" }).click();
-  await expect(page.getByText("System Workbench")).toBeVisible();
-  await expect(page.getByText("From document")).toBeVisible();
-  await expect(page.getByRole("heading", { name: /NAVIGATOR/ })).toBeVisible();
-  await page.getByRole("button", { name: /Materialize to graph/ }).click();
-  await expect(page.getByText(/graph run with \d+ nodes/)).toBeVisible();
-  await page.getByRole("button", { name: "Show in graph" }).click();
+  await page.getByRole("button", { name: "Add as node" }).click();
   await expect
     .poll(() =>
       page.evaluate(() => {
@@ -52,7 +46,7 @@ test("library deep links, wiki search, and encode-this pipeline", async ({ page 
         }).length;
       }),
     )
-    .toBeGreaterThan(3);
+    .toBe(1);
 });
 
 test("settings page holds preferences and the library about-link works", async ({ page }) => {

@@ -31,8 +31,7 @@ type Props = {
   /** "Encode this": turn the document into graph structure. */
   encodeActions?: {
     onAddAsNode: () => void;
-    onRunAsPipeline: () => void;
-    /** When set, both actions are disabled and this explains why. */
+    /** When set, the action is disabled and this explains why. */
     disabledReason?: string | null;
   };
 };
@@ -202,14 +201,6 @@ export function DocReader({
                     className="rounded px-2 py-1 text-xs text-zinc-200 transition hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     Add as node
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!!encodeActions.disabledReason}
-                    onClick={encodeActions.onRunAsPipeline}
-                    className="rounded px-2 py-1 text-xs text-zinc-200 transition hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    Run as pipeline
                   </button>
                 </div>
               ) : null}

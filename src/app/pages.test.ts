@@ -44,6 +44,8 @@ describe("page registry", () => {
   it("resolves known pages, aliases, and garbage", () => {
     expect(resolveNavigationTarget("review")).toEqual({ page: "review" });
     expect(resolveNavigationTarget("not-a-page")).toEqual({ page: "graph" });
+    // A removed page still saved as the last one open.
+    expect(resolveNavigationTarget("system")).toEqual({ page: "graph" });
     expect(resolveNavigationTarget("help")).toEqual({ page: "library" });
     expect(resolveNavigationTarget("routes")).toEqual({ page: "graph", openRoutePanel: true });
     expect(isAppPage("insights")).toBe(true);
@@ -58,6 +60,6 @@ describe("page registry", () => {
 
   it("exposes stable palette ids and lookups", () => {
     expect(pagePaletteId("library")).toBe("page-library");
-    expect(pageById("system").label).toBe("System");
+    expect(pageById("library").label).toBe("Library");
   });
 });

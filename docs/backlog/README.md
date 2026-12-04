@@ -124,6 +124,18 @@ Distinguishers, and hotspots on the Strength tab.
     generated store: dated events on a scaled axis with eras as rooms, a typed image for each
     date, cards in both directions, and an order drill. Two sequential PRs.
 
+21. [Review Habit Logging](./21-review-habit-logging.feature)
+    Why: the app measured recall but not why review stops. On one learner's data only 2 of 11 walks
+    were finished, most early closes came within the first four stops, and the queue had grown to nearly every stop, with nothing to
+    say whether boredom, tiredness or interruptions caused it. Three small events answer that:
+    a daily queue snapshot, energy at the start of a walk, and a one-tap reason when a walk ends early.
+
+22. [Redraw Mode](./22-redraw-mode.feature)
+    Why: a walk shows each stop's cue, so review is flip-and-grade with nothing to make, and the
+    learner said that is what made it boring. Redraw covers the palace, has the route drawn from
+    memory, then lays the drawing over the real palace to mark each stop Right, Missing or Wrong.
+    Drawing is the creative act; the palace stays the answer key.
+
 23. [Sync through Google Drive](./23-google-drive-sync.feature)
     Why: the folder vault (18) never reached a second machine. Linux has no Drive client to
     replicate the folder, a phone cannot see one, and the passphrase was forgotten. A second

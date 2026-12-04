@@ -1,6 +1,33 @@
 # Changelog
 
-## Unreleased
+## v0.28.0 — 2026-12-04
+
+### Redraw a route from memory
+
+- **Redraw.** Beside the route picker, **Redraw** covers the palace with a blank sheet. Draw the route's stops from memory, in order; **Undo** and **Clear** fix strokes.
+- **Compare with the palace.** The sheet lifts and your drawing stays on top in amber. A panel lists the stops in route order: mark each **Right**, **Missing** or **Wrong**.
+- **Save score.** The score is right ÷ stops, shown under the walk bar and logged. Due stops are rescheduled as a review: Right counts as Good, Missing or Wrong as Again. Stops that are not due, suspended or skipped stops, and stops with their own NEDF or timeline cards, keep their schedules. **Cancel** changes nothing.
+
+### Why reviews stop
+
+- **Why did you stop?** Closing a walk before its last stop asks one question under the walk bar: Bored, Tired, Interrupted or Done for now. One tap logs the answer, with the stop you reached; the ✕ logs nothing.
+- **Energy at the start.** A walk opens with "Energy right now?" from 1 (drained) to 5 (sharp). The answer is kept for 30 minutes, so the walks after it do not ask again, and each rating in those walks records it. Skipping it logs nothing.
+- **The queue, day by day.** Once a day the app logs how many stops are in review, never reviewed, due, and more than a day late. Until now only today's schedule was kept, so a growing backlog left no trace.
+
+### Removed
+
+- **The System page is gone.** So are its thinking pipelines, and **Run as pipeline** and **Open System** in the Library. The guides they came from are still in the Library, **Add as node** still puts a document on the canvas, and graphs and routes you made with a pipeline are ordinary nodes and routes, so they stay.
+- **Storm sessions are gone.** So are the Storm bar, its summary and records, the phase filter in Insights, and **Wake time** in Settings. Routes a Storm made stay, with their schedules. All reviews now count toward the daily goal, the streak and the Strength tab, including any made during an old Storm.
+- **The VS Code extension for Palace DSL files is gone.** The app's own DSL editor and `palace lint` still check them.
+
+## v0.27.1 — 2026-12-01
+
+### Fixes
+
+- **Sync through Google Drive works in the installed app.** v0.27.0 was built without its Google sign-in, so Settings › Sync said "This build has no Google sign-in configured" and could not sync. An account you were already signed in with keeps working after this update.
+- **The phone app is on the release page.** Install the `.apk` over the one you have, and your palaces stay. The phone does not update itself, so each new version is a new APK.
+
+## v0.27.0 — 2026-12-01
 
 ### Quick add
 
@@ -40,6 +67,10 @@
 ### New app icon
 
 - **An archway with a lit path.** The app now has its own icon: a cream archway on slate blue, with a glowing path of three stops leading in. It replaces Tauri's placeholder on Linux, Windows, macOS and Android, and on iOS once that build exists. On Android the arch is drawn smaller, so round and squircle launchers don't cut off the pillars. To change it, replace `app-icon.png` and `app-icon-android.png`, then run `npm run icons`.
+
+### Note for sync
+
+- If you sync with a device that is still on v0.26 or older, update it too. An older version does not know about suspending, skipping or learning steps, so once it saves a palace and that sync reaches your other devices, suspended and skipped stops are due again and the lapse counts behind the leech mark start over. The stops and their review dates are kept.
 
 ## v0.26.0 — 2026-11-04
 

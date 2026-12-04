@@ -17,11 +17,6 @@ const pageCaptures = [
     fileName: "04-insights.png",
   },
   {
-    navButton: "System",
-    waitText: "System Workbench",
-    fileName: "05-system-workbench.png",
-  },
-  {
     navButton: "Atlas",
     waitText: "Atlas Hierarchy",
     fileName: "06-atlas.png",

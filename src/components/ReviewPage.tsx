@@ -16,9 +16,7 @@ import {
   type ReviewDeck,
 } from "../domain/services/reviewDecks";
 import { usePalaceStore } from "../store/palaceStore";
-import { countStormReviewedToday } from "../domain/services/reviewMetrics";
 import { useDueQueue } from "./hooks/useDueQueue";
-import { StormStartCard } from "./StormStartCard";
 import { startOfTomorrow } from "../domain/services/spacedRepetition";
 import { dueStopName } from "../domain/services/walkReveal";
 import { Button } from "./ui/button";
@@ -362,11 +360,6 @@ export function ReviewPage({ onOpenPalaceWorkspace }: Props) {
   const setDeckPaused = usePalaceStore((s) => s.setDeckPaused);
   const rescheduleStops = usePalaceStore((s) => s.rescheduleStops);
   const holdStops = usePalaceStore((s) => s.holdStops);
-  const analyticsEvents = usePalaceStore((s) => s.analyticsEvents);
-  const stormReviewedToday = useMemo(
-    () => countStormReviewedToday(analyticsEvents),
-    [analyticsEvents],
-  );
   const {
     items: dueItems,
     pausedItems,
@@ -554,20 +547,7 @@ export function ReviewPage({ onOpenPalaceWorkspace }: Props) {
                 ? "Start your streak again today."
                 : "Keep the chain alive today."}
           </div>
-          {stormReviewedToday > 0 ? (
-            <div
-              data-testid="storm-reviews-note"
-              className="mt-1 text-xs text-zinc-500"
-            >
-              {stormReviewedToday}{" "}
-              {stormReviewedToday === 1 ? "review" : "reviews"} during a Storm
-              today {stormReviewedToday === 1 ? "is" : "are"} not counted: the
-              goal measures the daily reviews.
-            </div>
-          ) : null}
         </section>
-
-        <StormStartCard onStarted={onOpenPalaceWorkspace} />
 
         <section
           aria-label="Due loci"

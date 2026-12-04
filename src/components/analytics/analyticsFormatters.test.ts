@@ -46,10 +46,9 @@ describe("formatEventDetail", () => {
     expect(formatEventDetail(event("node_encoded", { first: true, activeMs: null }))).toBe("new node - unmeasured");
   });
 
-  it("uses edge label, route name, and pipeline title", () => {
+  it("uses edge label and route name", () => {
     expect(formatEventDetail(event("edge_created", { label: "causes" }))).toBe("causes");
     expect(formatEventDetail(event("route_created", { name: "Grand Tour" }))).toBe("Grand Tour");
-    expect(formatEventDetail(event("system_run_materialized", { pipelineTitle: "P1" }, "system"))).toBe("P1");
   });
 
   it("falls back to payload source or a generic label", () => {

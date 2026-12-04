@@ -16,9 +16,6 @@ vi.mock("../components/ReviewPage", () => ({
 vi.mock("../components/AnalyticsPanel", () => ({
   AnalyticsPanel: () => <div data-testid="analytics">Analytics</div>,
 }));
-vi.mock("../components/TheSystemWorkbench", () => ({
-  TheSystemWorkbench: () => <div data-testid="system">System</div>,
-}));
 vi.mock("../components/LibraryPage", () => ({
   LibraryPage: () => <div data-testid="library">Library</div>,
 }));

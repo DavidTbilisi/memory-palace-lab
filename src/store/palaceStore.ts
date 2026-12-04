@@ -1,5 +1,4 @@
 import { create } from "zustand";
-import type { TheSystemPipelineTemplate } from "../content/theSystemPipelines";
 import {
   composeAtlasPath,
   DEFAULT_ATLAS_LEVEL_LABELS,
@@ -68,6 +67,7 @@ import {
   normalizeNedf,
   cardNodeOf,
   rateStopCard,
+  dueStopCards,
   type CardNode,
   stopNextReviewAt,
   walkCardFor,
@@ -105,22 +105,7 @@ import {
   savePausedDecks,
   loadSaveStopViews,
   persistSaveStopViews,
-  STORM_TARGET_STORAGE_KEY,
-  WAKE_TIME_STORAGE_KEY,
-  loadStormTarget,
-  loadWakeTime,
-  writeStoredValue,
 } from "./palaceStoreHelpers";
-import { readClock, setClockHidden, startClock, tickClock, type ActiveClock } from "../domain/services/activeClock";
-import {
-  bestStormCount,
-  clampStormTarget,
-  firstReviewAfterSleep,
-  isPersonalBest,
-  parseWakeTime,
-  stormRatePerHour,
-  type StormResult,
-} from "../domain/services/storm";
 import { isMemoryNodeShape } from "../canvas/memoryNodeShape";
 import { canvasConfusionEdges, linkConfusion } from "../canvas/confusionLinks";
 import { hasConfusionLink } from "../domain/services/confusion";
@@ -128,7 +113,9 @@ import { hasLoggedConfusion, pullDistinguishersForward, type MissCause } from ".
 import { pullEventsForward } from "../domain/services/orderDrill";
 import type { InterventionKind } from "../domain/services/interventions";
 import { applyRouteSurgery, describePlan, type RouteSurgeryPlan } from "../domain/services/routeSurgery";
-import type { ReviewPhase } from "../domain/services/reviewMetrics";
+import { currentEnergy, type QuitReason, type WalkEnergy } from "../domain/services/reviewHabits";
+import { REDRAW_RATING, scoreRedraw, type RedrawMark } from "../domain/services/redraw";
+import { isRouteInReview } from "../domain/services/dueQueue";
 
 const repo = getPalaceRepository();
 
@@ -156,21 +143,6 @@ export type RouteNotice = {
   canUndo: boolean;
 };
 
-/** A Storm in progress: one push that encodes new nodes onto its own route. */
-export type StormSession = {
-  id: string;
-  palaceId: string;
-  routeId: string;
-  routeName: string;
-  target: number;
-  startedAt: string;
-  /** Nodes encoded so far, in order; each is a stop on the Storm's route. */
-  nodeIds: string[];
-};
-
-/** What a finished Storm shows on its results screen. */
-export type StormSummary = StormResult & { routeName: string; firstReviewAt: string | null };
-
 /**
  * A recall just rated Again, waiting for the learner to say why (backlog 07). It outlives the
  * step: Again still moves on at once, and the question stays about the stop that was missed.
@@ -196,8 +168,32 @@ export type WalkMissPrompt = {
   slot: CardKey | null;
   sessionId: string | null;
   ratedAt: string;
-  phase: ReviewPhase;
 };
+
+/** A walk closed before its last stop, waiting for the one-tap "why" (backlog 21). */
+export type WalkQuitPrompt = {
+  sessionId: string | null;
+  palaceId: string | null;
+  routeId: string;
+  routeName: string | null;
+  stepIndex: number;
+  routeLength: number;
+  ratedCount: number;
+};
+
+/** A route being redrawn from memory (backlog 22): drawing until `comparedAt`, then marking. */
+export type RedrawSession = {
+  palaceId: string;
+  routeId: string;
+  routeName: string;
+  startedAt: string;
+  comparedAt: string | null;
+  strokes: number;
+  /** By locus id. */
+  marks: Record<string, RedrawMark>;
+};
+
+export type RedrawResult = { routeName: string; right: number; stops: number; scorePct: number; rescheduled: number };
 
 /** What the learner is told once a confusion is logged; with `offerLink`, Link and Not now. */
 export type WalkMissNotice = {
@@ -279,6 +275,11 @@ export type PalaceStore = {
   walkSummary: WalkSummary | null;
   walkMissPrompt: WalkMissPrompt | null;
   walkMissNotice: WalkMissNotice | null;
+  walkQuitPrompt: WalkQuitPrompt | null;
+  redraw: RedrawSession | null;
+  redrawResult: RedrawResult | null;
+  /** The last energy answer at a walk start; a walk asks again once it is 30 minutes old. */
+  walkEnergy: WalkEnergy | null;
   walkStepEnteredAt: string | null;
   walkRevealedAt: string | null;
   walkRevealLatencyMs: number | null;
@@ -291,14 +292,8 @@ export type PalaceStore = {
   dailyReviewGoal: number;
   /** How many new stops and how many reviews a day's queue takes on, on this device. */
   reviewLimits: ReviewLimits;
-  storm: StormSession | null;
   /** Why a node has no concept glyph when one was offered (e.g. the wiki page's was taken). */
   glyphNotice: { nodeId: string; message: string } | null;
-  stormSummary: StormSummary | null;
-  /** The last Storm target chosen, offered again next time. */
-  stormTarget: number;
-  /** "HH:MM"; material from a Storm is first reviewed at this time after the next sleep. */
-  wakeTime: string;
   /** User-chosen names for atlas hierarchy levels (Domain / Place / Section by default). */
   atlasLevelLabels: string[];
   /** Atlas paths of groups created by hand, kept so a group shows before any palace is in it. */
@@ -323,10 +318,7 @@ export type PalaceStore = {
     targetNodeId: string;
   };
   dslPaneOpen: boolean;
-  /** A pipeline built from a Library document, waiting to be run in the System workbench. */
-  systemDraftTemplate: TheSystemPipelineTemplate | null;
   setDslPaneOpen: (open: boolean) => void;
-  setSystemDraftTemplate: (template: TheSystemPipelineTemplate | null) => void;
   applyDslSnapshot: (intent: DslSnapshot) => DslApplyResult;
   loadPalaces: () => Promise<void>;
   loadAnalyticsEvents: (limit?: number) => Promise<void>;
@@ -436,15 +428,6 @@ export type PalaceStore = {
   setWalkCueOnly: (v: boolean) => void;
   setDailyReviewGoal: (goal: number) => void;
   setReviewLimits: (limits: Partial<ReviewLimits>) => void;
-  /** Start a Storm in the open palace, on a new route of its own. Returns its id, or null with no palace open. */
-  startStorm: (target: number) => string | null;
-  /** A node was encoded for the first time; during a Storm it counts and becomes the next stop. */
-  countStormEncode: (nodeId: string) => void;
-  stopStorm: () => void;
-  /** Active and wall time of the Storm so far. */
-  readStormClock: () => { activeMs: number | null; wallMs: number } | null;
-  dismissStormSummary: () => void;
-  setWakeTime: (value: string) => void;
   setGlyphNotice: (notice: { nodeId: string; message: string } | null) => void;
   setAtlasLevelLabels: (labels: string[]) => void;
   addAtlasGroup: (path: string) => void;
@@ -514,6 +497,19 @@ export type PalaceStore = {
   /** Accept the offer: link the logged pair as a confusion on the canvas. */
   linkWalkMissConfusion: () => void;
   dismissWalkMiss: () => void;
+  /** Log why the last walk stopped early; null dismisses the question without logging. */
+  explainWalkQuit: (reason: QuitReason | null) => void;
+  /** Log energy 1 to 5 for the walk now starting; null skips the question for 30 minutes. */
+  rateWalkEnergy: (value: number | null) => void;
+  /** Cover the palace and start drawing a route from memory. Not while a walk is open. */
+  startRedraw: (routeId: string) => void;
+  /** Lift the cover: the drawing stays on top of the palace for marking. */
+  compareRedraw: (strokes: number) => void;
+  markRedrawStop: (locusId: string, mark: RedrawMark) => void;
+  /** Log the score and reschedule the due stops that have no cards of their own. */
+  saveRedraw: () => void;
+  cancelRedraw: () => void;
+  dismissRedrawResult: () => void;
   walkNext: () => void;
   walkPrev: () => void;
   setWalkIndex: (index: number) => void;
@@ -535,22 +531,6 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
   let pendingRouteUndo: (() => void) | null = null;
   const detachedStopsByNode = new Map<string, RemovedLocus[]>();
   let routeNoticeCounter = 0;
-
-  // The Storm's clock lives outside the store so input does not re-render anything.
-  let stormClock: ActiveClock | null = null;
-  const STORM_ACTIVITY_EVENTS = ["pointerdown", "pointermove", "keydown", "wheel", "touchstart"] as const;
-  const onStormActivity = () => {
-    if (stormClock) stormClock = tickClock(stormClock, Date.now());
-  };
-  const onStormVisibility = () => {
-    if (stormClock) stormClock = setClockHidden(stormClock, document.visibilityState === "hidden", Date.now());
-  };
-  const watchStormActivity = (on: boolean) => {
-    if (typeof window === "undefined") return;
-    const method = on ? "addEventListener" : "removeEventListener";
-    for (const name of STORM_ACTIVITY_EVENTS) window[method](name, onStormActivity, { passive: true } as AddEventListenerOptions);
-    document[method]("visibilitychange", onStormVisibility);
-  };
 
   /** Show a route notice; with `undo`, its Undo button runs that until the next notice. */
   const pushRouteNotice = (message: string, undo?: () => void) => {
@@ -700,47 +680,6 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
     void mirrorToMeter(events);
   };
 
-  /** End the Storm: record its result, mark a personal best, and show the summary. */
-  const finishStorm = (endedBy: StormResult["endedBy"]) => {
-    const state = get();
-    const storm = state.storm;
-    if (!storm) return;
-    const now = Date.now();
-    const reading = stormClock ? readClock(stormClock, now) : { activeMs: null, wallMs: now - Date.parse(storm.startedAt) };
-    stormClock = null;
-    watchStormActivity(false);
-    const count = storm.nodeIds.length;
-    const personalBest = isPersonalBest(count, bestStormCount(state.analyticsEvents));
-    const firstReviewAt =
-      state.loci
-        .filter((locus) => locus.routeId === storm.routeId)
-        .map((locus) => locus.nextReviewAt)
-        .filter((at): at is string => !!at)
-        .sort()[0] ?? null;
-    const summary: StormSummary = {
-      stormId: storm.id,
-      routeId: storm.routeId,
-      routeName: storm.routeName,
-      target: storm.target,
-      count,
-      activeMs: reading.activeMs,
-      wallMs: reading.wallMs,
-      ratePerHour: stormRatePerHour(count, reading.activeMs),
-      endedBy,
-      personalBest,
-      firstReviewAt,
-    };
-    // Recorded while the Storm is still set, so the event carries the Storm phase too.
-    void recordAnalytics({
-      eventType: "storm_completed",
-      eventGroup: "review",
-      palaceId: storm.palaceId,
-      routeId: storm.routeId,
-      payload: { ...summary },
-    });
-    set({ storm: null, stormSummary: summary });
-  };
-
   const recordAnalytics = async (input: RecordAnalyticsInput) => {
     const state = get();
     const event = createAnalyticsEvent({
@@ -756,11 +695,7 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
           : (state.currentPalace?.id ?? null),
       routeId: "routeId" in input ? (input.routeId ?? null) : null,
       nodeId: "nodeId" in input ? (input.nodeId ?? null) : null,
-      // Events in a Storm's palace are marked, so Storm activity can be told apart from Siege.
-      payload:
-        state.storm && (("palaceId" in input ? input.palaceId : state.currentPalace?.id) ?? null) === state.storm.palaceId
-          ? { ...input.payload, phase: "storm" }
-          : input.payload,
+      payload: input.payload,
     });
     await appendAnalyticsEvents([event]);
     return event;
@@ -1062,6 +997,10 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
     walkSummary: null,
     walkMissPrompt: null,
     walkMissNotice: null,
+    walkQuitPrompt: null,
+    walkEnergy: null,
+    redraw: null,
+    redrawResult: null,
     walkStepEnteredAt: null,
     walkRevealedAt: null,
     walkRevealLatencyMs: null,
@@ -1069,11 +1008,7 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
     walkRevealedSessionId: null,
     dailyReviewGoal: loadDailyReviewGoal(),
     reviewLimits: loadReviewLimits(),
-    storm: null,
     glyphNotice: null,
-    stormSummary: null,
-    stormTarget: loadStormTarget(),
-    wakeTime: loadWakeTime(),
     atlasLevelLabels: loadAtlasLevelLabels(DEFAULT_ATLAS_LEVEL_LABELS),
     atlasGroups: loadAtlasGroups(),
     pausedDecks: loadPausedDecks(),
@@ -1086,7 +1021,6 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
     lastError: null,
     pendingCast: null,
     dslPaneOpen: false,
-    systemDraftTemplate: null,
 
     setLastError(message) {
       set({
@@ -1096,10 +1030,6 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
 
     setDslPaneOpen(open: boolean) {
       set({ dslPaneOpen: open });
-    },
-
-    setSystemDraftTemplate(template) {
-      set({ systemDraftTemplate: template });
     },
 
     applyDslSnapshot(intent: DslSnapshot): DslApplyResult {
@@ -1236,9 +1166,6 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
     },
 
     async openPalace(id: string) {
-      // A Storm belongs to its palace; leaving the palace ends it.
-      const storm = get().storm;
-      if (storm && storm.palaceId !== id) finishStorm("stopped");
       await get().flushDraftSave();
       clearDraftTimer();
       let snap: PalaceSnapshot | null;
@@ -2176,6 +2103,7 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
         // A walk that starts or is put away leaves no question about an earlier miss.
         walkMissPrompt: walkOpen === wasOpen ? state.walkMissPrompt : null,
         walkMissNotice: walkOpen === wasOpen ? state.walkMissNotice : null,
+        walkQuitPrompt: starting ? null : state.walkQuitPrompt,
         walkStepEnteredAt: walkOpen ? state.walkStepEnteredAt : null,
         walkRevealedAt: null,
         walkRevealLatencyMs: null,
@@ -2183,6 +2111,7 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
 
       if (!walkOpen) {
         if (wasOpen && previousContext.routeId) {
+          const ratedCount = Object.values(state.walkRatingCounts).reduce((total, count) => total + count, 0);
           void recordAnalytics({
             eventType: "walk_closed",
             eventGroup: "review",
@@ -2194,6 +2123,18 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
               routeLength: previousContext.count,
               routeName: previousContext.routeName,
               nodeTitle: resolveNodeTitleForAnalytics(previousContext.nodeId),
+              ratedCount,
+            },
+          });
+          set({
+            walkQuitPrompt: {
+              sessionId: state.walkSessionId,
+              palaceId: previousContext.palaceId,
+              routeId: previousContext.routeId,
+              routeName: previousContext.routeName,
+              stepIndex: previousContext.stepIndex,
+              routeLength: previousContext.count,
+              ratedCount,
             },
           });
         }
@@ -2266,81 +2207,8 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
       }
     },
 
-    startStorm(target) {
-      const state = get();
-      if (!state.currentPalace) return null;
-      if (state.storm) finishStorm("stopped");
-      const goal = clampStormTarget(target);
-      // A fixed month list: locale data spells September "Sep" in some runtimes and "Sept" in others.
-      const today = new Date();
-      const month = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][today.getMonth()];
-      const routeId = get().createRoute({ name: `Storm · ${today.getDate()} ${month}` });
-      const route = get().routes.find((candidate) => candidate.id === routeId);
-      if (!routeId || !route) return null;
-      const storm: StormSession = {
-        id: crypto.randomUUID(),
-        palaceId: state.currentPalace.id,
-        routeId,
-        routeName: route.name,
-        target: goal,
-        startedAt: new Date().toISOString(),
-        nodeIds: [],
-      };
-      stormClock = startClock(Date.now(), typeof document !== "undefined" && document.visibilityState === "hidden");
-      watchStormActivity(true);
-      writeStoredValue(STORM_TARGET_STORAGE_KEY, String(goal));
-      // createRoute shows the Routes tab; a Storm is spent naming nodes, so keep the Node tab.
-      set({ storm, stormSummary: null, stormTarget: goal, routePanelOpen: false });
-      void recordAnalytics({
-        eventType: "storm_started",
-        eventGroup: "review",
-        routeId,
-        payload: { stormId: storm.id, target: goal, routeName: route.name },
-      });
-      return storm.id;
-    },
-
-    countStormEncode(nodeId) {
-      const state = get();
-      const storm = state.storm;
-      if (!storm || state.currentPalace?.id !== storm.palaceId || storm.nodeIds.includes(nodeId)) return;
-      get().addStopsToRoute(storm.routeId, [nodeId]);
-      // First review after the next sleep, not a fixed day later.
-      const due = firstReviewAfterSleep(new Date(), state.wakeTime).toISOString();
-      set((current) => ({
-        loci: current.loci.map((locus) =>
-          locus.routeId === storm.routeId && locus.nodeId === nodeId && locus.repetitions === 0
-            ? { ...locus, nextReviewAt: due }
-            : locus,
-        ),
-        storm: current.storm ? { ...current.storm, nodeIds: [...current.storm.nodeIds, nodeId] } : null,
-      }));
-      scheduleDraftSave();
-      if (storm.nodeIds.length + 1 >= storm.target) finishStorm("target");
-    },
-
-    stopStorm() {
-      finishStorm("stopped");
-    },
-
-    readStormClock() {
-      const storm = get().storm;
-      if (!storm) return null;
-      return stormClock ? readClock(stormClock, Date.now()) : { activeMs: null, wallMs: Date.now() - Date.parse(storm.startedAt) };
-    },
-
-    dismissStormSummary() {
-      set({ stormSummary: null });
-    },
-
     setGlyphNotice(glyphNotice) {
       set({ glyphNotice });
-    },
-
-    setWakeTime(value) {
-      if (!parseWakeTime(value)) return;
-      set({ wakeTime: value });
-      writeStoredValue(WAKE_TIME_STORAGE_KEY, value);
     },
 
     setAtlasLevelLabels(labels) {
@@ -2569,8 +2437,6 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
               slot,
               sessionId,
               ratedAt,
-              // Stamped as the rating is: a miss in a Storm's palace belongs to the Storm.
-              phase: get().storm?.palaceId === palaceId ? "storm" : "siege",
             }
           : null;
 
@@ -2632,6 +2498,7 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
           slot,
           timeToRevealMs,
           timeFromRevealToRatingMs,
+          energy: currentEnergy(get().walkEnergy, ratedAt),
         },
       });
       if (isLastStep) {
@@ -2693,7 +2560,6 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
           slot: prompt.slot,
           nodeTitle: prompt.nodeTitle,
           ratedAt: prompt.ratedAt,
-          ...(prompt.phase === "storm" ? { phase: "storm" } : {}),
         },
       });
       if (!otherId || !otherTitle) return;
@@ -2852,6 +2718,127 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
 
     dismissWalkMiss() {
       set({ walkMissPrompt: null, walkMissNotice: null });
+    },
+
+    explainWalkQuit(reason) {
+      const prompt = get().walkQuitPrompt;
+      if (!prompt) return;
+      set({ walkQuitPrompt: null });
+      if (!reason) return;
+      void recordAnalytics({
+        eventType: "walk_quit_explained",
+        eventGroup: "review",
+        sessionId: prompt.sessionId,
+        palaceId: prompt.palaceId,
+        routeId: prompt.routeId,
+        payload: {
+          reason,
+          stepIndex: prompt.stepIndex,
+          routeLength: prompt.routeLength,
+          ratedCount: prompt.ratedCount,
+          routeName: prompt.routeName,
+        },
+      });
+    },
+
+    startRedraw(routeId) {
+      const { currentPalace, routes, walkOpen } = get();
+      const route = routes.find((candidate) => candidate.id === routeId);
+      if (!currentPalace || !route || walkOpen) return;
+      set({
+        redraw: {
+          palaceId: currentPalace.id,
+          routeId,
+          routeName: route.name,
+          startedAt: new Date().toISOString(),
+          comparedAt: null,
+          strokes: 0,
+          marks: {},
+        },
+        redrawResult: null,
+      });
+    },
+
+    compareRedraw(strokes) {
+      const redraw = get().redraw;
+      if (!redraw || redraw.comparedAt) return;
+      set({ redraw: { ...redraw, comparedAt: new Date().toISOString(), strokes } });
+    },
+
+    markRedrawStop(locusId, mark) {
+      const redraw = get().redraw;
+      if (!redraw?.comparedAt) return;
+      set({ redraw: { ...redraw, marks: { ...redraw.marks, [locusId]: mark } } });
+    },
+
+    saveRedraw() {
+      const { redraw, loci, routes, currentPalace } = get();
+      if (!redraw?.comparedAt) return;
+      if (currentPalace?.id !== redraw.palaceId) {
+        set({ redraw: null });
+        return;
+      }
+      const stops = walkOrderedLoci(loci.filter((locus) => locus.routeId === redraw.routeId), "forward");
+      const score = scoreRedraw(stops.map((locus) => locus.id), redraw.marks);
+      if (score.unmarked > 0) return;
+      const now = new Date().toISOString();
+      const inReview = isRouteInReview(routes.find((route) => route.id === redraw.routeId));
+      let rescheduled = 0;
+      const nextLoci = loci.map((locus) => {
+        const mark = locus.routeId === redraw.routeId ? redraw.marks[locus.id] : undefined;
+        if (!mark || !inReview) return locus;
+        // A redraw recalls the stop as a whole, so a stop with its own cards keeps their schedules.
+        const [due] = dueStopCards(locus, cardNodeOfNode(locus.nodeId), now);
+        if (!due || due.slot !== null) return locus;
+        rescheduled += 1;
+        return rateStopCard(locus, null, REDRAW_RATING[mark], now);
+      });
+      set({
+        loci: nextLoci,
+        redraw: null,
+        redrawResult: { routeName: redraw.routeName, right: score.right, stops: score.stops, scorePct: score.scorePct, rescheduled },
+      });
+      if (rescheduled > 0) scheduleDraftSave();
+      void recordAnalytics({
+        eventType: "redraw_scored",
+        eventGroup: "review",
+        palaceId: redraw.palaceId,
+        routeId: redraw.routeId,
+        payload: {
+          routeName: redraw.routeName,
+          stops: score.stops,
+          right: score.right,
+          missing: score.missing,
+          wrong: score.wrong,
+          scorePct: score.scorePct,
+          drawMs: Date.parse(redraw.comparedAt) - Date.parse(redraw.startedAt),
+          strokes: redraw.strokes,
+          rescheduled,
+          marks: stops.map((locus) => ({ nodeId: locus.nodeId, mark: redraw.marks[locus.id] })),
+        },
+      });
+    },
+
+    cancelRedraw() {
+      set({ redraw: null });
+    },
+
+    dismissRedrawResult() {
+      set({ redrawResult: null });
+    },
+
+    rateWalkEnergy(value) {
+      const state = get();
+      set({ walkEnergy: { value, at: new Date().toISOString() } });
+      if (value === null) return;
+      const context = getWalkContext();
+      void recordAnalytics({
+        eventType: "walk_energy_rated",
+        eventGroup: "review",
+        sessionId: state.walkSessionId,
+        routeId: context.routeId,
+        payload: { energy: value, stepIndex: context.stepIndex, routeName: context.routeName },
+      });
     },
 
     walkNext() {

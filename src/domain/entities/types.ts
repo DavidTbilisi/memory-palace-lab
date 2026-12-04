@@ -245,7 +245,7 @@ export interface StopView {
   h: number;
 }
 
-export type AnalyticsEventGroup = "palace" | "graph" | "review" | "system";
+export type AnalyticsEventGroup = "palace" | "graph" | "review";
 
 export type AnalyticsEventType =
   | "palace_created"
@@ -277,9 +277,14 @@ export type AnalyticsEventType =
   | "intervention_accepted"
   /** A timeline order drill: how many events were put back, and how many out of place. */
   | "timeline_order_drill"
-  | "storm_started"
-  | "storm_completed"
-  | "system_run_materialized";
+  /** Once a local day: the size of the review queue and how late it runs (backlog 21). */
+  | "review_queue_snapshot"
+  /** Energy (1 to 5) given when a walk starts; asked again after 30 minutes (backlog 21). */
+  | "walk_energy_rated"
+  /** Why a walk was closed before its last stop: bored, tired, interrupted or done (backlog 21). */
+  | "walk_quit_explained"
+  /** A route redrawn from memory and marked stop by stop: right, missing or wrong (backlog 22). */
+  | "redraw_scored";
 
 export type RecallRating = "again" | "hard" | "good" | "easy";
 

@@ -174,7 +174,7 @@ function Trend({ dashboard }: { dashboard: MemoryStrengthDashboard }) {
       <SectionHeading
         icon={<LineChart className="h-4 w-4 text-sky-300" />}
         title="Trend"
-        note={`Last ${dashboard.trend.length} days · Siege reviews only`}
+        note={`Last ${dashboard.trend.length} days`}
       />
       <div className="mt-2 flex flex-wrap items-baseline gap-x-4 gap-y-1">
         <div data-testid="strength-trend-verdict" className={`text-xl font-semibold ${TREND_TONE[trendDirection]}`}>
@@ -343,12 +343,12 @@ export function StrengthDashboardView({
         </div>
         <p className="mt-1 max-w-3xl text-xs leading-5 text-zinc-400">
           Which stops are weak or overdue, how each palace is holding up, whether recall is improving, and which routes
-          cost the most effort. Built from your daily (Siege) review ratings; Storm reviews are left out.
+          cost the most effort. Built from your review ratings.
         </p>
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto py-3">
-        {overview.siegeRatings === 0 ? (
+        {overview.walkRatings === 0 ? (
           <p
             data-testid="strength-no-history"
             className="mb-3 rounded-md border border-violet-800/60 bg-violet-950/30 p-3 text-xs text-violet-100"

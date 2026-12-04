@@ -5,7 +5,7 @@
  * bypassing async repo/analytics I/O so we can assert synchronous state changes
  * in isolation. Analytics fire-and-forget calls are harmless in jsdom (in-memory repo).
  */
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Locus, MemoryNode, MemoryRoute, Palace } from "../domain/entities/types";
 import { usePalaceStore } from "./palaceStore";
 
@@ -63,6 +63,10 @@ function resetWalkState(overrides: Partial<ReturnType<typeof usePalaceStore.getS
     walkRevealLatencyMs: null,
     walkRevealedNodeIds: [],
     walkRevealedSessionId: null,
+    walkQuitPrompt: null,
+    walkEnergy: null,
+    redraw: null,
+    redrawResult: null,
     ...overrides,
   });
 }
@@ -658,6 +662,150 @@ describe("hydrateFromSnapshot walk reset", () => {
   it("sets walkRouteId to null when snapshot has no routes", () => {
     usePalaceStore.getState().hydrateFromSnapshot({ palace, nodes, edges: [], routes: [], loci: [] });
     expect(usePalaceStore.getState().walkRouteId).toBeNull();
+  });
+});
+
+// ── Review habits (backlog 21) ──────────────────────────────────────────────
+
+describe("walk check-in", () => {
+  const eventsOf = (type: string) => usePalaceStore.getState().analyticsEvents.filter((event) => event.eventType === type);
+
+  it("asks why when a walk is closed before its last stop, and logs the answer", async () => {
+    const store = usePalaceStore.getState;
+    store().setWalkOpen(true);
+    store().rateWalkRecall("good");
+    store().setWalkOpen(false);
+    expect(store().walkQuitPrompt).toMatchObject({ routeId: "route-a", stepIndex: 1, routeLength: 3, ratedCount: 1 });
+
+    store().explainWalkQuit("bored");
+    expect(store().walkQuitPrompt).toBeNull();
+    await vi.waitFor(() => expect(eventsOf("walk_quit_explained")).toHaveLength(1));
+    expect(JSON.parse(eventsOf("walk_quit_explained")[0]!.payloadJson)).toMatchObject({ reason: "bored", stepIndex: 1, ratedCount: 1 });
+  });
+
+  it("does not ask when the walk is completed, and a new walk clears an unanswered question", () => {
+    const store = usePalaceStore.getState;
+    store().setWalkOpen(true);
+    store().rateWalkRecall("good");
+    store().rateWalkRecall("good");
+    store().rateWalkRecall("good");
+    expect(store().walkOpen).toBe(false);
+    expect(store().walkQuitPrompt).toBeNull();
+
+    store().setWalkOpen(true);
+    store().setWalkOpen(false);
+    expect(store().walkQuitPrompt).not.toBeNull();
+    store().setWalkOpen(true);
+    expect(store().walkQuitPrompt).toBeNull();
+  });
+
+  it("dismissing logs nothing", async () => {
+    const store = usePalaceStore.getState;
+    store().setWalkOpen(true);
+    store().setWalkOpen(false);
+    store().explainWalkQuit(null);
+    expect(store().walkQuitPrompt).toBeNull();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(eventsOf("walk_quit_explained")).toHaveLength(0);
+  });
+
+  it("logs energy and stamps it on the walk's ratings; a skip logs nothing", async () => {
+    const store = usePalaceStore.getState;
+    store().setWalkOpen(true);
+    store().rateWalkEnergy(2);
+    store().rateWalkRecall("hard");
+    await vi.waitFor(() => expect(eventsOf("walk_recall_rated")).toHaveLength(1));
+    expect(eventsOf("walk_energy_rated")).toHaveLength(1);
+    expect(JSON.parse(eventsOf("walk_recall_rated")[0]!.payloadJson).energy).toBe(2);
+
+    store().rateWalkEnergy(null);
+    expect(store().walkEnergy?.value).toBeNull();
+    store().rateWalkRecall("good");
+    await vi.waitFor(() => expect(eventsOf("walk_recall_rated")).toHaveLength(2));
+    expect(eventsOf("walk_energy_rated")).toHaveLength(1);
+    const good = eventsOf("walk_recall_rated").find((event) => JSON.parse(event.payloadJson).rating === "good");
+    expect(JSON.parse(good!.payloadJson).energy).toBeNull();
+  });
+});
+
+// ── Redraw (backlog 22) ─────────────────────────────────────────────────────
+
+describe("redraw", () => {
+  const PAST = "2026-01-01T00:00:00.000Z";
+  const FUTURE = "2999-01-01T00:00:00.000Z";
+  const scheduled = (nextReviewAt: string) => ({ interval: 3, easeFactor: 2.5, repetitions: 2, nextReviewAt, lastReviewedAt: PAST });
+
+  it("does not start while a walk is open", () => {
+    usePalaceStore.getState().setWalkOpen(true);
+    usePalaceStore.getState().startRedraw("route-a");
+    expect(usePalaceStore.getState().redraw).toBeNull();
+  });
+
+  it("marks only after comparing, saves only when every stop is marked, and reschedules due stops", async () => {
+    resetWalkState({
+      loci: [
+        { ...loci[0]!, ...scheduled(PAST) },
+        { ...loci[1]!, ...scheduled(PAST) },
+        { ...loci[2]!, ...scheduled(FUTURE) },
+        loci[3]!,
+      ],
+    });
+    const store = usePalaceStore.getState;
+    store().startRedraw("route-a");
+    store().markRedrawStop("l1", "right");
+    expect(store().redraw?.marks).toEqual({});
+
+    store().compareRedraw(4);
+    store().markRedrawStop("l1", "right");
+    store().markRedrawStop("l2", "missing");
+    store().saveRedraw();
+    expect(store().redraw).not.toBeNull(); // l3 is still unmarked
+
+    store().markRedrawStop("l3", "right");
+    store().saveRedraw();
+    expect(store().redraw).toBeNull();
+    expect(store().redrawResult).toEqual({ routeName: "Route A", right: 2, stops: 3, scorePct: 67, rescheduled: 2 });
+
+    const byId = new Map(store().loci.map((locus) => [locus.id, locus]));
+    expect(byId.get("l1")!.interval).toBeGreaterThan(3); // Good grows the interval
+    expect(byId.get("l2")!.interval).toBe(1); // Again resets it
+    expect(byId.get("l3")!.nextReviewAt).toBe(FUTURE); // not due: left alone
+
+    await vi.waitFor(() =>
+      expect(store().analyticsEvents.filter((event) => event.eventType === "redraw_scored")).toHaveLength(1),
+    );
+    const payload = JSON.parse(store().analyticsEvents.find((event) => event.eventType === "redraw_scored")!.payloadJson);
+    expect(payload).toMatchObject({ stops: 3, right: 2, missing: 1, wrong: 0, scorePct: 67, strokes: 4, rescheduled: 2 });
+    expect(payload.marks.map((entry: { mark: string }) => entry.mark)).toEqual(["right", "missing", "right"]);
+  });
+
+  it("leaves a suspended or skipped stop's schedule alone", () => {
+    const held = [
+      { ...loci[0]!, ...scheduled(PAST), suspended: true },
+      { ...loci[1]!, ...scheduled(PAST), buriedUntil: FUTURE },
+      { ...loci[2]!, ...scheduled(PAST) },
+    ];
+    resetWalkState({ loci: held });
+    const store = usePalaceStore.getState;
+    store().startRedraw("route-a");
+    store().compareRedraw(1);
+    for (const id of ["l1", "l2", "l3"]) store().markRedrawStop(id, "right");
+    store().saveRedraw();
+    expect(store().redrawResult?.rescheduled).toBe(1);
+    expect(store().loci.slice(0, 2)).toEqual(held.slice(0, 2));
+  });
+
+  it("cancelling logs nothing and leaves schedules alone", async () => {
+    const store = usePalaceStore.getState;
+    const before = store().loci;
+    store().startRedraw("route-a");
+    store().compareRedraw(0);
+    store().markRedrawStop("l1", "wrong");
+    store().cancelRedraw();
+    expect(store().redraw).toBeNull();
+    expect(store().loci).toBe(before);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(store().analyticsEvents.filter((event) => event.eventType === "redraw_scored")).toHaveLength(0);
   });
 });
 
