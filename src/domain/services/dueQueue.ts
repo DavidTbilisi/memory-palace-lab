@@ -85,6 +85,8 @@ export function compareDueItems(a: GlobalDueItem, b: GlobalDueItem): number {
   if (dueCmp !== 0) return dueCmp;
   if (a.palaceName !== b.palaceName) return a.palaceName.localeCompare(b.palaceName);
   if (a.routeName !== b.routeName) return a.routeName.localeCompare(b.routeName);
+  // Cards imported together are due together: ask them in the route's order.
+  if (a.stopNumber !== b.stopNumber) return a.stopNumber - b.stopNumber;
   return a.nodeTitle.localeCompare(b.nodeTitle);
 }
 

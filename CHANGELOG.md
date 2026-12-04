@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Import cards from Anki
+
+- **Bring a deck over.** In Anki, export the deck as **Notes in Plain Text (.txt)**. In **Import notes**, upload the file and pick a route or **New route**. Each note becomes a node under everything on the canvas and the route's next stop: the front is the cue, the back is the answer. Or open the **Cards** tab and paste lines of "cue; answer; note".
+- Imported cards are due at once and learned in steps, in the deck's order. The daily limits still apply, so a big deck does not flood a day.
+- The text comes over, not the review history, tags, pictures or sounds. A card whose answer is only a picture or a sound is left out, and the dialog says how many. One import takes up to 500 cards.
+
+### Fixes
+
+- **Adding many nodes at once is faster.** With a long route open in the Routes tab, the app redrew the whole list once for every new node.
+- **A quote mark inside a CSV field is kept**, as in 5" pipe.
+
 ## v0.28.0 — 2026-12-04
 
 ### Redraw a route from memory

@@ -8,8 +8,8 @@
 #   walk and the phone's Recall.
 # Source: David, 2026-11-30: "I want to have a full replacement of Anki app".
 # Status: in progress. Delivered 2026-12-01: quick add, learning steps, undo a rating,
-#   suspend / skip today / leech, daily limits.
-#   Planned, in order: paste or CSV into a route; typed answer; cloze; card templates and
+#   suspend / skip today / leech, daily limits. Delivered 2026-12-04: paste or file into a route.
+#   Planned, in order: typed answer; cloze; card templates and
 #   reverse cards; .apkg import; FSRS; image occlusion; card browser; audio.
 
 Feature: Anki parity
@@ -142,3 +142,26 @@ Feature: Anki parity
     Given a stop the limits held back
     Then its route still marks it due in the Routes tab
     And the Strength tab still counts it as due
+
+  # Paste or file into a route
+
+  Scenario: Bring a deck over from Anki
+    Given a deck exported from Anki as "Notes in Plain Text (.txt)"
+    When I open Import notes, upload the file and pick a route or "New route"
+    Then each note is a node under everything on the canvas and the route's next stop
+    And the front is the stop's cue, the back's first line its answer, and the rest its note
+    And tags, deck, note type and id columns are left out
+    And every card is due now on its learning steps, within the daily limits, in the deck's order
+
+  Scenario: Paste a list of cards
+    Given the Cards tab of Import notes
+    When I paste lines of "cue; answer; note", split by tabs, semicolons or commas
+    Then the preview lists each card, and I can leave some out
+
+  Scenario: Cards that cannot come over are counted
+    Given a deck where some answers are only a picture or a sound
+    Then the dialog says how many cards will be left out before I import
+
+  Scenario: A large deck comes in parts
+    Given a deck of more than 500 cards
+    Then the dialog takes the first 500 and says how many are left

@@ -25,7 +25,7 @@ import type {
   WalkDirection,
 } from "../domain/entities/types";
 import { buildPalaceSnapshot } from "../canvas/buildPalaceSnapshot";
-import { createGeoMemoryNode, pointBelowContent } from "../canvas/createMemoryShapes";
+import { createGeoMemoryNode, createImportedMemoryNodes, pointBelowContent } from "../canvas/createMemoryShapes";
 import { ensureUniqueMemoryIds } from "../canvas/memoryIds";
 import type { MemoryPalaceMeta } from "../canvas/memoryMeta";
 import { resolveMemoryNodeTitle } from "../canvas/readShapeText";
@@ -322,6 +322,8 @@ export type PalaceStore = {
   applyDslSnapshot: (intent: DslSnapshot) => DslApplyResult;
   loadPalaces: () => Promise<void>;
   loadAnalyticsEvents: (limit?: number) => Promise<void>;
+  /** Many events as one change: one store update and one write, however many there are. */
+  recordAnalyticsEvents: (inputs: RecordAnalyticsInput[]) => Promise<void>;
   recordAnalyticsEvent: (
     input: RecordAnalyticsInput,
   ) => Promise<AnalyticsEvent>;
@@ -388,6 +390,11 @@ export type PalaceStore = {
    * route as a stop labelled `cue`, which is what a review asks.
    */
   quickAddStop: (routeId: string, cue: string, answer: string) => void;
+  /**
+   * Add many cards as a route's next stops; null makes a new route. Returns false, with nothing
+   * changed, when the canvas has no room for them.
+   */
+  importCards: (routeId: string | null, cards: readonly { cue?: string; title: string; content: string }[]) => boolean;
   moveStop: (locusId: string, toIndex: number) => void;
   removeStop: (locusId: string) => void;
   /** Save, replace, or (with null) remove the view a walk shows at this stop. */
@@ -680,9 +687,9 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
     void mirrorToMeter(events);
   };
 
-  const recordAnalytics = async (input: RecordAnalyticsInput) => {
+  const analyticsEventOf = (input: RecordAnalyticsInput) => {
     const state = get();
-    const event = createAnalyticsEvent({
+    return createAnalyticsEvent({
       eventType: input.eventType,
       eventGroup: input.eventGroup,
       sessionId:
@@ -697,6 +704,10 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
       nodeId: "nodeId" in input ? (input.nodeId ?? null) : null,
       payload: input.payload,
     });
+  };
+
+  const recordAnalytics = async (input: RecordAnalyticsInput) => {
+    const event = analyticsEventOf(input);
     await appendAnalyticsEvents([event]);
     return event;
   };
@@ -1165,6 +1176,10 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
       return recordAnalytics(input);
     },
 
+    async recordAnalyticsEvents(inputs) {
+      await appendAnalyticsEvents(inputs.map(analyticsEventOf));
+    },
+
     async openPalace(id: string) {
       await get().flushDraftSave();
       clearDraftTimer();
@@ -1472,6 +1487,32 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
       // Typed, not placed and encoded: it is asked today on the learning steps, not a day later.
       set({ loci: get().loci.map((locus) => (locus.id === stop.id ? { ...locus, ...newCardSchedule() } : locus)) });
       if (cue.trim()) get().updateLocusLabel(stop.id, cue.trim());
+    },
+
+    importCards(intoRouteId, cards) {
+      const { editorRef, currentPalace } = get();
+      if (!editorRef || !currentPalace || cards.length === 0) return false;
+      // tldraw makes none of the shapes when they do not all fit, which would leave stops without nodes.
+      if (editorRef.getCurrentPageShapeIds().size + cards.length > editorRef.options.maxShapesPerPage) return false;
+      const routeId = intoRouteId ?? get().createRoute({ name: "Imported cards" });
+      if (!routeId) return false;
+      const centre = pointBelowContent(editorRef);
+      const made = createImportedMemoryNodes(editorRef, currentPalace.id, [...cards], {
+        start: { x: centre.x - 90, y: centre.y - 50 },
+      });
+      const cueOf = new Map<string, string>(made.map(({ nodeId }, index) => [nodeId, cards[index]!.cue?.trim() ?? ""]));
+      const { loci } = appendStops(get().loci, routeId, [...cueOf.keys()]);
+      const schedule = newCardSchedule();
+      set({
+        loci: loci.map((locus) =>
+          cueOf.has(locus.nodeId) ? { ...locus, ...schedule, label: cueOf.get(locus.nodeId)! } : locus,
+        ),
+      });
+      scheduleDraftSave();
+      pushRouteNotice(`Added ${made.length} ${made.length === 1 ? "stop" : "stops"}`);
+      // One event for the lot: a deck can hold hundreds of cards.
+      void recordAnalytics({ eventType: "locus_added", eventGroup: "graph", routeId, payload: { source: "card_import", count: made.length } });
+      return true;
     },
 
     addStopsToRoute(routeId, nodeIds, options = {}) {

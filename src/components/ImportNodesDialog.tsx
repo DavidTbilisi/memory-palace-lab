@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Upload, X } from "lucide-react";
 import { createImportedMemoryNodes } from "../canvas/createMemoryShapes";
-import { parseCsvNodeImport, parseMarkdownNodeImport } from "../domain/services/nodeImport";
+import { parseCardImport, parseCsvNodeImport, parseMarkdownNodeImport, type ImportParseResult } from "../domain/services/nodeImport";
 import { parseDsl } from "../domain/services/palaceDsl/parser";
 import { usePalaceStore } from "../store/palaceStore";
 import { Button } from "./ui/button";
@@ -9,15 +9,18 @@ import { Label } from "./ui/label";
 import { Textarea } from "./ui/textarea";
 
 const MAX_IMPORT_ROWS = 200;
+/** Decks are larger than note lists; the daily limit keeps a big one from flooding review. */
+const MAX_IMPORT_CARDS = 500;
 
 type Props = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
 };
 
-type ImportMode = "markdown" | "csv" | "dsl";
+type ImportMode = "markdown" | "csv" | "dsl" | "cards";
 
-function parseRows(mode: ImportMode, input: string) {
+function parseRows(mode: ImportMode, input: string): ImportParseResult {
+  if (mode === "cards") return parseCardImport(input);
   if (mode === "markdown") return parseMarkdownNodeImport(input);
   if (mode === "csv") return parseCsvNodeImport(input);
   const { snapshot, diagnostics } = parseDsl(input);
@@ -32,18 +35,26 @@ export function ImportNodesDialog({ open, onOpenChange }: Props) {
   const editorRef = usePalaceStore((s) => s.editorRef);
   const currentPalace = usePalaceStore((s) => s.currentPalace);
   const saveCurrent = usePalaceStore((s) => s.saveCurrent);
+  const routes = usePalaceStore((s) => s.routes);
+  const walkRouteId = usePalaceStore((s) => s.walkRouteId);
 
   const [mode, setMode] = useState<ImportMode>("markdown");
   const [rawInput, setRawInput] = useState("");
   const [selectedIndexes, setSelectedIndexes] = useState<Set<number>>(new Set());
   const [importing, setImporting] = useState(false);
+  /** Where cards go; null until picked, "" for a new route. */
+  const [pickedRoute, setPickedRoute] = useState<string | null>(null);
+  const [noRoom, setNoRoom] = useState(false);
+  const cardRoute = pickedRoute ?? (routes.find((route) => route.id === walkRouteId) ?? routes[0])?.id ?? "";
+  const maxRows = mode === "cards" ? MAX_IMPORT_CARDS : MAX_IMPORT_ROWS;
 
   const parsed = useMemo(() => parseRows(mode, rawInput), [mode, rawInput]);
-  const previewRows = useMemo(() => parsed.rows.slice(0, MAX_IMPORT_ROWS), [parsed.rows]);
-  const overLimitCount = Math.max(0, parsed.rows.length - MAX_IMPORT_ROWS);
+  const previewRows = useMemo(() => parsed.rows.slice(0, maxRows), [maxRows, parsed.rows]);
+  const overLimitCount = Math.max(0, parsed.rows.length - maxRows);
 
   useEffect(() => {
     if (!open) return;
+    setNoRoom(false);
     setSelectedIndexes(new Set(previewRows.map((_, index) => index)));
   }, [open, previewRows]);
 
@@ -53,6 +64,7 @@ export function ImportNodesDialog({ open, onOpenChange }: Props) {
       setSelectedIndexes(new Set());
       setImporting(false);
       setMode("markdown");
+      setPickedRoute(null);
     }
   }, [open]);
 
@@ -66,6 +78,11 @@ export function ImportNodesDialog({ open, onOpenChange }: Props) {
       if (mode === "dsl") {
         const { snapshot } = parseDsl(rawInput);
         usePalaceStore.getState().applyDslSnapshot(snapshot);
+      } else if (mode === "cards") {
+        if (!usePalaceStore.getState().importCards(cardRoute || null, selectedRows)) {
+          setNoRoom(true);
+          return;
+        }
       } else {
         const normalized = selectedRows.map((row) => ({
           title: row.title.trim() || "Imported node",
@@ -83,7 +100,8 @@ export function ImportNodesDialog({ open, onOpenChange }: Props) {
   const onFileSelected = async (file: File | null) => {
     if (!file) return;
     const text = await file.text();
-    setMode("csv");
+    // Anki exports .txt; a .csv holds cards only when the Cards tab is open.
+    if (mode !== "cards") setMode(/\.csv$/i.test(file.name) ? "csv" : "cards");
     setRawInput(text);
   };
 
@@ -95,7 +113,7 @@ export function ImportNodesDialog({ open, onOpenChange }: Props) {
         <div className="flex items-center justify-between gap-3">
           <div>
             <div className="text-lg font-semibold text-zinc-100">Import notes</div>
-            <div className="mt-1 text-xs text-zinc-500">Paste Markdown bullets or upload CSV with title/content headers.</div>
+            <div className="mt-1 text-xs text-zinc-500">Paste Markdown bullets, upload CSV with title/content headers, or add cards from Anki to a route.</div>
           </div>
           <Button size="icon" variant="ghost" type="button" onClick={() => onOpenChange(false)}>
             <X className="h-4 w-4" />
@@ -112,14 +130,17 @@ export function ImportNodesDialog({ open, onOpenChange }: Props) {
           <Button size="sm" variant={mode === "dsl" ? "default" : "secondary"} type="button" onClick={() => setMode("dsl")}>
             DSL
           </Button>
+          <Button size="sm" variant={mode === "cards" ? "default" : "secondary"} type="button" onClick={() => setMode("cards")}>
+            Cards
+          </Button>
           <Label htmlFor="import-csv-file" className="ml-auto inline-flex cursor-pointer items-center gap-2 rounded-md border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-200">
             <Upload className="h-3.5 w-3.5" />
-            Upload CSV
+            Upload file
           </Label>
           <input
             id="import-csv-file"
             type="file"
-            accept=".csv,text/csv"
+            accept=".csv,.txt,.tsv,text/csv,text/plain"
             className="hidden"
             onChange={(event) => {
               const file = event.target.files?.[0] ?? null;
@@ -142,13 +163,25 @@ export function ImportNodesDialog({ open, onOpenChange }: Props) {
                   ? "Example — type or paste your own bullet list here:\n\n- Hippocampus\n- Mitochondria\n- Krebs cycle"
                   : mode === "csv"
                     ? "Example — type or paste your own CSV here (keep the title,content header):\n\ntitle,content\nHippocampus,Memory formation\nATP,Energy currency"
-                    : "Example — type or paste your own palace DSL here:\n\n# Palace: Demo\n\n== Hippocampus\n  > Memory formation\n  -> ATP  ::1010\n\n== ATP\n  > Energy currency"
+                    : mode === "cards"
+                      ? "Example — one card a line, cue then answer:\n\nCapital of Georgia; Tbilisi\nCapital of France; Paris; A note about it\n\nFrom Anki: File › Export, choose Notes in Plain Text (.txt), then Upload file here."
+                      : "Example — type or paste your own palace DSL here:\n\n# Palace: Demo\n\n== Hippocampus\n  > Memory formation\n  -> ATP  ::1010\n\n== ATP\n  > Energy currency"
               }
             />
             {parsed.error ? <div className="mt-2 text-xs text-amber-300">{parsed.error}</div> : null}
             {overLimitCount > 0 ? (
               <div className="mt-2 text-xs text-amber-300">
-                Import is limited to {MAX_IMPORT_ROWS} nodes. {overLimitCount} additional rows are excluded.
+                Import is limited to {maxRows} nodes at a time. {overLimitCount} additional rows are excluded: import them after this, without the rows above.
+              </div>
+            ) : null}
+            {parsed.skipped ? (
+              <div className="mt-2 text-xs text-amber-300">
+                {parsed.skipped} {parsed.skipped === 1 ? "card has" : "cards have"} no answer text (a picture or a sound) and will be left out.
+              </div>
+            ) : null}
+            {noRoom ? (
+              <div role="alert" className="mt-2 text-xs text-amber-300">
+                This palace's canvas has no room for that many nodes. Nothing was imported: select fewer, or use another palace.
               </div>
             ) : null}
           </div>
@@ -197,8 +230,9 @@ export function ImportNodesDialog({ open, onOpenChange }: Props) {
                         }}
                       />
                       <div className="min-w-0">
+                        {row.cue ? <div className="truncate text-xs text-zinc-400">{row.cue}</div> : null}
                         <div className="truncate text-sm text-zinc-100">{row.title}</div>
-                        {row.content.trim() ? <div className="mt-0.5 truncate text-xs text-zinc-500">{row.content}</div> : null}
+                        {row.content.trim() ? <div className="mt-0.5 truncate text-xs text-zinc-500">{mode === "cards" ? row.content.replace(/<[^>]+>/g, " ") : row.content}</div> : null}
                       </div>
                     </label>
                   ))}
@@ -213,7 +247,24 @@ export function ImportNodesDialog({ open, onOpenChange }: Props) {
             {currentPalace ? `Import target: ${currentPalace.name}` : "Open a palace to import nodes."}
             {selectedRows.length > 0 ? ` Selected: ${selectedRows.length}` : ""}
           </div>
-          <div className="flex gap-2">
+          <div className="flex items-center gap-2">
+            {mode === "cards" ? (
+              <label className="flex items-center gap-2 text-xs text-zinc-400">
+                Add to
+                <select
+                  value={cardRoute}
+                  onChange={(event) => setPickedRoute(event.target.value)}
+                  className="h-8 max-w-44 truncate rounded-md border border-zinc-700 bg-zinc-900 px-2 text-xs text-zinc-100"
+                >
+                  {routes.map((route) => (
+                    <option key={route.id} value={route.id}>
+                      {route.name}
+                    </option>
+                  ))}
+                  <option value="">New route</option>
+                </select>
+              </label>
+            ) : null}
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
