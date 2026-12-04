@@ -4,22 +4,7 @@ import { getPalaceRepository } from "../infrastructure/palaceRepositoryProvider"
 /** The palace quick notes land in, to be placed later on the desktop. Created on first capture. */
 export const INBOX_NAME = "Inbox";
 
-function escapeHtml(text: string): string {
-  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-}
-
-/** A quick note as typed: its first line is the node's title, the rest its note, one paragraph a line. */
-export function splitCapture(text: string): { title: string; content: string } {
-  const lines = text.trim().split(/\r?\n/);
-  const title = lines[0]?.trim() ?? "";
-  const content = lines
-    .slice(1)
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .map((line) => `<p>${escapeHtml(line)}</p>`)
-    .join("");
-  return { title, content };
-}
+export { splitCapture } from "../domain/services/nodeImport";
 
 /** A route a quick stop can be added to. */
 export type CaptureRoute = { palaceId: string; palaceName: string; routeId: string; routeName: string };

@@ -1,6 +1,8 @@
 export type ImportedNodeDraft = {
   title: string;
   content: string;
+  /** What a review asks, when the row is a card bound for a route. */
+  cue?: string;
 };
 
 export type ImportParseResult = {
@@ -33,7 +35,62 @@ export function parseMarkdownNodeImport(input: string): ImportParseResult {
   };
 }
 
-function parseCsvRows(input: string): string[][] {
+function escapeHtml(text: string): string {
+  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+/** Typed text as a node: its first line is the title, the rest its note, one paragraph a line. */
+export function splitCapture(text: string): { title: string; content: string } {
+  const lines = text.trim().split(/\r?\n/);
+  const title = lines[0]?.trim() ?? "";
+  const content = lines
+    .slice(1)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => `<p>${escapeHtml(line)}</p>`)
+    .join("");
+  return { title, content };
+}
+
+const ENTITIES: Record<string, string> = { "&nbsp;": " ", "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#39;": "'" };
+
+/** A field as plain text: Anki exports fields as HTML, with <br> for line breaks. */
+function plainText(field: string): string {
+  return field
+    .replace(/<br\s*\/?>|<\/(div|p)>/gi, "\n")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&(nbsp|amp|lt|gt|quot|#39);/g, (entity) => ENTITIES[entity] ?? entity)
+    .trim();
+}
+
+const CARD_HEADERS = new Set(["cue", "front", "question", "prompt"]);
+
+/**
+ * Cards pasted or exported as text, one a line: cue, answer and an optional note, separated by
+ * tabs, else semicolons, else commas (the first that the text uses). A line with one field is
+ * an answer with no cue. Lines starting with # are skipped, which is how Anki writes its
+ * export settings, and so is a heading row such as "front;back".
+ */
+export function parseCardImport(input: string): ImportParseResult {
+  const lines = normalizeLineBreaks(input)
+    .split("\n")
+    .filter((line) => !line.startsWith("#"));
+  const text = lines.join("\n");
+  if (!text.trim()) return { rows: [], error: null };
+  const delimiter = text.includes("\t") ? "\t" : text.includes(";") ? ";" : ",";
+  const parsed = parseCsvRows(text, delimiter);
+  if (parsed[0] && CARD_HEADERS.has(parsed[0][0]!.toLowerCase())) parsed.shift();
+
+  const rows: ImportedNodeDraft[] = [];
+  for (const fields of parsed) {
+    const [cue, answer, ...notes] = fields.length === 1 ? ["", fields[0]!] : fields;
+    const { title, content } = splitCapture([plainText(answer ?? ""), ...notes.map(plainText)].join("\n"));
+    if (title) rows.push({ cue: plainText(cue ?? ""), title, content });
+  }
+  return { rows, error: rows.length === 0 ? "No cards found. Write one a line: cue; answer" : null };
+}
+
+function parseCsvRows(input: string, delimiter = ","): string[][] {
   const rows: string[][] = [];
   const source = normalizeLineBreaks(input);
 
@@ -54,7 +111,7 @@ function parseCsvRows(input: string): string[][] {
       continue;
     }
 
-    if (ch === "," && !inQuotes) {
+    if (ch === delimiter && !inQuotes) {
       currentRow.push(currentCell.trim());
       currentCell = "";
       continue;
