@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Type the answer
+
+- **Type it before you reveal it.** A recall-first walk and the phone's **Recall** have an optional answer field. Press Enter (or **Show answer**) and the card says **Correct**, or strikes out what does not belong and underlines what you missed. You still rate the card yourself.
+- **The walk runs from the keyboard.** While you type answers, the next card's field already has the cursor: type, Enter, 1–4. Leave the field empty and everything works as before.
+- Capitals, spacing and curly quotes are not mistakes; accents and punctuation are. A date is right however you write it. Failure cards have no field, since their answer is an explanation.
+
+### Fixes
+
+- **The walk bar shows its cue again beside open side panels.** It squeezed the question and the answer to nothing; now it wraps onto a second line.
+- **An autosave no longer undoes what you are typing.** If the palace saved while you edited a node's title or content, the unsaved text could vanish or come out scrambled.
+
 ## v0.29.0 — 2026-12-04
 
 ### Import cards from Anki

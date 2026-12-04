@@ -9,8 +9,8 @@
 # Source: David, 2026-11-30: "I want to have a full replacement of Anki app".
 # Status: in progress. Delivered 2026-12-01: quick add, learning steps, undo a rating,
 #   suspend / skip today / leech, daily limits. Delivered 2026-12-04: paste or file into a route.
-#   Planned, in order: typed answer; cloze; card templates and
-#   reverse cards; .apkg import; FSRS; image occlusion; card browser; audio.
+#   Delivered 2026-12-05: typed answer.
+#   Planned, in order: cloze; card templates and reverse cards; .apkg import; FSRS; image occlusion; card browser; audio.
 
 Feature: Anki parity
   In order to keep everything I learn in one app
@@ -165,3 +165,26 @@ Feature: Anki parity
   Scenario: A large deck comes in parts
     Given a deck of more than 500 cards
     Then the dialog takes the first 500 and says how many are left
+
+  # Typed answer
+
+  Scenario: Type an answer and see how it differs
+    Given a recall-first walk or the phone's Recall asking a stop
+    When I type an answer and reveal it
+    Then it says "Correct", or marks what does not belong and what I left out
+    And I rate the card myself
+
+  Scenario: Typing is optional
+    Given a card whose answer field I leave empty
+    When I reveal it
+    Then nothing is checked, and the next card's field does not take the cursor
+
+  Scenario: Type card after card
+    Given I typed the last answer
+    When I rate that card
+    Then the next card's field is empty and has the cursor
+
+  Scenario: What counts as a mistake
+    Then capitals, spacing and curly quotes do not, and accents and punctuation do
+    And a date is right however it is written
+    And a Failure card has no field, since its answer is an explanation

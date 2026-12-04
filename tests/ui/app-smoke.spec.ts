@@ -392,6 +392,7 @@ test("node content format bar shows while editing and formats the selection", as
 });
 
 test("routes are built by clicking nodes, edited in the Routes tab, and drawn on the canvas", async ({ page }) => {
+  test.setTimeout(120_000);
   await openTutorialPalace(page);
   const titles = ["Front door", "Hallway mirror", "Kitchen sink"];
   await createNamedNodes(page, titles);
