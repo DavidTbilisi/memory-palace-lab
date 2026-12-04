@@ -212,8 +212,18 @@ export function NodeInspector() {
     }
   }, [loadPalaces, palaces.length]);
 
+  const loadedRef = useRef<{ shapeId: string | null; values: Record<string, string> }>({ shapeId: null, values: {} });
+
   const syncFromSelectedShape = useCallback(() => {
+    if (loadedRef.current.shapeId !== selectedShapeId) loadedRef.current = { shapeId: selectedShapeId, values: {} };
+    // Runs on every autosave and canvas edit: a field whose saved value did not change keeps what is being typed in it.
+    const load = <T extends string>(field: string, value: T, set: (value: T) => void) => {
+      if (loadedRef.current.values[field] === value) return;
+      loadedRef.current.values[field] = value;
+      set(value);
+    };
     if (!editorRef || !selectedShapeId) {
+      loadedRef.current = { shapeId: null, values: {} };
       setTitle("");
       setAlias("");
       setContent("");
@@ -229,6 +239,7 @@ export function NodeInspector() {
 
     const sh = editorRef.getShape(selectedShapeId as TLShapeId);
     if (!sh) {
+      loadedRef.current = { shapeId: null, values: {} };
       setTitle("");
       setAlias("");
       setContent("");
@@ -247,14 +258,14 @@ export function NodeInspector() {
       const resolvedTitle = resolveMemoryNodeTitle(sh);
       const resolvedPortal = resolvePortalDraft(meta, snapshotNodes);
       const storedNode = snapshotNodes.find((node) => node.id === meta.mpNodeId);
-      setTitle(resolvedTitle);
-      setAlias(meta.mpAlias ?? storedNode?.alias ?? "");
-      setContent(normalizeEditorHtml(meta.mpContent ?? ""));
+      load("title", resolvedTitle, setTitle);
+      load("alias", meta.mpAlias ?? storedNode?.alias ?? "", setAlias);
+      load("content", normalizeEditorHtml(meta.mpContent ?? ""), setContent);
       setEdgeLabel("");
       setEdgeAlias("");
-      setNodeKind(resolvedPortal.kind);
-      setPortalPalaceId(resolvedPortal.portal?.targetPalaceId ?? "");
-      setPortalRouteId(resolvedPortal.portal?.targetRouteId ?? "");
+      load("kind", resolvedPortal.kind, setNodeKind);
+      load("portalPalace", resolvedPortal.portal?.targetPalaceId ?? "", setPortalPalaceId);
+      load("portalRoute", resolvedPortal.portal?.targetRouteId ?? "", setPortalRouteId);
       setAiSuggestion(null);
       setAiError(null);
       return;
@@ -265,8 +276,8 @@ export function NodeInspector() {
       setTitle("");
       setAlias("");
       setContent("");
-      setEdgeLabel(plainTextFromRichText((sh as { props?: { richText?: unknown } }).props?.richText));
-      setEdgeAlias(resolvedEdge.alias);
+      load("edgeLabel", plainTextFromRichText((sh as { props?: { richText?: unknown } }).props?.richText), setEdgeLabel);
+      load("edgeAlias", resolvedEdge.alias, setEdgeAlias);
       setNodeKind("memory");
       setPortalPalaceId("");
       setPortalRouteId("");

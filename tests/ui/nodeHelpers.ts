@@ -3,8 +3,7 @@ import { countSnapshotNodes, freeCanvasPoints } from "./routeHelpers";
 
 /**
  * Add a memory node the way a user does: double-click empty canvas. The new node is
- * selected and the inspector shows it as "New node". Waits for the draft save that
- * follows, because that save re-syncs the inspector and would undo a title typed early.
+ * selected and the inspector shows it as "New node". Waits for the draft save that follows.
  */
 export async function addNode(page: Page) {
   const existing = await countSnapshotNodes(page);

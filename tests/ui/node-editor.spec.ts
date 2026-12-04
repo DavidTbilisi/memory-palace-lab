@@ -386,3 +386,27 @@ test("inspector updates after canvas-side rename of selected node", async ({ pag
   await expect(page.locator("#mp-title")).toHaveValue("david");
 });
 
+
+test("an autosave while a field is being edited keeps the typed text and the cursor", async ({ page }) => {
+  await bootstrapPalace(page);
+  await addNode(page);
+  // What an autosave does to the inspector: the palace's nodes arrive as a new list.
+  const refresh = () =>
+    page.evaluate(() => {
+      type Store = { getState: () => { nodes: unknown[] }; setState: (state: { nodes: unknown[] }) => void };
+      const store = (window as unknown as { __mp_store: Store }).__mp_store;
+      store.setState({ nodes: [...store.getState().nodes] });
+    });
+
+  await page.locator("#mp-title").fill("Dill");
+  await refresh();
+  await expect(page.locator("#mp-title")).toHaveValue("Dill");
+  await page.locator("#mp-content").click();
+  await page.keyboard.type("Smell");
+  await refresh();
+  await page.keyboard.type("s of dill");
+  await expect(page.locator("#mp-content")).toHaveText("Smells of dill");
+  await page.locator("#mp-alias").click();
+  await expect(page.locator("#mp-title")).toHaveValue("Dill");
+  await expect(page.locator("#mp-content")).toHaveText("Smells of dill");
+});

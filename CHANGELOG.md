@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixes
+
+- **An autosave no longer undoes what you are typing.** If the palace saved while you edited a node's title or content, the unsaved text could vanish or come out scrambled.
+
 ## v0.29.0 — 2026-12-04
 
 ### Import cards from Anki
