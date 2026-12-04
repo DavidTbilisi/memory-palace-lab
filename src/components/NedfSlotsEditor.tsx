@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useValue } from "@tldraw/editor";
 import type { TLShapeId } from "@tldraw/tlschema";
 import { canvasConfusionEdges, linkConfusion, unlinkConfusion } from "../canvas/confusionLinks";
+import { isClozeCard } from "../domain/services/cloze";
 import { confusionNeighbours } from "../domain/services/confusion";
 import { useCanvasNodeTitles } from "./hooks/useCanvasNodeTitles";
 import type { MemoryPalaceMeta } from "../canvas/memoryMeta";
@@ -173,7 +174,7 @@ export function NedfSlotsEditor({ nodeId }: { nodeId: string }) {
     for (const locus of loci) {
       if (locus.nodeId !== nodeId) continue;
       for (const card of stopCards(locus, { nedf: current })) {
-        if (!card.slot || isTimelineCard(card.slot)) continue;
+        if (!card.slot || isTimelineCard(card.slot) || isClozeCard(card.slot)) continue;
         const known = next.get(card.slot);
         if (!known || card.schedule.nextReviewAt < known) next.set(card.slot, card.schedule.nextReviewAt);
       }

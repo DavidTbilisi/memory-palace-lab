@@ -68,9 +68,11 @@ export type NedfSlot = (typeof NEDF_SLOTS)[number];
 export const TIMELINE_CARDS = ["eventToDate", "dateToEvent"] as const;
 export type TimelineCard = (typeof TIMELINE_CARDS)[number];
 
-/** Every card a stop can review on its own schedule: an NEDF slot or a timeline direction. */
-export const CARD_KEYS = [...NEDF_SLOTS, ...TIMELINE_CARDS] as const;
-export type CardKey = (typeof CARD_KEYS)[number];
+/** One numbered blank of a cloze title (`services/cloze.ts`): "{{c1::…}}" is `cloze1`. */
+export type ClozeCard = `cloze${number}`;
+
+/** Every card a stop can review on its own schedule: an NEDF slot, a timeline direction or a cloze blank. */
+export type CardKey = NedfSlot | TimelineCard | ClozeCard;
 
 /**
  * A concept encoded as one scene reachable from four angles. Distinguisher and Failure are pairs

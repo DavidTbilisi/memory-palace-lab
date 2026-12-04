@@ -9,8 +9,8 @@
 # Source: David, 2026-11-30: "I want to have a full replacement of Anki app".
 # Status: in progress. Delivered 2026-12-01: quick add, learning steps, undo a rating,
 #   suspend / skip today / leech, daily limits. Delivered 2026-12-04: paste or file into a route.
-#   Delivered 2026-12-05: typed answer.
-#   Planned, in order: cloze; card templates and reverse cards; .apkg import; FSRS; image occlusion; card browser; audio.
+#   Delivered 2026-12-05: typed answer, cloze.
+#   Planned, in order: card templates and reverse cards; .apkg import; FSRS; image occlusion; card browser; audio.
 
 Feature: Anki parity
   In order to keep everything I learn in one app
@@ -188,3 +188,23 @@ Feature: Anki parity
     Then capitals, spacing and curly quotes do not, and accents and punctuation do
     And a date is right however it is written
     And a Failure card has no field, since its answer is an explanation
+
+  # Cloze
+
+  Scenario: One card for each numbered blank
+    Given a stop whose node is titled "{{c1::Tbilisi}} is the capital of {{c2::Georgia::country}}"
+    Then it has two cards, each on its own schedule
+    And the first asks "[…] is the capital of Georgia"
+    And the second asks "Tbilisi is the capital of [country]"
+    And blanks with the same number are asked together
+
+  Scenario: Type the missing words
+    Given a cloze card with the answer field
+    When I type only the missing words and reveal it
+    Then it says "Correct", and shows the words and the whole sentence
+
+  Scenario: Bring cloze notes over from Anki
+    Given an Anki text export with a cloze note
+    When I import it into a route
+    Then its sentence is the node's title, with its marks, and its other fields are the note
+    And the stop has no cue, since the sentence is the question

@@ -1,5 +1,5 @@
 import type { CardKey } from "../entities/types";
-import { CARD_LABELS } from "./nedf";
+import { cardLabel } from "./nedf";
 
 /**
  * What a recall-first walk keeps hidden. Walking a palace means standing at a place and saying
@@ -96,5 +96,5 @@ export function dueStopName(
   // A timeline stop is labelled with its date, which is the answer an Event → date card asks for.
   const label = slot === "eventToDate" ? "" : locusLabel?.trim();
   const place = label || (stopNumber != null ? `Stop ${stopNumber}` : "Unlabelled stop");
-  return slot ? `${place} · ${CARD_LABELS[slot]} card` : place;
+  return slot ? `${place} · ${cardLabel(slot)} card` : place;
 }

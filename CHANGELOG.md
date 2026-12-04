@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Cloze cards
+
+- **Hide words in a sentence.** Title a node `{{c1::Tbilisi}} is the capital of {{c2::Georgia}}` and put it on a route: each number is a card of its own, with its own schedule. The card shows the sentence with that blank as […], or with your hint if you write `{{c2::Georgia::country}}`. These are Anki's own marks, and they work wherever you type a title, also in quick add and on the phone.
+- **Typed answers** expect only the missing words.
+- **Anki cloze notes come over** with the text import: the sentence becomes the card and the other fields its note.
+- **Update every device before you use cloze cards.** A device still on v0.29.0 or older drops their schedules when it saves the palace, so they would start over.
+
 ### Type the answer
 
 - **Type it before you reveal it.** A recall-first walk and the phone's **Recall** have an optional answer field. Press Enter (or **Show answer**) and the card says **Correct**, or strikes out what does not belong and underlines what you missed. You still rate the card yourself.

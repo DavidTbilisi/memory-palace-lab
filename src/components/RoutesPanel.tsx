@@ -340,6 +340,7 @@ function QuickAddStop({ routeId }: { routeId: string }) {
         onChange={(event) => setAnswer(event.target.value)}
         aria-label="Answer for a new stop"
         placeholder="Answer ↵"
+        title="For a cloze card, mark the words to hide: {{c1::Tbilisi}} is the capital of Georgia"
         className={quickAddInputClass}
       />
       <Button

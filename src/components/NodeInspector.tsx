@@ -386,6 +386,7 @@ export function NodeInspector() {
     if (!isMemoryNodeShape(shape) || !meta.mpNodeId) return null;
     const nowIso = new Date().toISOString();
     const node = cardNodeOf({
+      title: resolveMemoryNodeTitle(shape),
       nedf: normalizeNedf(meta.mpNedf),
       storeRole: meta.mpStoreRole ?? null,
       address: meta.mpAddress ?? null,

@@ -210,10 +210,10 @@ describe("timeline event cards", () => {
   });
 
   it("come only from an event whose address reads as a date", () => {
-    expect(cardNodeOf({ storeRole: "event", address: "1901" })).toEqual({ nedf: null, timelineEvent: true });
-    expect(cardNodeOf({ storeRole: "event", address: "someday" })?.timelineEvent).toBe(false);
-    expect(cardNodeOf({ storeRole: "date-image", address: "1901" })?.timelineEvent).toBe(false);
-    expect(cardNodeOf({ storeRole: "cell", address: "1.1.1" })?.timelineEvent).toBe(false);
+    expect(cardNodeOf({ title: "Event", storeRole: "event", address: "1901" })).toEqual({ nedf: null, timelineEvent: true, cloze: [] });
+    expect(cardNodeOf({ title: "Event", storeRole: "event", address: "someday" })?.timelineEvent).toBe(false);
+    expect(cardNodeOf({ title: "Event", storeRole: "date-image", address: "1901" })?.timelineEvent).toBe(false);
+    expect(cardNodeOf({ title: "Event", storeRole: "cell", address: "1.1.1" })?.timelineEvent).toBe(false);
   });
 
   it("each move on their own schedule, which survives a save", () => {

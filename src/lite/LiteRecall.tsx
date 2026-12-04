@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { TYPED_ANSWER_FIELD, TypedAnswerResult } from "../components/TypedAnswerResult";
 import type { Locus, PalaceSnapshot, RecallRating } from "../domain/entities/types";
 import { createAnalyticsEvent } from "../domain/services/analyticsService";
+import { clozeCardText, isClozeCard } from "../domain/services/cloze";
 import { confusionNeighbours } from "../domain/services/confusion";
 import { buildDueQueue, heldBackNote, type GlobalDueItem } from "../domain/services/dueQueue";
 import {
@@ -44,6 +45,8 @@ export function cardFor(item: GlobalDueItem, snap: PalaceSnapshot): NedfCardText
     .map(titleOf)
     .filter(Boolean)
     .sort((a, b) => a.localeCompare(b))[0];
+  const content = textOf(node?.content ?? "");
+  if (isClozeCard(item.slot)) return clozeCardText(item.slot, title, content);
   const card = isTimelineCard(item.slot)
     ? timeline
       ? timelineCardText(item.slot, { title, ...timeline })
@@ -52,7 +55,6 @@ export function cardFor(item: GlobalDueItem, snap: PalaceSnapshot): NedfCardText
       ? nedfCardText(item.slot, nedf!, title, neighbour)
       : null;
   if (card) return card;
-  const content = textOf(node?.content ?? "");
   return {
     cue: hiddenStopCue(item.locusLabel),
     prompt: "Recall what is stored here and what it means, then reveal.",

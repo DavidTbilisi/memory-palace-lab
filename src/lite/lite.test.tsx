@@ -260,6 +260,30 @@ describe("recall on the phone", () => {
     }
   });
 
+  it("asks a cloze card with its blank open, and moves only that blank's schedule", async () => {
+    const repo = getPalaceRepository();
+    const palace = await repo.createPalace("Cloze test");
+    const snap = (await repo.loadPalace(palace.id))!;
+    const title = "{{c1::Tbilisi}} is the capital of {{c2::Georgia}}";
+    await repo.savePalace({
+      ...snap,
+      nodes: [{ id: "n-cloze", objectId: "o-cloze", title, content: "" } as PalaceSnapshot["nodes"][number]],
+      routes: [{ id: "r-cloze", palaceId: palace.id, name: "Cities", inReview: true }],
+      loci: [{ id: "l-cloze", routeId: "r-cloze", nodeId: "n-cloze", orderIndex: 0, label: "", nextReviewAt: "2020-01-01T00:00:00.000Z" }],
+    });
+
+    render(<LiteRecall version={0} />);
+    await screen.findByText("[…] is the capital of Georgia");
+    fireEvent.change(screen.getByLabelText(/Type the answer/), { target: { value: "tbilisi" } });
+    fireEvent.click(screen.getByRole("button", { name: "Show answer" }));
+    screen.getByText(/Correct/);
+    screen.getByText("Tbilisi — Tbilisi is the capital of Georgia");
+    fireEvent.click(screen.getByRole("button", { name: /^Easy/ }));
+    await waitFor(async () =>
+      expect(Object.keys((await repo.loadPalace(palace.id))!.loci[0]!.slotSchedules ?? {})).toEqual(["cloze1"]),
+    );
+  });
+
   it("takes back a mis-tapped rating: the schedule is restored and the card is asked again", async () => {
     const repo = getPalaceRepository();
     const palace = await repo.createPalace("Undo test");

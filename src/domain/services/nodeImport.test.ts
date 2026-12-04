@@ -78,6 +78,13 @@ describe("parseCardImport", () => {
     ]);
   });
 
+  it("takes a cloze note as its sentence, with the other fields as its note", () => {
+    const anki = parseCardImport("#separator:tab\n#html:true\n{{c1::Tbilisi}} is the<br>capital of {{c2::Georgia}}\tOn the Kura\n");
+    expect(anki.rows).toEqual([{ cue: "", title: "{{c1::Tbilisi}} is the capital of {{c2::Georgia}}", content: "<p>On the Kura</p>" }]);
+    // Pasted on its own, with a comma and an angle bracket in it.
+    expect(parseCardImport("If {{c1::a < b}}, then b > a").rows).toEqual([{ cue: "", title: "If {{c1::a < b}}, then b > a", content: "" }]);
+  });
+
   it("counts the cards it cannot take because their answer has no text", () => {
     expect(parseCardImport('Q1\t<img src="x.png">\nQ2\tAnswer')).toMatchObject({ skipped: 1, error: null });
     expect(parseCardImport('Q1\t<img src="x.png">')).toMatchObject({ rows: [], skipped: 1 });

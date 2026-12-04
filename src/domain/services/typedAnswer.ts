@@ -1,4 +1,5 @@
 import type { CardKey } from "../entities/types";
+import { clozeAnswer, isClozeCard, withoutClozeMarks } from "./cloze";
 import { parseTimelineDate } from "./timeline";
 
 /**
@@ -20,13 +21,15 @@ export type TypedCheck = {
 };
 
 /**
- * What to type for a card: the node's title, or the date for an Event → date card. Null when
+ * What to type for a card: the node's title, the date for an Event → date card, or the missing
+ * words of a cloze card. Null when
  * there is nothing to compare with: a node without a title, or a Failure card, whose answer is
  * an explanation.
  */
 export function typedAnswerFor(slot: CardKey | null, title: string, date?: string | null): string | null {
   if (slot === "failure") return null;
-  return (slot === "eventToDate" && date?.trim()) || title.trim() || null;
+  if (isClozeCard(slot)) return clozeAnswer(title, slot) || null;
+  return (slot === "eventToDate" && date?.trim()) || withoutClozeMarks(title).trim() || null;
 }
 
 /** One spelling for what a keyboard varies on its own: spacing, curly quotes, composed accents. */

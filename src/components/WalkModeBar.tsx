@@ -10,8 +10,8 @@ import { routeIndexOfWalkStep, walkOrderedLoci } from "../domain/services/walkSe
 import { resolveMemoryNodeTitle } from "../canvas/readShapeText";
 import type { NedfEncoding, RecallRating } from "../domain/entities/types";
 import {
-  CARD_LABELS,
-  CARD_OPERATIONS,
+  cardLabel,
+  cardOperation,
   isSlotFilled,
   isTimelineCard,
   nedfCardText,
@@ -21,6 +21,7 @@ import {
 import type { MemoryPalaceMeta } from "../canvas/memoryMeta";
 import { isMemoryNodeShape } from "../canvas/memoryNodeShape";
 import { canvasConfusionEdges } from "../canvas/confusionLinks";
+import { clozeCardText, isClozeCard } from "../domain/services/cloze";
 import { confusionNeighbours } from "../domain/services/confusion";
 import { typedAnswerFor } from "../domain/services/typedAnswer";
 import { hiddenStopCue } from "../domain/services/walkReveal";
@@ -201,15 +202,17 @@ export function WalkModeBar({ onHoverHintChange }: Props) {
     return titles[0];
   }, [currentLocus?.nodeId, editorRef, snapshotNodes, snapshotEdges]);
 
-  // A card asks its own question (an NEDF slot, or a timeline direction); a stop without cards
+  // A card asks its own question (an NEDF slot, a timeline direction, a cloze blank); a stop without cards
   // keeps the classic cue.
-  const card = isTimelineCard(walkSlot)
-    ? nodeState.timeline
-      ? timelineCardText(walkSlot, { title: nodeState.title, ...nodeState.timeline })
-      : null
-    : walkSlot && isSlotFilled(nodeState.nedf, walkSlot)
-      ? nedfCardText(walkSlot, nodeState.nedf!, nodeState.title, neighbourTitle)
-      : null;
+  const card = isClozeCard(walkSlot)
+    ? clozeCardText(walkSlot, nodeState.title, nodeState.content)
+    : isTimelineCard(walkSlot)
+      ? nodeState.timeline
+        ? timelineCardText(walkSlot, { title: nodeState.title, ...nodeState.timeline })
+        : null
+      : walkSlot && isSlotFilled(nodeState.nedf, walkSlot)
+        ? nedfCardText(walkSlot, nodeState.nedf!, nodeState.title, neighbourTitle)
+        : null;
   // Until the answer is revealed, the stop names only its place, never the node stored there.
   const hiding = walkRecallMode && !walkAnswerRevealed;
   const cueText = card
@@ -400,9 +403,9 @@ export function WalkModeBar({ onHoverHintChange }: Props) {
                 <span
                   data-testid="walk-slot"
                   className="rounded bg-emerald-900/60 px-2 py-0.5 text-[11px] font-medium text-emerald-200"
-                  title={`${isTimelineCard(walkSlot) ? "Timeline" : "NEDF"} ${CARD_LABELS[walkSlot]} card`}
+                  title={`${isTimelineCard(walkSlot) ? "Timeline " : isClozeCard(walkSlot) ? "" : "NEDF "}${cardLabel(walkSlot)} card`}
                 >
-                  {CARD_OPERATIONS[walkSlot]}
+                  {cardOperation(walkSlot)}
                 </span>
               ) : null}
               {sectionName ? (
