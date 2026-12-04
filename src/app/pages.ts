@@ -2,7 +2,6 @@ import type { LucideIcon } from "lucide-react";
 import {
   BarChart2,
   BookOpen,
-  Cpu,
   Gauge,
   Globe,
   LayoutDashboard,
@@ -20,7 +19,6 @@ export type AppPage =
   | "graph"
   | "review"
   | "insights"
-  | "system"
   | "difficulty"
   | "strength"
   | "atlas"
@@ -31,7 +29,6 @@ export type PageGroup =
   | "graph"
   | "review"
   | "insights"
-  | "system"
   | "library"
   | "settings";
 
@@ -138,20 +135,6 @@ export const PAGES: readonly PageDefinition[] = [
     palette: {
       subtitle: "Memory strength: weak stops, palace health, trend, route friction",
       keywords: "memory strength weak overdue decay trend friction health dashboard",
-    },
-  },
-  {
-    id: "system",
-    group: "system",
-    label: "System",
-    groupLabel: "System",
-    icon: Cpu,
-    hint: "System is where theSystem frameworks become runnable thinking pipelines and graph output.",
-    placement: "primary",
-    librarySlug: "navigator",
-    palette: {
-      subtitle: "Run frameworks as pipelines",
-      keywords: "workbench pipelines navigator",
     },
   },
   {

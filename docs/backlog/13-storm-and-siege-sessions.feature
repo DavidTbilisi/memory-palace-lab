@@ -10,6 +10,7 @@
 #   and personal best. Events during a Storm carry phase: "storm"; the daily goal and streak count
 #   Siege reviews only, the speed bands leave Storm encodes out, and Insights filters retention by
 #   phase and lists Storm records.
+#   Removed 2026-12: hardly used. The review queue (Siege) stays; the rest is in git history.
 
 Feature: Storm and Siege sessions
   In order to accumulate volume as well as preserve it

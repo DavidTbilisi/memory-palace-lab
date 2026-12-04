@@ -245,7 +245,7 @@ export interface StopView {
   h: number;
 }
 
-export type AnalyticsEventGroup = "palace" | "graph" | "review" | "system";
+export type AnalyticsEventGroup = "palace" | "graph" | "review";
 
 export type AnalyticsEventType =
   | "palace_created"
@@ -276,10 +276,7 @@ export type AnalyticsEventType =
   /** A suggestion from the Strength tab or Review page acted on (backlog 19): what kind, and on which nodes. */
   | "intervention_accepted"
   /** A timeline order drill: how many events were put back, and how many out of place. */
-  | "timeline_order_drill"
-  | "storm_started"
-  | "storm_completed"
-  | "system_run_materialized";
+  | "timeline_order_drill";
 
 export type RecallRating = "again" | "hard" | "good" | "easy";
 

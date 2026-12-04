@@ -8,7 +8,6 @@
  *   - Portal node creation via the inspector
  *   - Node content editing and alias persistence
  *   - Large palace graph (20+ nodes via DSL) performance sanity check
- *   - theSystem pipeline → graph state integrity
  *   - Atlas hierarchy editor
  *   - DSL round-trip: canvas changes reflected in serialiser output
  */
@@ -790,73 +789,6 @@ test.describe("atlas hierarchy editor", () => {
     // Both should appear under the same "Engineering" group
     const engineeringHeaders = page.getByText("Engineering", { exact: true });
     await expect(engineeringHeaders).toBeVisible();
-  });
-});
-
-// ── theSystem PIPELINE ────────────────────────────────────────────────────────
-
-test.describe("theSystem pipeline materialization", () => {
-  test("Comprehension Protocol creates route with 6 loci", async ({ page }) => {
-    await bootstrapTutorial(page);
-    await addNode(page);
-    await editSelectedNode(page, { title: "Recursion" });
-
-    await page.getByRole("button", { name: /^System$/ }).click();
-    await page.getByRole("button", { name: "Comprehension Protocol" }).click();
-
-    await expect(page.locator("#system-session-focus")).toHaveValue("Recursion");
-    await page.locator("#system-session-title").fill("Mastering Recursion");
-    await page.locator("#system-session-outcome").fill("Explain recursion using base cases.");
-    await page.getByLabel("Locate notes").fill("Stack frames, base case, recursive call.");
-    await page.getByLabel("Represent notes").fill("Factorial example and call tree diagram.");
-    await page.getByRole("button", { name: /materialize to graph/i }).click();
-
-    await expect(page.getByText(/graph run with 7 nodes/i)).toBeVisible({ timeout: 15000 });
-
-    const lociCount = await page.evaluate(() => {
-      const store = (window as { __mp_store?: { getState: () => unknown } }).__mp_store;
-      if (!store) return 0;
-      const state = store.getState() as {
-        routes: Array<{ id: string; name: string }>;
-        loci: Array<{ routeId: string }>;
-      };
-      const route = state.routes.find((r) => r.name.includes("Mastering Recursion"));
-      if (!route) return 0;
-      return state.loci.filter((l) => l.routeId === route.id).length;
-    });
-    expect(lociCount).toBe(6);
-  });
-
-  test("materialized graph adds system_run_materialized analytics event", async ({ page }) => {
-    await bootstrapTutorial(page);
-    await addNode(page);
-    await editSelectedNode(page, { title: "Promises" });
-
-    await page.getByRole("button", { name: /^System$/ }).click();
-    await page.getByRole("button", { name: "Comprehension Protocol" }).click();
-
-    await page.locator("#system-session-title").fill("Async Promises");
-    await page.locator("#system-session-outcome").fill("Understand promise chaining.");
-    await page.getByLabel("Locate notes").fill("Resolve, reject, then, catch.");
-    await page.getByLabel("Represent notes").fill("Promise chain diagram.");
-    await page.getByRole("button", { name: /materialize to graph/i }).click();
-
-    await expect(page.getByText(/graph run with 7 nodes/i)).toBeVisible({ timeout: 15000 });
-
-    await expect
-      .poll(
-        () =>
-          page.evaluate(() => {
-            const store = (window as { __mp_store?: { getState: () => unknown } }).__mp_store;
-            if (!store) return false;
-            const events = (
-              store.getState() as { analyticsEvents: Array<{ eventType: string }> }
-            ).analyticsEvents;
-            return events.some((e) => e.eventType === "system_run_materialized");
-          }),
-        { timeout: 10000 },
-      )
-      .toBe(true);
   });
 });
 

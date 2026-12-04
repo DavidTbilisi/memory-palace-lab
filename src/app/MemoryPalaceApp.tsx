@@ -40,7 +40,6 @@ import {
 import { applyMotifScaffold } from "../canvas/applyMotifScaffold";
 import type { MotifScaffold } from "../domain/services/cast/motifTemplates";
 import { SessionSummaryModal } from "../components/SessionSummaryModal";
-import { StormSummaryModal } from "../components/StormSummaryModal";
 import { OnboardingPanel } from "../components/OnboardingPanel";
 import { buildPrimaryContextHint } from "../domain/services/contextualTips";
 import { usePalaceStore } from "../store/palaceStore";
@@ -322,7 +321,7 @@ export function MemoryPalaceApp() {
     }
   };
 
-  // Opening the Routes tab (toolbar Route, palette, System) brings the side panel back;
+  // Opening the Routes tab (toolbar Route, palette) brings the side panel back;
   // hiding the panel resets the tab so the next open can do that again.
   const routePanelOpen = usePalaceStore((s) => s.routePanelOpen);
   useEffect(() => {
@@ -765,7 +764,6 @@ export function MemoryPalaceApp() {
         onReviewAnother={() => setCurrentPage("review")}
         onBackToPalace={() => setCurrentPage("graph")}
       />
-      <StormSummaryModal />
     </div>
   );
 }

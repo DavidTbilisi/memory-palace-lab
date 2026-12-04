@@ -47,9 +47,6 @@ export function formatEventDetail(event: AnalyticsEvent): string {
   if (event.eventType === "route_created") {
     return typeof payload.name === "string" && payload.name.trim() ? payload.name : "route";
   }
-  if (event.eventType === "system_run_materialized") {
-    return typeof payload.pipelineTitle === "string" ? payload.pipelineTitle : "theSystem run";
-  }
   return typeof payload.source === "string" ? payload.source : "local event";
 }
 

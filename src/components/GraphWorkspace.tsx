@@ -12,7 +12,6 @@ import { PalaceToolbar } from "./PalaceToolbar";
 import { RightPanel } from "./RightPanel";
 import { WalkModeBar } from "./WalkModeBar";
 import { RecallMissPrompt } from "./RecallMissPrompt";
-import { StormBar } from "./StormBar";
 import type { AssessHint } from "./hooks/useAssessHint";
 
 /** Route messages fade on their own; one that offers Undo stays up longer. */
@@ -70,7 +69,6 @@ export function GraphWorkspace({
       <PalaceToolbar onHoverHintChange={onHoverHintChange} onOpenRepresent={onOpenRepresent} />
       <WalkModeBar onHoverHintChange={onHoverHintChange} />
       <RecallMissPrompt placement="walk" />
-      <StormBar />
       <ExternalChangeBanner />
       <ReEncodeBanner />
       {assessHint && currentPalace ? (
