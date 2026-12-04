@@ -112,6 +112,7 @@ import { hasLoggedConfusion, pullDistinguishersForward, type MissCause } from ".
 import { pullEventsForward } from "../domain/services/orderDrill";
 import type { InterventionKind } from "../domain/services/interventions";
 import { applyRouteSurgery, describePlan, type RouteSurgeryPlan } from "../domain/services/routeSurgery";
+import { currentEnergy, type QuitReason, type WalkEnergy } from "../domain/services/reviewHabits";
 
 const repo = getPalaceRepository();
 
@@ -164,6 +165,17 @@ export type WalkMissPrompt = {
   slot: CardKey | null;
   sessionId: string | null;
   ratedAt: string;
+};
+
+/** A walk closed before its last stop, waiting for the one-tap "why" (backlog 21). */
+export type WalkQuitPrompt = {
+  sessionId: string | null;
+  palaceId: string | null;
+  routeId: string;
+  routeName: string | null;
+  stepIndex: number;
+  routeLength: number;
+  ratedCount: number;
 };
 
 /** What the learner is told once a confusion is logged; with `offerLink`, Link and Not now. */
@@ -246,6 +258,9 @@ export type PalaceStore = {
   walkSummary: WalkSummary | null;
   walkMissPrompt: WalkMissPrompt | null;
   walkMissNotice: WalkMissNotice | null;
+  walkQuitPrompt: WalkQuitPrompt | null;
+  /** The last energy answer at a walk start; a walk asks again once it is 30 minutes old. */
+  walkEnergy: WalkEnergy | null;
   walkStepEnteredAt: string | null;
   walkRevealedAt: string | null;
   walkRevealLatencyMs: number | null;
@@ -463,6 +478,10 @@ export type PalaceStore = {
   /** Accept the offer: link the logged pair as a confusion on the canvas. */
   linkWalkMissConfusion: () => void;
   dismissWalkMiss: () => void;
+  /** Log why the last walk stopped early; null dismisses the question without logging. */
+  explainWalkQuit: (reason: QuitReason | null) => void;
+  /** Log energy 1 to 5 for the walk now starting; null skips the question for 30 minutes. */
+  rateWalkEnergy: (value: number | null) => void;
   walkNext: () => void;
   walkPrev: () => void;
   setWalkIndex: (index: number) => void;
@@ -950,6 +969,8 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
     walkSummary: null,
     walkMissPrompt: null,
     walkMissNotice: null,
+    walkQuitPrompt: null,
+    walkEnergy: null,
     walkStepEnteredAt: null,
     walkRevealedAt: null,
     walkRevealLatencyMs: null,
@@ -2052,6 +2073,7 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
         // A walk that starts or is put away leaves no question about an earlier miss.
         walkMissPrompt: walkOpen === wasOpen ? state.walkMissPrompt : null,
         walkMissNotice: walkOpen === wasOpen ? state.walkMissNotice : null,
+        walkQuitPrompt: starting ? null : state.walkQuitPrompt,
         walkStepEnteredAt: walkOpen ? state.walkStepEnteredAt : null,
         walkRevealedAt: null,
         walkRevealLatencyMs: null,
@@ -2059,6 +2081,7 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
 
       if (!walkOpen) {
         if (wasOpen && previousContext.routeId) {
+          const ratedCount = Object.values(state.walkRatingCounts).reduce((total, count) => total + count, 0);
           void recordAnalytics({
             eventType: "walk_closed",
             eventGroup: "review",
@@ -2070,6 +2093,18 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
               routeLength: previousContext.count,
               routeName: previousContext.routeName,
               nodeTitle: resolveNodeTitleForAnalytics(previousContext.nodeId),
+              ratedCount,
+            },
+          });
+          set({
+            walkQuitPrompt: {
+              sessionId: state.walkSessionId,
+              palaceId: previousContext.palaceId,
+              routeId: previousContext.routeId,
+              routeName: previousContext.routeName,
+              stepIndex: previousContext.stepIndex,
+              routeLength: previousContext.count,
+              ratedCount,
             },
           });
         }
@@ -2433,6 +2468,7 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
           slot,
           timeToRevealMs,
           timeFromRevealToRatingMs,
+          energy: currentEnergy(get().walkEnergy, ratedAt),
         },
       });
       if (isLastStep) {
@@ -2652,6 +2688,41 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
 
     dismissWalkMiss() {
       set({ walkMissPrompt: null, walkMissNotice: null });
+    },
+
+    explainWalkQuit(reason) {
+      const prompt = get().walkQuitPrompt;
+      if (!prompt) return;
+      set({ walkQuitPrompt: null });
+      if (!reason) return;
+      void recordAnalytics({
+        eventType: "walk_quit_explained",
+        eventGroup: "review",
+        sessionId: prompt.sessionId,
+        palaceId: prompt.palaceId,
+        routeId: prompt.routeId,
+        payload: {
+          reason,
+          stepIndex: prompt.stepIndex,
+          routeLength: prompt.routeLength,
+          ratedCount: prompt.ratedCount,
+          routeName: prompt.routeName,
+        },
+      });
+    },
+
+    rateWalkEnergy(value) {
+      const state = get();
+      set({ walkEnergy: { value, at: new Date().toISOString() } });
+      if (value === null) return;
+      const context = getWalkContext();
+      void recordAnalytics({
+        eventType: "walk_energy_rated",
+        eventGroup: "review",
+        sessionId: state.walkSessionId,
+        routeId: context.routeId,
+        payload: { energy: value, stepIndex: context.stepIndex, routeName: context.routeName },
+      });
     },
 
     walkNext() {

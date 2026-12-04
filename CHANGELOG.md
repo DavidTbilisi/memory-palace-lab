@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Why reviews stop
+
+- **Why did you stop?** Closing a walk before its last stop asks one question under the walk bar: Bored, Tired, Interrupted or Done for now. One tap logs the answer, with the stop you reached; the ✕ logs nothing.
+- **Energy at the start.** A walk opens with "Energy right now?" from 1 (drained) to 5 (sharp). The answer is kept for 30 minutes, so the walks after it do not ask again, and each rating in those walks records it. Skipping it logs nothing.
+- **The queue, day by day.** Once a day the app logs how many stops are in review, never reviewed, due, and more than a day late. Until now only today's schedule was kept, so a growing backlog left no trace.
+
 ### Removed
 
 - **The System page is gone.** So are its thinking pipelines, and **Run as pipeline** and **Open System** in the Library. The guides they came from are still in the Library, **Add as node** still puts a document on the canvas, and graphs and routes you made with a pipeline are ordinary nodes and routes, so they stay.

@@ -30,6 +30,21 @@ export function formatEventDetail(event: AnalyticsEvent): string {
     const misplaced = typeof payload.misplaced === "number" ? payload.misplaced : 0;
     return misplaced === 0 ? `${size} events in order` : `${misplaced} of ${size} events out of place`;
   }
+  if (event.eventType === "review_queue_snapshot") {
+    const due = typeof payload.dueStops === "number" ? payload.dueStops : 0;
+    const total = typeof payload.totalStops === "number" ? payload.totalStops : 0;
+    const late = typeof payload.dueOverOneDay === "number" ? payload.dueOverOneDay : 0;
+    return `${due} of ${total} stops due, ${late} over a day late`;
+  }
+  if (event.eventType === "walk_energy_rated") {
+    return typeof payload.energy === "number" ? `energy ${payload.energy}/5` : "energy";
+  }
+  if (event.eventType === "walk_quit_explained") {
+    const reason = typeof payload.reason === "string" ? payload.reason : "stopped";
+    const step = typeof payload.stepIndex === "number" ? payload.stepIndex + 1 : null;
+    const length = typeof payload.routeLength === "number" ? payload.routeLength : null;
+    return step && length ? `${reason} at step ${step} of ${length}` : reason;
+  }
   if (event.eventType === "walk_answer_revealed") {
     return typeof payload.timeToRevealMs === "number" ? `${payload.timeToRevealMs} ms to reveal` : "answer revealed";
   }
