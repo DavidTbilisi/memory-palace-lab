@@ -35,6 +35,23 @@ describe("buildDueQueue", () => {
     expect(queue.countByRoute.get("r1")).toBe(1);
   });
 
+  it("asks stops that came due at the same moment in their route's order, not by title", () => {
+    const at = "2026-09-03T11:00:00.000Z";
+    const deck = {
+      palace: { id: "c", name: "Cards", createdAt: NOW },
+      routes: [{ id: "r1", palaceId: "c", name: "Deck" }],
+      nodes: [
+        { id: "n1", palaceId: "c", title: "Tbilisi", content: "" },
+        { id: "n2", palaceId: "c", title: "Paris", content: "" },
+      ],
+      loci: [
+        { ...locus("second", "r1", "n2", at), orderIndex: 1 },
+        { ...locus("first", "r1", "n1", at), orderIndex: 0 },
+      ],
+    } as never;
+    expect(buildDueQueue([deck], NOW).items.map((item) => item.locusId)).toEqual(["first", "second"]);
+  });
+
   it("averages intervals across every locus, not just due ones", () => {
     const queue = buildDueQueue([palaceA, palaceB], NOW);
     expect(queue.averageInterval).toBe(3); // (3 + 5 + 1 + 2) / 4 = 2.75 → 3

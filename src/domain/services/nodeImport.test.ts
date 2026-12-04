@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseCsvNodeImport, parseMarkdownNodeImport } from "./nodeImport";
+import { parseCardImport, parseCsvNodeImport, parseMarkdownNodeImport } from "./nodeImport";
 
 describe("parseMarkdownNodeImport", () => {
   it("parses list lines that start with dash or star", () => {
@@ -32,5 +32,55 @@ describe("parseCsvNodeImport", () => {
     const result = parseCsvNodeImport("name,notes\nA,B");
     expect(result.error).toMatch(/title and content/i);
     expect(result.rows).toHaveLength(0);
+  });
+});
+
+describe("parseCardImport", () => {
+  const cards = (input: string) => parseCardImport(input).rows.map((row) => [row.cue, row.title, row.content]);
+
+  it("reads one card a line: cue, answer, note", () => {
+    expect(cards("front;back\nCapital of Georgia; Tbilisi\nCapital of France; Paris; On the Seine\nJust an answer")).toEqual([
+      ["Capital of Georgia", "Tbilisi", ""],
+      ["Capital of France", "Paris", "<p>On the Seine</p>"],
+      ["", "Just an answer", ""],
+    ]);
+  });
+
+  it("separates by the mark on more lines, so a stray semicolon does not split a comma list", () => {
+    expect(cards("a,first\nb,one; two\nc,third")[1]).toEqual(["b", "one; two", ""]);
+    expect(cards("a;first, second\nb;third, fourth")[0]).toEqual(["a", "first, second", ""]);
+  });
+
+  it("reads Anki's plain-text export without its tags", () => {
+    expect(cards("#separator:tab\n#html:true\n#tags column:3\nCapital of France\tParis\tgeo europe\n")).toEqual([
+      ["Capital of France", "Paris", ""],
+    ]);
+  });
+
+  it("leaves out the id, note type and deck columns when Anki exports them", () => {
+    const text =
+      "#separator:tab\n#html:true\n#guid column:1\n#notetype column:2\n#deck column:3\n#tags column:6\nAb3$x\tBasic\tGeo\tCapital of France\tParis\tgeo\n";
+    expect(cards(text)).toEqual([["Capital of France", "Paris", ""]]);
+  });
+
+  it("turns Anki's HTML into text, with the first line as the answer and the rest as its note", () => {
+    expect(cards("two<br>lines\t<b>A</b> &amp; B<div>more &lt;x&gt;</div>[sound:a.mp3]")).toEqual([
+      ["two lines", "A & B", "<p>more &lt;x&gt;</p>"],
+    ]);
+    expect(cards("is a < b?\tb > a")).toEqual([["is a < b?", "b > a", ""]]);
+  });
+
+  it("reads quoted fields, and a quote inside a plain one", () => {
+    expect(cards('"say ""hi"""\t"one\ttwo"\n5" pipe\tfits\nnext\tcard')).toEqual([
+      ['say "hi"', "one\ttwo", ""],
+      ['5" pipe', "fits", ""],
+      ["next", "card", ""],
+    ]);
+  });
+
+  it("counts the cards it cannot take because their answer has no text", () => {
+    expect(parseCardImport('Q1\t<img src="x.png">\nQ2\tAnswer')).toMatchObject({ skipped: 1, error: null });
+    expect(parseCardImport('Q1\t<img src="x.png">')).toMatchObject({ rows: [], skipped: 1 });
+    expect(parseCardImport('Q1\t<img src="x.png">').error).toMatch(/no cards/i);
   });
 });

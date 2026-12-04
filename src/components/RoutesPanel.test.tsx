@@ -453,4 +453,19 @@ describe("RoutesPanel", () => {
     expect(screen.getByRole("textbox", { name: "Cue for a new stop" })).toHaveFocus();
     expect(screen.getByRole("textbox", { name: "Answer for a new stop" })).toHaveValue("");
   });
+
+  it("adds no stops when the canvas has no room for every imported card", () => {
+    const createShapes = vi.fn();
+    const editor = { getCurrentPageShapeIds: () => new Set(["shape:1", "shape:2"]), options: { maxShapesPerPage: 3 }, createShapes };
+    seed({ editorRef: editor as never });
+    const cards = [
+      { cue: "a", title: "A", content: "" },
+      { cue: "b", title: "B", content: "" },
+    ];
+    const before = store().loci;
+    expect(store().importCards(null, cards)).toBe(false);
+    expect(createShapes).not.toHaveBeenCalled();
+    expect(store().routes).toHaveLength(2);
+    expect(store().loci).toBe(before);
+  });
 });

@@ -1,11 +1,15 @@
 export type ImportedNodeDraft = {
   title: string;
   content: string;
+  /** What a review asks, when the row is a card bound for a route. */
+  cue?: string;
 };
 
 export type ImportParseResult = {
   rows: ImportedNodeDraft[];
   error: string | null;
+  /** Cards left out because they have no answer text, such as an answer that is only a picture. */
+  skipped?: number;
 };
 
 function normalizeLineBreaks(input: string) {
@@ -33,7 +37,69 @@ export function parseMarkdownNodeImport(input: string): ImportParseResult {
   };
 }
 
-function parseCsvRows(input: string): string[][] {
+function escapeHtml(text: string): string {
+  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+/** Typed text as a node: its first line is the title, the rest its note, one paragraph a line. */
+export function splitCapture(text: string): { title: string; content: string } {
+  const lines = text.trim().split(/\r?\n/);
+  const title = lines[0]?.trim() ?? "";
+  const content = lines
+    .slice(1)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => `<p>${escapeHtml(line)}</p>`)
+    .join("");
+  return { title, content };
+}
+
+const ENTITIES: Record<string, string> = { "&nbsp;": " ", "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#39;": "'" };
+
+/** A field as plain text: Anki exports fields as HTML, with <br> or a <div> for a line break. */
+function plainText(field: string): string {
+  return field
+    .replace(/<br\s*\/?>|<\/?(div|p|li)\b[^>]*>/gi, "\n")
+    .replace(/<[a-z/!][^>]*>|\[sound:[^\]]*\]/gi, "")
+    .replace(/&(nbsp|amp|lt|gt|quot|#39);/g, (entity) => ENTITIES[entity] ?? entity)
+    .trim();
+}
+
+const CARD_HEADERS = new Set(["cue", "front", "question", "prompt"]);
+
+/**
+ * Cards pasted or exported as text, one a line: cue, answer and an optional note, separated by
+ * tabs, else by semicolons or commas, whichever is on more lines. A line with one field is an
+ * answer with no cue. Lines starting with # are skipped: that is how Anki writes its export
+ * settings, which also name the columns that are not part of the card (its id, note type, deck
+ * and tags). A heading row such as "front;back" is skipped too.
+ */
+export function parseCardImport(input: string): ImportParseResult {
+  const all = normalizeLineBreaks(input).split("\n");
+  const lines = all.filter((line) => !line.startsWith("#"));
+  const text = lines.join("\n");
+  if (!text.trim()) return { rows: [], error: null };
+  const notCard = new Set(all.map((line) => Number(/^#(?:guid|notetype|deck|tags) column:(\d+)/i.exec(line)?.[1]) - 1));
+  const linesWith = (mark: string) => lines.filter((line) => line.includes(mark)).length;
+  const delimiter = text.includes("\t") ? "\t" : linesWith(";") > 0 && linesWith(";") >= linesWith(",") ? ";" : ",";
+  const parsed = parseCsvRows(text, delimiter).map((fields) => fields.filter((_, index) => !notCard.has(index)));
+  if (parsed[0] && CARD_HEADERS.has((parsed[0][0] ?? "").toLowerCase())) parsed.shift();
+
+  const rows: ImportedNodeDraft[] = [];
+  for (const fields of parsed) {
+    const [cue, answer, ...notes] = fields.length === 1 ? ["", fields[0]!] : fields;
+    const { title, content } = splitCapture([plainText(answer ?? ""), ...notes.map(plainText)].join("\n"));
+    // A stop's label is one line.
+    if (title) rows.push({ cue: plainText(cue ?? "").replace(/\s+/g, " "), title, content });
+  }
+  return {
+    rows,
+    error: rows.length === 0 ? "No cards found. Write one a line: cue; answer" : null,
+    skipped: parsed.length - rows.length,
+  };
+}
+
+function parseCsvRows(input: string, delimiter = ","): string[][] {
   const rows: string[][] = [];
   const source = normalizeLineBreaks(input);
 
@@ -44,7 +110,8 @@ function parseCsvRows(input: string): string[][] {
   for (let index = 0; index < source.length; index += 1) {
     const ch = source[index];
 
-    if (ch === '"') {
+    // A quote opens a field only at its start; inside one, as in 5" pipe, it is a character.
+    if (ch === '"' && (inQuotes || currentCell.trim() === "")) {
       if (inQuotes && source[index + 1] === '"') {
         currentCell += '"';
         index += 1;
@@ -54,7 +121,7 @@ function parseCsvRows(input: string): string[][] {
       continue;
     }
 
-    if (ch === "," && !inQuotes) {
+    if (ch === delimiter && !inQuotes) {
       currentRow.push(currentCell.trim());
       currentCell = "";
       continue;

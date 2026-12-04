@@ -655,15 +655,15 @@ export function MemoryPalaceCanvas({ palaceId, editorSnapshot, viewOnly = false 
           lastSceneSnapshotRef.current = nextSnapshot;
           encodes.tracker.sceneChanged(analyticsDiff);
           queueDraftSave();
-          for (const event of analyticsDiff) {
-            void usePalaceStore.getState().recordAnalyticsEvent({
+          void usePalaceStore.getState().recordAnalyticsEvents(
+            analyticsDiff.map((event) => ({
               eventType: event.eventType,
               eventGroup: "graph",
               palaceId,
               nodeId: event.nodeId ?? null,
               payload: event.payload,
-            });
-          }
+            })),
+          );
           queueBadgeRefresh();
           recomputeAvailableTags();
         },
