@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Redraw a route from memory
+
+- **Redraw.** Beside the route picker, **Redraw** covers the palace with a blank sheet. Draw the route's stops from memory, in order; **Undo** and **Clear** fix strokes.
+- **Compare with the palace.** The sheet lifts and your drawing stays on top in amber. A panel lists the stops in route order: mark each **Right**, **Missing** or **Wrong**.
+- **Save score.** The score is right ÷ stops, shown under the walk bar and logged. Due stops are rescheduled as a review: Right counts as Good, Missing or Wrong as Again. Stops that are not due, suspended or skipped stops, and stops with their own NEDF or timeline cards, keep their schedules. **Cancel** changes nothing.
+
 ### Why reviews stop
 
 - **Why did you stop?** Closing a walk before its last stop asks one question under the walk bar: Bored, Tired, Interrupted or Done for now. One tap logs the answer, with the stop you reached; the ✕ logs nothing.

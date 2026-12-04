@@ -13,6 +13,7 @@ import { RightPanel } from "./RightPanel";
 import { WalkModeBar } from "./WalkModeBar";
 import { RecallMissPrompt } from "./RecallMissPrompt";
 import { WalkCheckIn } from "./WalkCheckIn";
+import { RedrawOverlay, RedrawResultBanner } from "./RedrawOverlay";
 import type { AssessHint } from "./hooks/useAssessHint";
 
 /** Route messages fade on their own; one that offers Undo stays up longer. */
@@ -71,6 +72,7 @@ export function GraphWorkspace({
       <WalkModeBar onHoverHintChange={onHoverHintChange} />
       <RecallMissPrompt placement="walk" />
       <WalkCheckIn />
+      <RedrawResultBanner />
       <ExternalChangeBanner />
       <ReEncodeBanner />
       {assessHint && currentPalace ? (
@@ -88,7 +90,7 @@ export function GraphWorkspace({
       ) : null}
       {currentPalace ? <NextUpCard /> : null}
       {currentPalace ? (
-        <div className="flex min-h-0 flex-1 max-md:relative">
+        <div className="relative flex min-h-0 flex-1">
           {dslPaneOpen ? (
             <>
               <div
@@ -113,6 +115,7 @@ export function GraphWorkspace({
             />
           </div>
           {comprehendActive ? <ComprehendOverlay /> : showInspector || routePanelOpen ? <RightPanel /> : null}
+          <RedrawOverlay />
         </div>
       ) : (
         <GraphEmptyState

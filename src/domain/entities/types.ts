@@ -282,7 +282,9 @@ export type AnalyticsEventType =
   /** Energy (1 to 5) given when a walk starts; asked again after 30 minutes (backlog 21). */
   | "walk_energy_rated"
   /** Why a walk was closed before its last stop: bored, tired, interrupted or done (backlog 21). */
-  | "walk_quit_explained";
+  | "walk_quit_explained"
+  /** A route redrawn from memory and marked stop by stop: right, missing or wrong (backlog 22). */
+  | "redraw_scored";
 
 export type RecallRating = "again" | "hard" | "good" | "easy";
 

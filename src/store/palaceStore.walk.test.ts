@@ -65,6 +65,8 @@ function resetWalkState(overrides: Partial<ReturnType<typeof usePalaceStore.getS
     walkRevealedSessionId: null,
     walkQuitPrompt: null,
     walkEnergy: null,
+    redraw: null,
+    redrawResult: null,
     ...overrides,
   });
 }
@@ -723,6 +725,87 @@ describe("walk check-in", () => {
     expect(eventsOf("walk_energy_rated")).toHaveLength(1);
     const good = eventsOf("walk_recall_rated").find((event) => JSON.parse(event.payloadJson).rating === "good");
     expect(JSON.parse(good!.payloadJson).energy).toBeNull();
+  });
+});
+
+// ── Redraw (backlog 22) ─────────────────────────────────────────────────────
+
+describe("redraw", () => {
+  const PAST = "2026-01-01T00:00:00.000Z";
+  const FUTURE = "2999-01-01T00:00:00.000Z";
+  const scheduled = (nextReviewAt: string) => ({ interval: 3, easeFactor: 2.5, repetitions: 2, nextReviewAt, lastReviewedAt: PAST });
+
+  it("does not start while a walk is open", () => {
+    usePalaceStore.getState().setWalkOpen(true);
+    usePalaceStore.getState().startRedraw("route-a");
+    expect(usePalaceStore.getState().redraw).toBeNull();
+  });
+
+  it("marks only after comparing, saves only when every stop is marked, and reschedules due stops", async () => {
+    resetWalkState({
+      loci: [
+        { ...loci[0]!, ...scheduled(PAST) },
+        { ...loci[1]!, ...scheduled(PAST) },
+        { ...loci[2]!, ...scheduled(FUTURE) },
+        loci[3]!,
+      ],
+    });
+    const store = usePalaceStore.getState;
+    store().startRedraw("route-a");
+    store().markRedrawStop("l1", "right");
+    expect(store().redraw?.marks).toEqual({});
+
+    store().compareRedraw(4);
+    store().markRedrawStop("l1", "right");
+    store().markRedrawStop("l2", "missing");
+    store().saveRedraw();
+    expect(store().redraw).not.toBeNull(); // l3 is still unmarked
+
+    store().markRedrawStop("l3", "right");
+    store().saveRedraw();
+    expect(store().redraw).toBeNull();
+    expect(store().redrawResult).toEqual({ routeName: "Route A", right: 2, stops: 3, scorePct: 67, rescheduled: 2 });
+
+    const byId = new Map(store().loci.map((locus) => [locus.id, locus]));
+    expect(byId.get("l1")!.interval).toBeGreaterThan(3); // Good grows the interval
+    expect(byId.get("l2")!.interval).toBe(1); // Again resets it
+    expect(byId.get("l3")!.nextReviewAt).toBe(FUTURE); // not due: left alone
+
+    await vi.waitFor(() =>
+      expect(store().analyticsEvents.filter((event) => event.eventType === "redraw_scored")).toHaveLength(1),
+    );
+    const payload = JSON.parse(store().analyticsEvents.find((event) => event.eventType === "redraw_scored")!.payloadJson);
+    expect(payload).toMatchObject({ stops: 3, right: 2, missing: 1, wrong: 0, scorePct: 67, strokes: 4, rescheduled: 2 });
+    expect(payload.marks.map((entry: { mark: string }) => entry.mark)).toEqual(["right", "missing", "right"]);
+  });
+
+  it("leaves a suspended or skipped stop's schedule alone", () => {
+    const held = [
+      { ...loci[0]!, ...scheduled(PAST), suspended: true },
+      { ...loci[1]!, ...scheduled(PAST), buriedUntil: FUTURE },
+      { ...loci[2]!, ...scheduled(PAST) },
+    ];
+    resetWalkState({ loci: held });
+    const store = usePalaceStore.getState;
+    store().startRedraw("route-a");
+    store().compareRedraw(1);
+    for (const id of ["l1", "l2", "l3"]) store().markRedrawStop(id, "right");
+    store().saveRedraw();
+    expect(store().redrawResult?.rescheduled).toBe(1);
+    expect(store().loci.slice(0, 2)).toEqual(held.slice(0, 2));
+  });
+
+  it("cancelling logs nothing and leaves schedules alone", async () => {
+    const store = usePalaceStore.getState;
+    const before = store().loci;
+    store().startRedraw("route-a");
+    store().compareRedraw(0);
+    store().markRedrawStop("l1", "wrong");
+    store().cancelRedraw();
+    expect(store().redraw).toBeNull();
+    expect(store().loci).toBe(before);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(store().analyticsEvents.filter((event) => event.eventType === "redraw_scored")).toHaveLength(0);
   });
 });
 

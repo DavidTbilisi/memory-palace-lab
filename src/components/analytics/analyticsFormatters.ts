@@ -45,6 +45,11 @@ export function formatEventDetail(event: AnalyticsEvent): string {
     const length = typeof payload.routeLength === "number" ? payload.routeLength : null;
     return step && length ? `${reason} at step ${step} of ${length}` : reason;
   }
+  if (event.eventType === "redraw_scored") {
+    const right = typeof payload.right === "number" ? payload.right : 0;
+    const stops = typeof payload.stops === "number" ? payload.stops : 0;
+    return `redrawn: ${right} of ${stops} right`;
+  }
   if (event.eventType === "walk_answer_revealed") {
     return typeof payload.timeToRevealMs === "number" ? `${payload.timeToRevealMs} ms to reveal` : "answer revealed";
   }

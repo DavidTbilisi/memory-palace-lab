@@ -67,6 +67,7 @@ import {
   normalizeNedf,
   cardNodeOf,
   rateStopCard,
+  dueStopCards,
   type CardNode,
   stopNextReviewAt,
   walkCardFor,
@@ -113,6 +114,8 @@ import { pullEventsForward } from "../domain/services/orderDrill";
 import type { InterventionKind } from "../domain/services/interventions";
 import { applyRouteSurgery, describePlan, type RouteSurgeryPlan } from "../domain/services/routeSurgery";
 import { currentEnergy, type QuitReason, type WalkEnergy } from "../domain/services/reviewHabits";
+import { REDRAW_RATING, scoreRedraw, type RedrawMark } from "../domain/services/redraw";
+import { isRouteInReview } from "../domain/services/dueQueue";
 
 const repo = getPalaceRepository();
 
@@ -177,6 +180,20 @@ export type WalkQuitPrompt = {
   routeLength: number;
   ratedCount: number;
 };
+
+/** A route being redrawn from memory (backlog 22): drawing until `comparedAt`, then marking. */
+export type RedrawSession = {
+  palaceId: string;
+  routeId: string;
+  routeName: string;
+  startedAt: string;
+  comparedAt: string | null;
+  strokes: number;
+  /** By locus id. */
+  marks: Record<string, RedrawMark>;
+};
+
+export type RedrawResult = { routeName: string; right: number; stops: number; scorePct: number; rescheduled: number };
 
 /** What the learner is told once a confusion is logged; with `offerLink`, Link and Not now. */
 export type WalkMissNotice = {
@@ -259,6 +276,8 @@ export type PalaceStore = {
   walkMissPrompt: WalkMissPrompt | null;
   walkMissNotice: WalkMissNotice | null;
   walkQuitPrompt: WalkQuitPrompt | null;
+  redraw: RedrawSession | null;
+  redrawResult: RedrawResult | null;
   /** The last energy answer at a walk start; a walk asks again once it is 30 minutes old. */
   walkEnergy: WalkEnergy | null;
   walkStepEnteredAt: string | null;
@@ -482,6 +501,15 @@ export type PalaceStore = {
   explainWalkQuit: (reason: QuitReason | null) => void;
   /** Log energy 1 to 5 for the walk now starting; null skips the question for 30 minutes. */
   rateWalkEnergy: (value: number | null) => void;
+  /** Cover the palace and start drawing a route from memory. Not while a walk is open. */
+  startRedraw: (routeId: string) => void;
+  /** Lift the cover: the drawing stays on top of the palace for marking. */
+  compareRedraw: (strokes: number) => void;
+  markRedrawStop: (locusId: string, mark: RedrawMark) => void;
+  /** Log the score and reschedule the due stops that have no cards of their own. */
+  saveRedraw: () => void;
+  cancelRedraw: () => void;
+  dismissRedrawResult: () => void;
   walkNext: () => void;
   walkPrev: () => void;
   setWalkIndex: (index: number) => void;
@@ -971,6 +999,8 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
     walkMissNotice: null,
     walkQuitPrompt: null,
     walkEnergy: null,
+    redraw: null,
+    redrawResult: null,
     walkStepEnteredAt: null,
     walkRevealedAt: null,
     walkRevealLatencyMs: null,
@@ -2709,6 +2739,92 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
           routeName: prompt.routeName,
         },
       });
+    },
+
+    startRedraw(routeId) {
+      const { currentPalace, routes, walkOpen } = get();
+      const route = routes.find((candidate) => candidate.id === routeId);
+      if (!currentPalace || !route || walkOpen) return;
+      set({
+        redraw: {
+          palaceId: currentPalace.id,
+          routeId,
+          routeName: route.name,
+          startedAt: new Date().toISOString(),
+          comparedAt: null,
+          strokes: 0,
+          marks: {},
+        },
+        redrawResult: null,
+      });
+    },
+
+    compareRedraw(strokes) {
+      const redraw = get().redraw;
+      if (!redraw || redraw.comparedAt) return;
+      set({ redraw: { ...redraw, comparedAt: new Date().toISOString(), strokes } });
+    },
+
+    markRedrawStop(locusId, mark) {
+      const redraw = get().redraw;
+      if (!redraw?.comparedAt) return;
+      set({ redraw: { ...redraw, marks: { ...redraw.marks, [locusId]: mark } } });
+    },
+
+    saveRedraw() {
+      const { redraw, loci, routes, currentPalace } = get();
+      if (!redraw?.comparedAt) return;
+      if (currentPalace?.id !== redraw.palaceId) {
+        set({ redraw: null });
+        return;
+      }
+      const stops = walkOrderedLoci(loci.filter((locus) => locus.routeId === redraw.routeId), "forward");
+      const score = scoreRedraw(stops.map((locus) => locus.id), redraw.marks);
+      if (score.unmarked > 0) return;
+      const now = new Date().toISOString();
+      const inReview = isRouteInReview(routes.find((route) => route.id === redraw.routeId));
+      let rescheduled = 0;
+      const nextLoci = loci.map((locus) => {
+        const mark = locus.routeId === redraw.routeId ? redraw.marks[locus.id] : undefined;
+        if (!mark || !inReview) return locus;
+        // A redraw recalls the stop as a whole, so a stop with its own cards keeps their schedules.
+        const [due] = dueStopCards(locus, cardNodeOfNode(locus.nodeId), now);
+        if (!due || due.slot !== null) return locus;
+        rescheduled += 1;
+        return rateStopCard(locus, null, REDRAW_RATING[mark], now);
+      });
+      set({
+        loci: nextLoci,
+        redraw: null,
+        redrawResult: { routeName: redraw.routeName, right: score.right, stops: score.stops, scorePct: score.scorePct, rescheduled },
+      });
+      if (rescheduled > 0) scheduleDraftSave();
+      void recordAnalytics({
+        eventType: "redraw_scored",
+        eventGroup: "review",
+        palaceId: redraw.palaceId,
+        routeId: redraw.routeId,
+        payload: {
+          routeName: redraw.routeName,
+          stops: score.stops,
+          right: score.right,
+          missing: score.missing,
+          wrong: score.wrong,
+          scorePct: score.scorePct,
+          drawMs: Date.parse(redraw.comparedAt) - Date.parse(redraw.startedAt),
+          strokes: redraw.strokes,
+          rescheduled,
+          marks: stops.map((locus) => ({ nodeId: locus.nodeId, mark: redraw.marks[locus.id] })),
+        },
+      });
+    },
+
+    cancelRedraw() {
+      set({ redraw: null });
+    },
+
+    dismissRedrawResult() {
+      set({ redrawResult: null });
     },
 
     rateWalkEnergy(value) {
