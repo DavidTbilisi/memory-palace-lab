@@ -811,7 +811,7 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
     return nodes.find((node) => node.id === nodeId)?.title ?? null;
   };
 
-  /** What decides a node's cards (its NEDF slots, and whether it is a timeline event), read from its shape so edits count before the next save. */
+  /** What decides a node's cards (`CardNode`), read from its shape so edits count before the next save. */
   const cardNodeOfNode = (nodeId: string | null): CardNode => {
     if (!nodeId) return null;
     const { editorRef, nodes } = get();
@@ -821,7 +821,12 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
         if (!isMemoryNodeShape(shape)) continue;
         const meta = (shape.meta ?? {}) as MemoryPalaceMeta;
         if (meta.mpNodeId === nodeId) {
-          return cardNodeOf({ nedf: normalizeNedf(meta.mpNedf), storeRole: meta.mpStoreRole ?? null, address: meta.mpAddress ?? null });
+          return cardNodeOf({
+            title: resolveMemoryNodeTitle(shape),
+            nedf: normalizeNedf(meta.mpNedf),
+            storeRole: meta.mpStoreRole ?? null,
+            address: meta.mpAddress ?? null,
+          });
         }
       }
     }

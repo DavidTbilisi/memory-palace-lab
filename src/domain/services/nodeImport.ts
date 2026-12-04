@@ -1,3 +1,5 @@
+import { clozeCards } from "./cloze";
+
 export type ImportedNodeDraft = {
   title: string;
   content: string;
@@ -69,8 +71,8 @@ const CARD_HEADERS = new Set(["cue", "front", "question", "prompt"]);
 
 /**
  * Cards pasted or exported as text, one a line: cue, answer and an optional note, separated by
- * tabs, else by semicolons or commas, whichever is on more lines. A line with one field is an
- * answer with no cue. Lines starting with # are skipped: that is how Anki writes its export
+ * tabs, else by semicolons or commas, whichever is on more lines (a cloze sentence keeps its commas). A line with one field is an
+ * answer with no cue, and a line that starts with a cloze sentence is that sentence and its note. Lines starting with # are skipped: that is how Anki writes its export
  * settings, which also name the columns that are not part of the card (its id, note type, deck
  * and tags). A heading row such as "front;back" is skipped too.
  */
@@ -81,13 +83,16 @@ export function parseCardImport(input: string): ImportParseResult {
   if (!text.trim()) return { rows: [], error: null };
   const notCard = new Set(all.map((line) => Number(/^#(?:guid|notetype|deck|tags) column:(\d+)/i.exec(line)?.[1]) - 1));
   const linesWith = (mark: string) => lines.filter((line) => line.includes(mark)).length;
-  const delimiter = text.includes("\t") ? "\t" : linesWith(";") > 0 && linesWith(";") >= linesWith(",") ? ";" : ",";
+  const delimiter = text.includes("\t") ? "\t" : linesWith(";") > 0 && linesWith(";") >= linesWith(",") ? ";" : clozeCards(text).length > 0 ? "\t" : ",";
   const parsed = parseCsvRows(text, delimiter).map((fields) => fields.filter((_, index) => !notCard.has(index)));
   if (parsed[0] && CARD_HEADERS.has((parsed[0][0] ?? "").toLowerCase())) parsed.shift();
 
   const rows: ImportedNodeDraft[] = [];
   for (const fields of parsed) {
-    const [cue, answer, ...notes] = fields.length === 1 ? ["", fields[0]!] : fields;
+    const sentence = plainText(fields[0] ?? "").replace(/\s+/g, " ");
+    // A cloze note is its own question and answer; its other fields are the note.
+    const [cue, answer, ...notes] =
+      clozeCards(sentence).length > 0 ? ["", escapeHtml(sentence), ...fields.slice(1)] : fields.length === 1 ? ["", fields[0]!] : fields;
     const { title, content } = splitCapture([plainText(answer ?? ""), ...notes.map(plainText)].join("\n"));
     // A stop's label is one line.
     if (title) rows.push({ cue: plainText(cue ?? "").replace(/\s+/g, " "), title, content });

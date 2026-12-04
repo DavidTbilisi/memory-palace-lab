@@ -52,4 +52,13 @@ describe("DSL round-trip", () => {
     expect(second.nodes[1]!.imageUrl).toBe("https://img.example/sunset.jpg");
     expect(second.nodes[2]!.imageUrl).toBeNull();
   });
+
+  it("keeps the marks of a cloze title", () => {
+    const title = "{{c1::Tbilisi}} is the capital of {{c2::Georgia::country}}";
+    const { snapshot: first } = parseDsl("Plain\n");
+    const text = serializeDsl(dslToPalaceSnapshot({ ...first, nodes: [{ ...first.nodes[0]!, title }] }));
+    const { snapshot, diagnostics } = parseDsl(text);
+    expect(diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    expect(snapshot.nodes.map((node) => node.title)).toEqual([title]);
+  });
 });

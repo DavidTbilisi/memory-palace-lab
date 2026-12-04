@@ -1,8 +1,8 @@
 import {
-  CARD_KEYS,
   NEDF_SLOTS,
   TIMELINE_CARDS,
   type CardKey,
+  type ClozeCard,
   type Locus,
   type MemoryNode,
   type NedfEncoding,
@@ -11,6 +11,7 @@ import {
   type SlotSchedule,
   type TimelineCard,
 } from "../entities/types";
+import { clozeCards, isClozeCard, withoutClozeMarks } from "./cloze";
 import { discriminationChoices } from "./confusion";
 import { applySm2Schedule, isStopHeld, learningFields, normalizeLocusSchedule } from "./spacedRepetition";
 import { parseTimelineDate } from "./timeline";
@@ -30,42 +31,54 @@ export const NEDF_SLOT_OPERATIONS: Record<NedfSlot, string> = {
   failure: "Diagnosis",
 };
 
-export const CARD_LABELS: Record<CardKey, string> = {
+const CARD_LABELS: Record<Exclude<CardKey, ClozeCard>, string> = {
   ...NEDF_SLOT_LABELS,
   eventToDate: "Event → date",
   dateToEvent: "Date → event",
 };
 
-/** The memory operation each card drills; a timeline's two directions are both recall. */
-export const CARD_OPERATIONS: Record<CardKey, string> = {
+const CARD_OPERATIONS: Record<Exclude<CardKey, ClozeCard>, string> = {
   ...NEDF_SLOT_OPERATIONS,
   eventToDate: "Dating",
   dateToEvent: "Recall",
 };
+
+export function cardLabel(card: CardKey): string {
+  return isClozeCard(card) ? `Cloze ${card.slice("cloze".length)}` : CARD_LABELS[card];
+}
+
+/** The memory operation each card drills; a timeline's two directions are both recall. */
+export function cardOperation(card: CardKey): string {
+  return isClozeCard(card) ? "Cloze" : CARD_OPERATIONS[card];
+}
+
+export function isCardKey(value: unknown): value is CardKey {
+  return typeof value === "string" && (Object.keys(CARD_LABELS).includes(value) || isClozeCard(value));
+}
 
 export function isTimelineCard(card: CardKey | null | undefined): card is TimelineCard {
   return !!card && (TIMELINE_CARDS as readonly string[]).includes(card);
 }
 
 /**
- * What decides which cards a node reviews: its NEDF slots, and whether it is a dated timeline
- * event. Null for a node that cannot be found, which reviews on its stop's own schedule.
+ * What decides which cards a node reviews: its NEDF slots, whether it is a dated timeline event,
+ * and the cloze blanks in its title. Null for a node that cannot be found, which reviews on its stop's own schedule.
  */
-export type CardNode = { nedf?: NedfEncoding | null; timelineEvent?: boolean } | null | undefined;
+export type CardNode = { nedf?: NedfEncoding | null; timelineEvent?: boolean; cloze?: ClozeCard[] } | null | undefined;
 
 /** A timeline event whose address still reads as a date reviews in both directions. */
 export function isDatedTimelineEvent(node: Pick<MemoryNode, "storeRole" | "address">): boolean {
   return node.storeRole === "event" && !!parseTimelineDate(node.address ?? "");
 }
 
-export function cardNodeOf(node: Pick<MemoryNode, "nedf" | "storeRole" | "address"> | null | undefined): CardNode {
+export function cardNodeOf(node: Pick<MemoryNode, "title" | "nedf" | "storeRole" | "address"> | null | undefined): CardNode {
   if (!node) return null;
-  return { nedf: node.nedf ?? null, timelineEvent: isDatedTimelineEvent(node) };
+  return { nedf: node.nedf ?? null, timelineEvent: isDatedTimelineEvent(node), cloze: clozeCards(node.title) };
 }
 
-/** The cards a node reviews, in order: its filled NEDF slots, then a timeline event's two directions. */
+/** The cards a node reviews, in order: its filled NEDF slots, a timeline event's two directions, its cloze blanks. */
 export function nodeCards(node: CardNode): CardKey[] {
-  return [...filledNedfSlots(node?.nedf), ...(node?.timelineEvent ? TIMELINE_CARDS : [])];
+  return [...filledNedfSlots(node?.nedf), ...(node?.timelineEvent ? TIMELINE_CARDS : []), ...(node?.cloze ?? [])];
 }
 
 function text(value: unknown): string | undefined {
@@ -245,9 +258,8 @@ export function decodeSlotSchedules(value: unknown): Locus["slotSchedules"] {
   if (!value || typeof value !== "object") return undefined;
   const raw = value as Record<string, unknown>;
   const schedules: Partial<Record<CardKey, SlotSchedule>> = {};
-  for (const slot of CARD_KEYS) {
-    const entry = raw[slot];
-    if (isSlotSchedule(entry)) {
+  for (const [slot, entry] of Object.entries(raw)) {
+    if (isCardKey(slot) && isSlotSchedule(entry)) {
       const { interval, easeFactor, repetitions, nextReviewAt, lastReviewedAt } = entry;
       schedules[slot] = { interval, easeFactor, repetitions, nextReviewAt, lastReviewedAt, ...learningFields(entry) };
     }
@@ -272,8 +284,8 @@ export interface NedfCardText {
  * the card cannot say what the concept is being told apart from.
  */
 export function nedfCardText(slot: NedfSlot, nedf: NedfEncoding, title: string, neighbour?: string): NedfCardText {
-  const name = title.trim() || "Untitled node";
-  const other = neighbour?.trim();
+  const name = withoutClozeMarks(title).trim() || "Untitled node";
+  const other = neighbour && withoutClozeMarks(neighbour).trim();
   switch (slot) {
     case "nameHook": {
       const details = [
@@ -325,7 +337,7 @@ export type TimelineCardEvent = { title: string; date: string; dateImage: string
  * happened; Date → event shows the date, with the learner's image for it, and asks what happened.
  */
 export function timelineCardText(card: TimelineCard, event: TimelineCardEvent): NedfCardText {
-  const name = event.title.trim() || "Untitled event";
+  const name = withoutClozeMarks(event.title).trim() || "Untitled event";
   const date = event.dateImage ? `${event.date} · ${event.dateImage}` : event.date;
   if (card === "eventToDate") {
     return {

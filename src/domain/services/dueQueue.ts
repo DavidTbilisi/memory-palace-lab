@@ -11,7 +11,7 @@ export type CardLookup = (nodeId: string) => CardNode;
 const NO_CARDS: CardLookup = () => null;
 
 /** A lookup over a snapshot's nodes. */
-export function cardLookup(nodes: readonly Pick<MemoryNode, "id" | "nedf" | "storeRole" | "address">[]): CardLookup {
+export function cardLookup(nodes: readonly Pick<MemoryNode, "id" | "title" | "nedf" | "storeRole" | "address">[]): CardLookup {
   const byId = new Map(nodes.map((node) => [node.id, cardNodeOf(node)]));
   return (nodeId) => byId.get(nodeId);
 }

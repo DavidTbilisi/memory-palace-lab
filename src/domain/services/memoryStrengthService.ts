@@ -1,9 +1,9 @@
-import { CARD_KEYS, type AnalyticsEvent, type CardKey, type Locus, type RecallRating } from "../entities/types";
+import { type AnalyticsEvent, type CardKey, type Locus, type RecallRating } from "../entities/types";
 import { parseAnalyticsPayload } from "./analyticsService";
 import { hasConfusionLink } from "./confusion";
 import { readLoggedConfusion, unorderedPairKey } from "./confusionReview";
 import { buildDueQueue, isRouteInReview, cardLookup, reviewedLoci, type DueQueueSnapshot } from "./dueQueue";
-import { dueStopCards, isSlotFilled, stopCards, type StopCard } from "./nedf";
+import { dueStopCards, isCardKey, isSlotFilled, stopCards, type StopCard } from "./nedf";
 
 /**
  * Memory strength (backlog 04): which stops are weak, how healthy each palace
@@ -208,10 +208,6 @@ function coerceRecallRating(value: unknown): RecallRating | null {
   return value === "again" || value === "hard" || value === "good" || value === "easy" ? value : null;
 }
 
-function coerceSlot(value: unknown): CardKey | null {
-  return typeof value === "string" && (CARD_KEYS as readonly string[]).includes(value) ? (value as CardKey) : null;
-}
-
 /** Every walk rating, with the stop and slot it was for. */
 export function walkRatings(events: readonly AnalyticsEvent[]): WalkRating[] {
   const ratings: WalkRating[] = [];
@@ -225,7 +221,7 @@ export function walkRatings(events: readonly AnalyticsEvent[]): WalkRating[] {
       event,
       rating,
       locusId: typeof payload.locusId === "string" ? payload.locusId : null,
-      slot: coerceSlot(payload.slot),
+      slot: isCardKey(payload.slot) ? payload.slot : null,
       timeToRevealMs: typeof reveal === "number" && Number.isFinite(reveal) && reveal >= 0 ? reveal : null,
     });
   }
