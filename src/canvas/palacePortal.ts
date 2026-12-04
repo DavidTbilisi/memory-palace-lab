@@ -1,4 +1,4 @@
-import type { MemoryNode, MemoryNodeKind, PalacePortalRef } from "../domain/entities/types";
+import type { MemoryNodeKind, PalacePortalRef } from "../domain/entities/types";
 import type { MemoryPalaceMeta } from "./memoryMeta";
 
 function withDefinedMetaFields(meta: MemoryPalaceMeta): MemoryPalaceMeta {
@@ -78,12 +78,4 @@ export function portalDescriptor(portal: PalacePortalRef | null | undefined) {
   const palace = portal.targetPalaceName?.trim() || "Linked palace";
   const route = portal.targetRouteName?.trim();
   return route ? `${palace} / ${route}` : palace;
-}
-
-export function memoryNodeFromMeta(meta: MemoryPalaceMeta, title: string): Pick<MemoryNode, "kind" | "portal" | "title"> {
-  return {
-    kind: nodeKindFromMeta(meta),
-    portal: portalRefFromMeta(meta),
-    title,
-  };
 }

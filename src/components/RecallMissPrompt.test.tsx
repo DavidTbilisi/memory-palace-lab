@@ -28,7 +28,6 @@ const prompt: WalkMissPrompt = {
   slot: "distinguisher",
   sessionId: "s1",
   ratedAt: "2026-09-29T10:00:00.000Z",
-  phase: "siege",
 };
 
 const explainWalkMiss = vi.fn(async () => undefined);

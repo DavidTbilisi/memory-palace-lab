@@ -50,7 +50,7 @@ const snapshots: DueQueueSnapshot[] = [
   },
 ];
 
-const rating = (nodeId: string, locusId: string, daysAgo: number, value: string, phase?: string): AnalyticsEvent =>
+const rating = (nodeId: string, locusId: string, daysAgo: number, value: string): AnalyticsEvent =>
   createAnalyticsEvent({
     eventType: "walk_recall_rated",
     eventGroup: "review",
@@ -59,7 +59,7 @@ const rating = (nodeId: string, locusId: string, daysAgo: number, value: string,
     routeId: "r1",
     nodeId,
     createdAt: ago(daysAgo),
-    payload: { rating: value, locusId, timeToRevealMs: 15_000, ...(phase ? { phase } : {}) },
+    payload: { rating: value, locusId, timeToRevealMs: 15_000 },
   });
 
 function mockStore(analyticsEvents: AnalyticsEvent[]) {
@@ -82,7 +82,7 @@ describe("MemoryStrengthPanel", () => {
   });
 
   it("ranks the weak stop first, flags the fragile route, shows the trend, and starts reviews", async () => {
-    // Earlier days recalled well, recent days failed: decaying. A Storm "easy" today changes nothing.
+    // Earlier days recalled well, recent days failed: decaying.
     mockStore([
       rating("n-sem", "l-sem", 6, "easy"),
       rating("n-sem", "l-sem", 5, "easy"),
@@ -90,7 +90,6 @@ describe("MemoryStrengthPanel", () => {
       rating("n-mutex", "l-mutex", 2, "again"),
       rating("n-mutex", "l-mutex", 1, "again"),
       rating("n-mutex", "l-mutex", 0, "hard"),
-      rating("n-mutex", "l-mutex", 0, "easy", "storm"),
     ]);
     const user = userEvent.setup();
     render(<MemoryStrengthPanel />);
@@ -138,7 +137,7 @@ describe("MemoryStrengthPanel", () => {
   });
 
   it("shows empty states without review history", () => {
-    mockStore([rating("n-mutex", "l-mutex", 0, "good", "storm")]);
+    mockStore([]);
     vi.mocked(useDueQueue).mockReturnValue({ snapshots: [] } as never);
     render(<MemoryStrengthPanel />);
     expect(screen.getByTestId("strength-no-history")).toHaveTextContent("No review history yet");

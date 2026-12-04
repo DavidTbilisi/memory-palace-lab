@@ -209,11 +209,3 @@ export function formatGap(fromIso: string, toIso: string): string {
   if (days < 30) return `${days}d`;
   return days < 365 ? `${Math.round(days / 30)}mo` : `${Math.round(days / 365)}y`;
 }
-
-export function dueLoci(loci: Locus[], nowIso = new Date().toISOString()) {
-  const nowMs = Date.parse(nowIso);
-  return loci.filter((locus) => {
-    const next = normalizeLocusSchedule(locus, nowIso).nextReviewAt;
-    return typeof next === "string" && Date.parse(next) <= nowMs;
-  });
-}

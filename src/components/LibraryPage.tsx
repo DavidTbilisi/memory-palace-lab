@@ -29,7 +29,6 @@ import { GLOSSARY } from "../domain/glossary";
 import { requestNavigation } from "../app/navigationEvents";
 import { createGeoMemoryNode } from "../canvas/createMemoryShapes";
 import { measureCanvas } from "../canvas/routeCanvas";
-import { buildPipelineTemplateFromDoc } from "../system/pipelineFromDoc";
 import { usePalaceStore } from "../store/palaceStore";
 import type { TLShapeId } from "@tldraw/tlschema";
 import { loadAllWikiBodies } from "../content/wikiLibrary";
@@ -54,7 +53,6 @@ export type LibraryTarget = {
 type Props = {
   target: LibraryTarget | null;
   onOpenPalaceWorkspace: () => void;
-  onOpenSystem: () => void;
   onOpenCommandPalette: () => void;
 };
 
@@ -267,12 +265,10 @@ function ShortcutsView() {
 export function LibraryPage({
   target,
   onOpenPalaceWorkspace,
-  onOpenSystem,
   onOpenCommandPalette,
 }: Props) {
   const currentPalace = usePalaceStore((s) => s.currentPalace);
   const editorRef = usePalaceStore((s) => s.editorRef);
-  const setSystemDraftTemplate = usePalaceStore((s) => s.setSystemDraftTemplate);
   const [index, setIndex] = useState<LibraryEntry[]>([]);
   const [loadingIndex, setLoadingIndex] = useState(true);
   const [section, setSection] = useState<LibrarySection>(
@@ -493,18 +489,6 @@ export function LibraryPage({
           editorRef.zoomToSelectionIfOffscreen(96, { animation: { duration: 240 } });
         });
       },
-      onRunAsPipeline: () => {
-        if (body === null) return;
-        setSystemDraftTemplate(
-          buildPipelineTemplateFromDoc({
-            slug: selectedEntry.slug,
-            title: selectedEntry.title,
-            summary: selectedEntry.summary,
-            body,
-          }),
-        );
-        requestNavigation("system");
-      },
     };
     return (
       <DocReader
@@ -566,9 +550,6 @@ export function LibraryPage({
             >
               <Compass className="h-4 w-4" />
               Open palace workspace
-            </Button>
-            <Button type="button" variant="outline" onClick={onOpenSystem}>
-              Open System
             </Button>
             <Button
               type="button"

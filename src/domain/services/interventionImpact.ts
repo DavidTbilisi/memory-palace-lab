@@ -1,10 +1,10 @@
 import type { AnalyticsEvent } from "../entities/types";
 import { parseAnalyticsPayload } from "./analyticsService";
-import { siegeRatings } from "./memoryStrengthService";
+import { walkRatings } from "./memoryStrengthService";
 
 /**
  * Whether an intervention helped (backlog 19, PR 2): recall on what it touched, before it and
- * after it. Recall is the share of Siege ratings that were Good or Easy.
+ * after it. Recall is the share of ratings that were Good or Easy.
  *
  * Pure: no React, no store.
  */
@@ -39,7 +39,7 @@ function tally(ratings: readonly { rating: string }[]): RecallTally {
  * routes) over the last `IMPACT_WINDOW` ratings before it and the first `IMPACT_WINDOW` after.
  */
 export function measureInterventions(events: readonly AnalyticsEvent[]): InterventionImpact[] {
-  const ratings = siegeRatings(events)
+  const ratings = walkRatings(events)
     .map((entry) => ({ entry, at: Date.parse(entry.event.createdAt) }))
     .sort((a, b) => a.at - b.at);
   const impacts: InterventionImpact[] = [];

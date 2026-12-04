@@ -29,9 +29,8 @@ The Palace DSL is a minimal line-oriented text format for describing a memory pa
 8. [Query Language](#query-language)
 9. [Comments](#comments)
 10. [Diagnostic System](#diagnostic-system)
-11. [Canonical AST](#canonical-ast)
-12. [Normalization and Canonical Hash](#normalization-and-canonical-hash)
-13. [Related Files](#related-files)
+11. [Normalization and Canonical Hash](#normalization-and-canonical-hash)
+12. [Related Files](#related-files)
 
 ---
 
@@ -670,59 +669,6 @@ Currently emitted by:
 
 ---
 
-## Canonical AST
-
-After parsing, the result can be converted to a canonical, implementation-neutral `Document` AST via `toAst()`:
-
-```typescript
-import { parseDsl } from "./parser";
-import { toAst } from "./toAst";
-
-const result = parseDsl(source, { file: "mechanics.dsl", sourceText: source });
-const doc = toAst(result, { file: "mechanics.dsl", sourceText: source });
-```
-
-### Document root
-
-```typescript
-interface Document {
-  type: "Document";
-  version: "2.0";
-  source: SourceInfo;
-  imports: AstImportDeclaration[];
-  aliases: AstAliasDeclaration[];
-  palace: AstPalaceDeclaration | null;
-  nodes: AstNodeDeclaration[];
-  routes: AstRouteDeclaration[];
-  queries: AstQueryDeclaration[];
-  diagnostics: AstDiagnostic[];
-  metadata: DocumentMetadata;  // normalizedAt + canonicalHash, null before normalization
-}
-```
-
-All positions in the AST are 1-indexed `{ file, line, column, length }`. The Document is fully JSON-serializable without data loss.
-
-### Key node shape
-
-```typescript
-interface AstNodeDeclaration {
-  type: "NodeDeclaration";
-  id: string | null;            // explicit [id], or null
-  implicitId: string;           // always-set: explicit id or title-derived slug
-  title: string;
-  normalizedTitle: string;      // lowercased, whitespace-collapsed
-  body: AstBodyLine[];          // parsed body with inline ref segments
-  tags: string[];
-  structuredTags: AstStructuredTag[];
-  edges: AstEdgeDeclaration[];
-  portal: { ... } | null;
-  kind: "memory" | "portal";
-  source: SourcePosition;
-}
-```
-
----
-
 ## Normalization and Canonical Hash
 
 The async `normalize()` pass produces a deterministic, stable representation of a snapshot:
@@ -762,17 +708,6 @@ a3f2...c9d1   (64 hex chars)
 
 Running `normalize()` twice on the output of the first pass produces the same `snapshot`, `normalizedAt` (new timestamp), and `canonicalHash` (identical).
 
-### Using normalized metadata in the AST
-
-After normalization, feed the result into `toAst()` with the metadata:
-
-```typescript
-const { snapshot, normalizedAt, canonicalHash } = await normalize(parseResult.snapshot);
-const doc = toAst({ snapshot, diagnostics: parseResult.diagnostics }, options);
-// doc.metadata.normalizedAt and doc.metadata.canonicalHash are populated
-// by the caller after merging — or use toAst on the normalized snapshot directly.
-```
-
 ---
 
 ## Related Files
@@ -782,10 +717,7 @@ const doc = toAst({ snapshot, diagnostics: parseResult.diagnostics }, options);
 | `src/domain/services/palaceDsl/parser.ts` | FSM-based parser, produces `DslParseResult` |
 | `src/domain/services/palaceDsl/types.ts` | All DSL types: `DslSnapshot`, `DslDiagnostic`, etc. |
 | `src/domain/services/palaceDsl/diagnosticCodes.ts` | Formal numeric registry mapping symbolic → numeric codes |
-| `src/domain/services/palaceDsl/ast.ts` | Canonical AST type definitions (`Document`, `AstNodeDeclaration`, …) |
-| `src/domain/services/palaceDsl/toAst.ts` | `toAst()` converter from parse result to Document AST |
 | `src/domain/services/palaceDsl/normalize.ts` | `normalize()` — async normalization pass + canonical hash |
 | `src/domain/services/palaceDsl/serializer.ts` | Round-trip serializer (snapshot → DSL text) |
 | `src/domain/services/palaceDsl/routeSync.ts` | Sync engine applying a parsed snapshot to the graph store |
 | `src/domain/services/palaceDsl/fixtures/*.dsl` | Example palace files |
-| `extensions/palace-dsl-vscode/` | VSCode language extension (syntax highlighting, diagnostics) |

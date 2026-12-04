@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Removed
+
+- **The System page is gone.** So are its thinking pipelines, and **Run as pipeline** and **Open System** in the Library. The guides they came from are still in the Library, **Add as node** still puts a document on the canvas, and graphs and routes you made with a pipeline are ordinary nodes and routes, so they stay.
+- **Storm sessions are gone.** So are the Storm bar, its summary and records, the phase filter in Insights, and **Wake time** in Settings. Routes a Storm made stay, with their schedules. All reviews now count toward the daily goal, the streak and the Strength tab, including any made during an old Storm.
+- **The VS Code extension for Palace DSL files is gone.** The app's own DSL editor and `palace lint` still check them.
+
 ## v0.27.1 — 2026-12-01
 
 ### Fixes
