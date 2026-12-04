@@ -102,6 +102,6 @@ describe("SettingsPage", () => {
   it("lists shortcuts and explains that updates are desktop only on the web", () => {
     render(<SettingsPage />);
     expect(screen.getByText("Command palette")).toBeInTheDocument();
-    expect(screen.getByText(/desktop app only/)).toBeInTheDocument();
+    expect(screen.getByText(/desktop and Android apps only/)).toBeInTheDocument();
   });
 });

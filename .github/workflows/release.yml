@@ -20,8 +20,8 @@ env:
     | Android  | `.apk` (64-bit ARM phones) |
 
     ### Android
-    The phone app does not update itself: install the new `.apk` over the old one, and your palaces stay.
-    Android asks once to allow installs from your browser or file manager.
+    From v0.30.0 the phone app offers each new version itself; tap **Update**. The first time, and from an
+    older version, install the `.apk` over the old one. Your palaces stay. Android asks once to allow the install.
 
     ### Windows SmartScreen warning
     Windows may show an "unrecognized app" warning because the installer is not yet code-signed.

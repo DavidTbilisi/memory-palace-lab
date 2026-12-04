@@ -12,6 +12,9 @@ import { LiteRecall } from "./LiteRecall";
 // The only part that loads the canvas editor, and only once a palace is opened.
 const LitePalaceView = lazy(() => import("./LitePalaceView").then((m) => ({ default: m.LitePalaceView })));
 
+// Brings the markdown renderer for the release notes, so it loads after the first screen.
+const UpdateBanner = lazy(() => import("../components/UpdateBanner").then((m) => ({ default: m.UpdateBanner })));
+
 type Tab = "palaces" | "notes" | "recall";
 
 const TABS: { id: Tab; label: string; icon: typeof Castle }[] = [
@@ -69,6 +72,9 @@ export function LiteApp() {
           Full app
         </button>
       </header>
+      <Suspense fallback={null}>
+        <UpdateBanner />
+      </Suspense>
 
       <main className="min-h-0 flex-1 overflow-hidden">
         {open ? (

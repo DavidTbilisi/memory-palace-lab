@@ -27,6 +27,17 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init());
 
+    // Its one command, `install`, is Kotlin: gen/android/app/src/main/java/.../ApkUpdaterPlugin.kt.
+    #[cfg(target_os = "android")]
+    let builder = builder.plugin(
+        tauri::plugin::Builder::<_, ()>::new("apk-updater")
+            .setup(|_app, api| {
+                api.register_android_plugin("com.memorypalace.lab", "ApkUpdaterPlugin")?;
+                Ok(())
+            })
+            .build(),
+    );
+
     #[cfg(all(debug_assertions, feature = "mcp-bridge"))]
     let builder = builder.plugin(tauri_plugin_mcp_bridge::init());
 
