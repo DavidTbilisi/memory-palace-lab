@@ -63,3 +63,10 @@ test("a deck of 200 cards imports whole, in order, without redrawing the app for
   // All due at the same moment, they are asked in the route's order.
   await expect(page.getByText(/Imported cards · Cue 0 ·/)).toBeVisible();
 });
+
+test("a deck file uploaded in the browser says what to export instead", async ({ page }) => {
+  await openImport(page);
+  await page.locator("#import-csv-file").setInputFiles("src-tauri/fixtures/anki-deck.apkg");
+  await expect(page.getByText(/Only the desktop app can open a deck file/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Import selected" })).toBeDisabled();
+});

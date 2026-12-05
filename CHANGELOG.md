@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Anki deck files
+
+- **Import an Anki deck with its schedule.** In **Import notes › Cards**, upload an `.apkg` or `.colpkg` file: each note becomes a stop, and a card you already know keeps its due day, interval, ease and lapses. Export it from Anki with **Include scheduling information** ticked, or every card starts as new.
+- Notes with a second card are asked both ways, each blank of a cloze note keeps its own schedule, and suspended notes stay suspended.
+- A deck of more than 500 notes goes in 500 at a time: the window stays open for the rest.
+- Desktop app only. Text is imported; pictures, sounds, tags, subdecks, card templates and review history are not. The first field is the cue and the second the answer, so check the preview for decks with their own fields.
+
 ### Reverse cards
 
 - **Ask both ways.** In a route's **More actions** menu, turn on **Ask both ways**: each stop with a cue is also asked from its answer, so "Capital of Georgia → Tbilisi" comes back as "Tbilisi → Capital of Georgia". Each way has its own schedule, and the reverse starts as a new card. Cards you add to that route later follow.
