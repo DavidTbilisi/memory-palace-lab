@@ -1,3 +1,4 @@
+import type { Locus } from "../entities/types";
 import { clozeCards } from "./cloze";
 
 export type ImportedNodeDraft = {
@@ -5,6 +6,8 @@ export type ImportedNodeDraft = {
   content: string;
   /** What a review asks, when the row is a card bound for a route. */
   cue?: string;
+  /** What its stop starts with instead of a new card's schedule, for a card learned elsewhere. */
+  stop?: Partial<Locus>;
 };
 
 export type ImportParseResult = {
@@ -67,6 +70,17 @@ function plainText(field: string): string {
     .trim();
 }
 
+/** A note's fields as a card: cue, answer and the rest as its note. Null when the answer has no text. */
+export function cardDraft(fields: readonly string[]): ImportedNodeDraft | null {
+  const sentence = plainText(fields[0] ?? "").replace(/\s+/g, " ");
+  // A cloze note is its own question and answer; its other fields are the note.
+  const [cue, answer, ...notes] =
+    clozeCards(sentence).length > 0 ? ["", escapeHtml(sentence), ...fields.slice(1)] : fields.length === 1 ? ["", fields[0]!] : fields;
+  const { title, content } = splitCapture([plainText(answer ?? ""), ...notes.map(plainText)].join("\n"));
+  // A stop's label is one line.
+  return title ? { cue: plainText(cue ?? "").replace(/\s+/g, " "), title, content } : null;
+}
+
 const CARD_HEADERS = new Set(["cue", "front", "question", "prompt"]);
 
 /**
@@ -87,16 +101,7 @@ export function parseCardImport(input: string): ImportParseResult {
   const parsed = parseCsvRows(text, delimiter).map((fields) => fields.filter((_, index) => !notCard.has(index)));
   if (parsed[0] && CARD_HEADERS.has((parsed[0][0] ?? "").toLowerCase())) parsed.shift();
 
-  const rows: ImportedNodeDraft[] = [];
-  for (const fields of parsed) {
-    const sentence = plainText(fields[0] ?? "").replace(/\s+/g, " ");
-    // A cloze note is its own question and answer; its other fields are the note.
-    const [cue, answer, ...notes] =
-      clozeCards(sentence).length > 0 ? ["", escapeHtml(sentence), ...fields.slice(1)] : fields.length === 1 ? ["", fields[0]!] : fields;
-    const { title, content } = splitCapture([plainText(answer ?? ""), ...notes.map(plainText)].join("\n"));
-    // A stop's label is one line.
-    if (title) rows.push({ cue: plainText(cue ?? "").replace(/\s+/g, " "), title, content });
-  }
+  const rows = parsed.flatMap((fields) => cardDraft(fields) ?? []);
   return {
     rows,
     error: rows.length === 0 ? "No cards found. Write one a line: cue; answer" : null,

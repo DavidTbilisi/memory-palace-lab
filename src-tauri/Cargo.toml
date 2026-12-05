@@ -39,6 +39,9 @@ rusqlite = { version = "0.33", features = ["bundled"] }
 uuid = { version = "1", features = ["v4", "serde"] }
 chrono = { version = "0.4", features = ["serde"] }
 tauri-plugin-http = "2"
+# An Anki deck is a zip that holds a SQLite file, zstd-compressed since Anki 2.1.50.
+zip = { version = "4", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+ruzstd = "0.8"
 
 # Desktop only: the Android app updates through ApkUpdaterPlugin.kt, and cannot relaunch itself.
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]

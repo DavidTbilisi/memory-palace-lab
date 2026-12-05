@@ -1,0 +1,56 @@
+import { describe, expect, it } from "vitest";
+import { ankiDeckRows, type AnkiCard } from "./ankiImport";
+import { applySm2Schedule } from "./spacedRepetition";
+
+const NOW = "2026-12-05T09:00:00.000Z";
+const CREATED = Date.parse("2026-12-01T04:00:00.000Z") / 1000;
+const card = (changes: Partial<AnkiCard> = {}): AnkiCard => ({ ord: 0, type: 0, queue: 0, due: 1, ivl: 0, factor: 0, reps: 0, lapses: 0, ...changes });
+const known = (changes: Partial<AnkiCard> = {}) => card({ type: 2, queue: 2, due: 14, ivl: 30, factor: 2300, reps: 7, lapses: 1, ...changes });
+const stopOf = (fields: string[], cards: AnkiCard[]) => ankiDeckRows({ createdAt: CREATED, notes: [{ fields, cards }] }, NOW).rows[0]!.stop!;
+
+describe("ankiDeckRows", () => {
+  it("reads a note as a cue, an answer and a note", () => {
+    const { rows } = ankiDeckRows({ createdAt: CREATED, notes: [{ fields: ["Capital of <b>Georgia</b>", "Tbilisi<br>On the Kura"], cards: [card()] }] }, NOW);
+    expect(rows).toEqual([{ cue: "Capital of Georgia", title: "Tbilisi", content: "<p>On the Kura</p>", stop: {} }]);
+  });
+
+  it("keeps a known card's due day, interval, ease and lapses, and goes on from them", () => {
+    const stop = stopOf(["a", "b"], [known()]);
+    expect(stop).toEqual({
+      interval: 30,
+      easeFactor: 2.3,
+      repetitions: 7,
+      nextReviewAt: "2026-12-15T04:00:00.000Z",
+      lastReviewedAt: "2026-11-15T04:00:00.000Z",
+      step: undefined,
+      lapses: 1,
+    });
+    expect(applySm2Schedule({ ...stop, repetitions: stopOf(["a", "b"], [known({ reps: 1 })]).repetitions }, "good", NOW).interval).toBe(69);
+  });
+
+  it("starts a card failed in Anki on its last learning step, due now", () => {
+    expect(stopOf(["a", "b"], [known({ type: 3, queue: 1, due: 1_796_000_000 })])).toMatchObject({ nextReviewAt: NOW, step: 1, repetitions: 0, interval: 1 });
+  });
+
+  it("asks a note with a second card both ways, each on its own schedule", () => {
+    const stop = stopOf(["a", "b"], [known(), known({ ord: 1, ivl: 5 })]);
+    expect(stop).toMatchObject({ interval: 30, bothWays: true, slotSchedules: { reverse: { interval: 5 } } });
+    expect(stopOf(["a", "b"], [known(), known({ ord: 1, queue: -1 })]).bothWays).toBeUndefined();
+  });
+
+  it("gives each blank of a cloze note its own schedule, and no reverse", () => {
+    const stop = stopOf(["{{c1::Yerevan}} is in {{c2::Armenia}}", "Old"], [card(), known({ ord: 1, ivl: 20 })]);
+    expect(stop.bothWays).toBeUndefined();
+    expect(Object.keys(stop.slotSchedules!)).toEqual(["cloze2"]);
+    expect(stop.slotSchedules!.cloze2).toMatchObject({ interval: 20 });
+  });
+
+  it("keeps a suspended note suspended", () => {
+    expect(stopOf(["a", "b"], [card({ queue: -1 })])).toEqual({ suspended: true });
+  });
+
+  it("takes a card with an impossible due day as new, and counts notes without text", () => {
+    expect(stopOf(["a", "b"], [known({ due: 1e15 })])).toEqual({});
+    expect(ankiDeckRows({ createdAt: CREATED, notes: [{ fields: ["Flag?", '<img src="x.png">'], cards: [card()] }] }, NOW)).toMatchObject({ rows: [], skipped: 1 });
+  });
+});

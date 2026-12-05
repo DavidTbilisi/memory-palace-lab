@@ -1,8 +1,10 @@
+mod anki;
 mod commands;
 mod db;
 mod oauth;
 mod vault;
 
+use anki::anki_read;
 use commands::{
     analytics_append, analytics_list, db_ping, meter_append_events, meter_default_data_dir,
     palace_create, palace_export_json, palace_import_json, palace_list, palace_list_trashed,
@@ -76,6 +78,7 @@ pub fn run() {
             vault_read,
             vault_write,
             vault_delete,
+            anki_read,
             oauth_listen,
             oauth_accept,
         ])

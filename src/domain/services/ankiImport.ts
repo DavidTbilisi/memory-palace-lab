@@ -1,0 +1,86 @@
+import type { CardKey, Locus, SlotSchedule } from "../entities/types";
+import { clozeCards } from "./cloze";
+import { cardDraft, type ImportedNodeDraft, type ImportParseResult } from "./nodeImport";
+import { LEARNING_STEPS_MIN } from "./spacedRepetition";
+
+/**
+ * An Anki deck file as stops: each note is one, with the schedule its cards had in Anki.
+ *
+ * Pure: the file itself is read by `src-tauri/src/anki.rs`.
+ */
+
+/** A card's columns, named and valued as Anki has them. */
+export type AnkiCard = {
+  ord: number;
+  /** 0 new, 1 learning, 2 review, 3 relearning. */
+  type: number;
+  /** -1 is suspended. */
+  queue: number;
+  /** For a review card, the day it is due, counted from the collection's creation. */
+  due: number;
+  /** Days between reviews. */
+  ivl: number;
+  /** Ease in thousandths. */
+  factor: number;
+  reps: number;
+  lapses: number;
+};
+
+export type AnkiDeck = { createdAt: number; notes: { fields: string[]; cards: AnkiCard[] }[] };
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** The schedule a card had in Anki, or null for one not learned yet, which starts here as new. */
+function ankiSchedule(card: AnkiCard, createdAt: number, nowIso: string): SlotSchedule | null {
+  if (card.type !== 2 && card.type !== 3) return null;
+  const now = Date.parse(nowIso);
+  const interval = Math.max(1, card.ivl);
+  const dueAt = createdAt * 1000 + card.due * DAY_MS;
+  const relearning = card.type === 3;
+  const next = new Date(relearning ? now : dueAt);
+  const last = new Date(Math.min(now, next.getTime() - interval * DAY_MS));
+  if (Number.isNaN(next.getTime()) || Number.isNaN(last.getTime())) return null;
+  return {
+    interval: relearning ? 1 : interval,
+    easeFactor: card.factor > 0 ? Math.max(1.3, card.factor / 1000) : 2.5,
+    // Past its first two reviews, whose intervals here are fixed: the next one grows from Anki's.
+    repetitions: relearning ? 0 : Math.max(2, card.reps),
+    nextReviewAt: next.toISOString(),
+    lastReviewedAt: last.toISOString(),
+    step: relearning ? LEARNING_STEPS_MIN.length - 1 : undefined,
+    lapses: card.lapses > 0 ? card.lapses : undefined,
+  };
+}
+
+/** What a note's cards set on its stop: their schedules, the reverse card, and suspension. */
+function ankiStop(draft: ImportedNodeDraft, cards: readonly AnkiCard[], createdAt: number, nowIso: string): Partial<Locus> {
+  const cloze = clozeCards(draft.title).length > 0;
+  const slotSchedules: Partial<Record<CardKey, SlotSchedule>> = {};
+  let stop: Partial<Locus> = {};
+  for (const card of cards) {
+    // shortcut: a second card is taken for the reverse, read the note type's templates if a deck's is not.
+    const slot: CardKey | null = cloze ? `cloze${card.ord + 1}` : card.ord === 1 ? "reverse" : null;
+    if (slot === null && card.ord !== 0) continue;
+    const schedule = ankiSchedule(card, createdAt, nowIso);
+    if (slot === "reverse" && card.queue !== -1) stop.bothWays = true;
+    if (!schedule) continue;
+    if (slot) slotSchedules[slot] = schedule;
+    else stop = { ...stop, ...schedule };
+  }
+  if (Object.keys(slotSchedules).length > 0) stop.slotSchedules = slotSchedules;
+  if (cards.length > 0 && cards.every((card) => card.queue === -1)) stop.suspended = true;
+  return stop;
+}
+
+/** Notes as card rows: first field the cue, second the answer, the rest the note, as in a text export. */
+export function ankiDeckRows(deck: AnkiDeck, nowIso = new Date().toISOString()): ImportParseResult {
+  const rows = deck.notes.flatMap(({ fields, cards }) => {
+    const draft = cardDraft(fields);
+    return draft ? [{ ...draft, stop: ankiStop(draft, cards, deck.createdAt, nowIso) }] : [];
+  });
+  return {
+    rows,
+    error: rows.length === 0 ? "No cards with text were found in this deck." : null,
+    skipped: deck.notes.length - rows.length,
+  };
+}

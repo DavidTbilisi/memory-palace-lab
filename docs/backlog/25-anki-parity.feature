@@ -9,8 +9,9 @@
 # Source: David, 2026-11-30: "I want to have a full replacement of Anki app".
 # Status: in progress. Delivered 2026-12-01: quick add, learning steps, undo a rating,
 #   suspend / skip today / leech, daily limits. Delivered 2026-12-04: paste or file into a route.
-#   Delivered 2026-12-05: typed answer, cloze, reverse cards.
-#   Planned, in order: .apkg import; card templates (own fields), if a real deck needs them; FSRS; image occlusion; card browser; audio.
+#   Delivered 2026-12-05: typed answer, cloze, reverse cards, .apkg import.
+#   Planned, in order: FSRS; image occlusion; card browser; audio.
+#   If a real deck needs them: card templates (own fields), pictures from a deck file.
 
 Feature: Anki parity
   In order to keep everything I learn in one app
@@ -226,3 +227,26 @@ Feature: Anki parity
   Scenario: Stop asking both ways
     When I turn "Ask both ways" off
     Then the reverse cards are no longer asked, and turning it on again brings their schedules back
+
+  # Anki deck files
+
+  Scenario: Bring a deck over with what I already know
+    Given an .apkg file exported from Anki with its scheduling information
+    When I upload it in the desktop app's Import window and import it into a route
+    Then each note is a stop: its first field the cue, its second the answer, the rest the note
+    And a card I knew in Anki is due on the day Anki had for it, with its interval, ease and lapses
+    And a card I had not learned starts as a new card, due now
+
+  Scenario: Notes with more than one card
+    Given a deck with a reversed note and a cloze note
+    Then the reversed note is asked both ways, and each way and each blank keeps its own schedule
+
+  Scenario: A deck larger than one import
+    Given a deck of 1,200 notes
+    When I import the first 500
+    Then the window stays open with the next 500, for the same route
+
+  Scenario: A deck file outside the desktop app
+    Given the browser version
+    When I upload an .apkg file
+    Then I am told to export the deck as plain text instead

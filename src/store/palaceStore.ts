@@ -72,6 +72,7 @@ import {
   stopNextReviewAt,
   walkCardFor,
 } from "../domain/services/nedf";
+import type { ImportedNodeDraft } from "../domain/services/nodeImport";
 import { applyDslToCanvas } from "../domain/services/palaceDsl/sync";
 import { reconcileRoutes } from "../domain/services/palaceDsl/routeSync";
 import type {
@@ -394,7 +395,7 @@ export type PalaceStore = {
    * Add many cards as a route's next stops; null makes a new route. Returns false, with nothing
    * changed, when the canvas has no room for them.
    */
-  importCards: (routeId: string | null, cards: readonly { cue?: string; title: string; content: string }[]) => boolean;
+  importCards: (routeId: string | null, cards: readonly ImportedNodeDraft[]) => boolean;
   moveStop: (locusId: string, toIndex: number) => void;
   removeStop: (locusId: string) => void;
   /** Save, replace, or (with null) remove the view a walk shows at this stop. */
@@ -1507,13 +1508,14 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
       const made = createImportedMemoryNodes(editorRef, currentPalace.id, [...cards], {
         start: { x: centre.x - 90, y: centre.y - 50 },
       });
-      const cueOf = new Map<string, string>(made.map(({ nodeId }, index) => [nodeId, cards[index]!.cue?.trim() ?? ""]));
-      const { loci } = appendStops(get().loci, routeId, [...cueOf.keys()]);
+      const cardOf = new Map(made.map(({ nodeId }, index) => [nodeId as string, cards[index]!]));
+      const { loci } = appendStops(get().loci, routeId, [...cardOf.keys()]);
       const schedule = newCardSchedule();
       set({
-        loci: loci.map((locus) =>
-          cueOf.has(locus.nodeId) ? { ...locus, ...schedule, label: cueOf.get(locus.nodeId)! } : locus,
-        ),
+        loci: loci.map((locus) => {
+          const card = cardOf.get(locus.nodeId);
+          return card ? { ...locus, ...schedule, ...card.stop, label: card.cue?.trim() ?? "" } : locus;
+        }),
       });
       scheduleDraftSave();
       pushRouteNotice(`Added ${made.length} ${made.length === 1 ? "stop" : "stops"}`);

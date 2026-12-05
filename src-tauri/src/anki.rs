@@ -1,0 +1,176 @@
+//! Reads the notes and cards out of an Anki deck (`.apkg`) or whole collection (`.colpkg`).
+//!
+//! Both are a zip holding a SQLite file. What the cards become is decided in
+//! `src/domain/services/ankiImport.ts`; here they are only read. The file comes from anywhere,
+//! so its size is capped, and nothing but the SQLite file is unpacked.
+
+use rusqlite::Connection;
+use serde::Serialize;
+use std::collections::HashMap;
+use std::fs;
+use std::io::{Cursor, Read};
+use std::path::Path;
+use tauri::ipc::{InvokeBody, Request};
+
+/// Notes alone are a few megabytes; this is for a deck of a hundred thousand.
+const MAX_COLLECTION_BYTES: u64 = 512 * 1024 * 1024;
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AnkiDeckDto {
+    /// When the collection was made, in seconds: a known card's `due` counts days from here.
+    pub created_at: i64,
+    pub notes: Vec<AnkiNoteDto>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct AnkiNoteDto {
+    pub fields: Vec<String>,
+    pub cards: Vec<AnkiCardDto>,
+}
+
+/// A card's columns, named and valued as Anki has them.
+#[derive(Debug, Serialize, PartialEq)]
+pub struct AnkiCardDto {
+    pub ord: i64,
+    #[serde(rename = "type")]
+    pub kind: i64,
+    pub queue: i64,
+    pub due: i64,
+    pub ivl: i64,
+    pub factor: i64,
+    pub reps: i64,
+    pub lapses: i64,
+}
+
+#[tauri::command(async)]
+pub fn anki_read(request: Request<'_>) -> Result<AnkiDeckDto, String> {
+    match request.body() {
+        InvokeBody::Raw(bytes) => read_deck(bytes),
+        InvokeBody::Json(_) => Err("The deck did not arrive as a file.".into()),
+    }
+}
+
+fn read_deck(package: &[u8]) -> Result<AnkiDeckDto, String> {
+    let collection = read_collection(package)?;
+    // SQLite opens files, not bytes: unpack to a folder of its own, which takes any journal with it.
+    let dir = std::env::temp_dir().join(format!("mpl-anki-{}", uuid::Uuid::new_v4()));
+    let path = dir.join("collection.sqlite");
+    let written = fs::create_dir(&dir).and_then(|()| fs::write(&path, collection));
+    let deck = written
+        .map_err(|e| format!("Could not unpack the deck: {e}"))
+        .and_then(|()| read_notes(&path).map_err(|e| format!("This deck could not be read: {e}")));
+    let _ = fs::remove_dir_all(&dir);
+    deck
+}
+
+/// The SQLite file inside a package. A new deck also carries a `collection.anki2` that only says
+/// "please update Anki", so the newest format is looked for first.
+fn read_collection(package: &[u8]) -> Result<Vec<u8>, String> {
+    let not_anki = |_| "This is not an Anki deck (.apkg or .colpkg).".to_string();
+    let mut zip = zip::ZipArchive::new(Cursor::new(package)).map_err(not_anki)?;
+    let name = ["collection.anki21b", "collection.anki21", "collection.anki2"]
+        .into_iter()
+        .find(|name| zip.index_for_name(name).is_some())
+        .ok_or_else(|| "This is not an Anki deck (.apkg or .colpkg).".to_string())?;
+    let file = zip.by_name(name).map_err(not_anki)?;
+    if name.ends_with('b') {
+        let file = ruzstd::decoding::StreamingDecoder::new(file)
+            .map_err(|e| format!("This deck is damaged: {e}"))?;
+        read_capped(file)
+    } else {
+        read_capped(file)
+    }
+}
+
+fn read_capped(reader: impl Read) -> Result<Vec<u8>, String> {
+    let mut bytes = Vec::new();
+    reader
+        .take(MAX_COLLECTION_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| format!("This deck is damaged: {e}"))?;
+    if bytes.len() as u64 > MAX_COLLECTION_BYTES {
+        return Err("This deck is too large to read.".into());
+    }
+    Ok(bytes)
+}
+
+fn read_notes(path: &Path) -> rusqlite::Result<AnkiDeckDto> {
+    let db = Connection::open(path)?;
+    let mut cards: HashMap<i64, Vec<AnkiCardDto>> = HashMap::new();
+    // A card lent to a filtered deck keeps its real due date in odue.
+    let mut query = db.prepare(
+        "SELECT nid, ord, type, queue, CASE WHEN odid <> 0 THEN odue ELSE due END, ivl, factor, reps, lapses
+         FROM cards ORDER BY nid, ord",
+    )?;
+    let mut rows = query.query([])?;
+    while let Some(row) = rows.next()? {
+        cards.entry(row.get(0)?).or_default().push(AnkiCardDto {
+            ord: row.get(1)?,
+            kind: row.get(2)?,
+            queue: row.get(3)?,
+            due: row.get(4)?,
+            ivl: row.get(5)?,
+            factor: row.get(6)?,
+            reps: row.get(7)?,
+            lapses: row.get(8)?,
+        });
+    }
+
+    // A note's fields are one column, split by the "unit separator" character.
+    let notes = db
+        .prepare("SELECT id, flds FROM notes ORDER BY id")?
+        .query_map([], |row| {
+            let fields: String = row.get(1)?;
+            Ok(AnkiNoteDto {
+                fields: fields.split('\x1f').map(str::to_owned).collect(),
+                cards: cards.remove(&row.get(0)?).unwrap_or_default(),
+            })
+        })?
+        .collect::<rusqlite::Result<_>>()?;
+    let created_at = db.query_row("SELECT crt FROM col", [], |row| row.get(0))?;
+    Ok(AnkiDeckDto { created_at, notes })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Both were exported by Anki 26.09.5 from one collection, the second "for older versions".
+    const DECKS: [&[u8]; 2] = [
+        include_bytes!("../fixtures/anki-deck.apkg"),
+        include_bytes!("../fixtures/anki-deck-legacy.apkg"),
+    ];
+
+    #[test]
+    fn reads_notes_and_schedules_from_both_formats() {
+        for package in DECKS {
+            let deck = read_deck(package).unwrap();
+            assert_eq!(deck.created_at, 1_796_428_800);
+            let fields: Vec<_> = deck.notes.iter().map(|note| note.fields[0].as_str()).collect();
+            assert_eq!(
+                fields,
+                [
+                    "Capital of <b>Georgia</b>",
+                    "Capital of France",
+                    "{{c1::Yerevan}} is the capital of {{c2::Armenia}}",
+                    "Capital of Peru",
+                    "Capital of Japan",
+                ]
+            );
+            assert_eq!(deck.notes[0].fields[1], "Tbilisi<br>On the Kura");
+            assert_eq!(
+                deck.notes[0].cards,
+                [AnkiCardDto { ord: 0, kind: 2, queue: 2, due: 12, ivl: 30, factor: 2300, reps: 7, lapses: 1 }]
+            );
+            assert_eq!(deck.notes[1].cards.len(), 2);
+            assert_eq!(deck.notes[3].cards[0].queue, -1);
+        }
+    }
+
+    #[test]
+    fn refuses_what_is_not_a_deck() {
+        assert!(read_deck(b"front;back").unwrap_err().contains("not an Anki deck"));
+        assert!(read_deck(&DECKS[0][..20_000]).is_err());
+    }
+}

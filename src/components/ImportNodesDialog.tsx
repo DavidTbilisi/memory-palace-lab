@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { Upload, X } from "lucide-react";
 import { createImportedMemoryNodes } from "../canvas/createMemoryShapes";
+import { ankiDeckRows } from "../domain/services/ankiImport";
 import { parseCardImport, parseCsvNodeImport, parseMarkdownNodeImport, type ImportParseResult } from "../domain/services/nodeImport";
 import { parseDsl } from "../domain/services/palaceDsl/parser";
+import { readAnkiDeck } from "../infrastructure/ankiDeck";
 import { usePalaceStore } from "../store/palaceStore";
 import { Button } from "./ui/button";
 import { Label } from "./ui/label";
@@ -31,6 +33,11 @@ function parseRows(mode: ImportMode, input: string): ImportParseResult {
   };
 }
 
+function deckSummary({ name, rows }: ImportParseResult & { name: string }): string {
+  const learned = rows.filter(({ stop }) => stop?.nextReviewAt || stop?.slotSchedules).length;
+  return rows.length > 0 ? `${name}\n\n${rows.length} to import, ${learned} with their schedule from Anki.` : name;
+}
+
 export function ImportNodesDialog({ open, onOpenChange }: Props) {
   const editorRef = usePalaceStore((s) => s.editorRef);
   const currentPalace = usePalaceStore((s) => s.currentPalace);
@@ -44,11 +51,14 @@ export function ImportNodesDialog({ open, onOpenChange }: Props) {
   const [importing, setImporting] = useState(false);
   /** Where cards go; null until picked, "" for a new route. */
   const [pickedRoute, setPickedRoute] = useState<string | null>(null);
+  /** An Anki deck file, in place of the text in Source. It shrinks as it is imported. */
+  const [deck, setDeck] = useState<(ImportParseResult & { name: string }) | null>(null);
   const [noRoom, setNoRoom] = useState(false);
   const cardRoute = pickedRoute ?? (routes.find((route) => route.id === walkRouteId) ?? routes[0])?.id ?? "";
   const maxRows = mode === "cards" ? MAX_IMPORT_CARDS : MAX_IMPORT_ROWS;
 
-  const parsed = useMemo(() => parseRows(mode, rawInput), [mode, rawInput]);
+  const openDeck = mode === "cards" ? deck : null;
+  const parsed = useMemo(() => openDeck ?? parseRows(mode, rawInput), [openDeck, mode, rawInput]);
   const previewRows = useMemo(() => parsed.rows.slice(0, maxRows), [maxRows, parsed.rows]);
   const overLimitCount = Math.max(0, parsed.rows.length - maxRows);
 
@@ -65,6 +75,7 @@ export function ImportNodesDialog({ open, onOpenChange }: Props) {
       setImporting(false);
       setMode("markdown");
       setPickedRoute(null);
+      setDeck(null);
     }
   }, [open]);
 
@@ -91,6 +102,12 @@ export function ImportNodesDialog({ open, onOpenChange }: Props) {
         createImportedMemoryNodes(editorRef, currentPalace.id, normalized);
       }
       await saveCurrent();
+      if (openDeck && overLimitCount > 0) {
+        setDeck({ ...openDeck, rows: openDeck.rows.slice(maxRows), skipped: 0 });
+        // A new route is the active one now, so the rest of the deck goes there too.
+        if (!cardRoute) setPickedRoute(null);
+        return;
+      }
       onOpenChange(false);
     } finally {
       setImporting(false);
@@ -99,6 +116,16 @@ export function ImportNodesDialog({ open, onOpenChange }: Props) {
 
   const onFileSelected = async (file: File | null) => {
     if (!file) return;
+    if (/\.(apkg|colpkg)$/i.test(file.name)) {
+      setMode("cards");
+      try {
+        setDeck({ name: file.name, ...ankiDeckRows(await readAnkiDeck(file)) });
+      } catch (error) {
+        setDeck({ name: file.name, rows: [], error: error instanceof Error ? error.message : String(error) });
+      }
+      return;
+    }
+    setDeck(null);
     const text = await file.text();
     // Anki exports .txt; a .csv holds cards only when the Cards tab is open.
     if (mode !== "cards") setMode(/\.csv$/i.test(file.name) ? "csv" : "cards");
@@ -140,7 +167,7 @@ export function ImportNodesDialog({ open, onOpenChange }: Props) {
           <input
             id="import-csv-file"
             type="file"
-            accept=".csv,.txt,.tsv,text/csv,text/plain"
+            accept=".csv,.txt,.tsv,.apkg,.colpkg,text/csv,text/plain"
             className="hidden"
             onChange={(event) => {
               const file = event.target.files?.[0] ?? null;
@@ -155,7 +182,8 @@ export function ImportNodesDialog({ open, onOpenChange }: Props) {
             <Label htmlFor="import-input">Source</Label>
             <Textarea
               id="import-input"
-              value={rawInput}
+              value={openDeck ? deckSummary(openDeck) : rawInput}
+              readOnly={!!openDeck}
               onChange={(event) => setRawInput(event.target.value)}
               className="mt-1 min-h-[280px]"
               placeholder={
@@ -164,14 +192,21 @@ export function ImportNodesDialog({ open, onOpenChange }: Props) {
                   : mode === "csv"
                     ? "Example — type or paste your own CSV here (keep the title,content header):\n\ntitle,content\nHippocampus,Memory formation\nATP,Energy currency"
                     : mode === "cards"
-                      ? "Example — one card a line, cue then answer:\n\nCapital of Georgia; Tbilisi\nCapital of France; Paris; A note about it\n\nFrom Anki: File › Export, choose Notes in Plain Text (.txt), then Upload file here."
+                      ? "Example — one card a line, cue then answer:\n\nCapital of Georgia; Tbilisi\nCapital of France; Paris; A note about it\n\nFrom Anki: File › Export, choose Anki Deck Package (.apkg), tick Include scheduling information, then Upload file here."
                       : "Example — type or paste your own palace DSL here:\n\n# Palace: Demo\n\n== Hippocampus\n  > Memory formation\n  -> ATP  ::1010\n\n== ATP\n  > Energy currency"
               }
             />
             {parsed.error ? <div className="mt-2 text-xs text-amber-300">{parsed.error}</div> : null}
+            {openDeck ? (
+              <button type="button" className="mt-2 text-xs text-zinc-400 underline" onClick={() => setDeck(null)}>
+                Remove file
+              </button>
+            ) : null}
             {overLimitCount > 0 ? (
               <div className="mt-2 text-xs text-amber-300">
-                Import is limited to {maxRows} nodes at a time. {overLimitCount} additional rows are excluded: import them after this, without the rows above.
+                {openDeck
+                  ? `Import is limited to ${maxRows} cards at a time. This stays open for the other ${overLimitCount}.`
+                  : `Import is limited to ${maxRows} nodes at a time. ${overLimitCount} additional rows are excluded: import them after this, without the rows above.`}
               </div>
             ) : null}
             {parsed.skipped ? (
