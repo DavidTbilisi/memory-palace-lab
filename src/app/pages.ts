@@ -7,6 +7,7 @@ import {
   LayoutDashboard,
   Layers,
   LibraryBig,
+  List,
   Settings2,
 } from "lucide-react";
 
@@ -18,6 +19,7 @@ import {
 export type AppPage =
   | "graph"
   | "review"
+  | "cards"
   | "insights"
   | "difficulty"
   | "strength"
@@ -93,6 +95,20 @@ export const PAGES: readonly PageDefinition[] = [
     palette: {
       subtitle: "Spaced review queue",
       keywords: "queue walk recall due spaced repetition",
+    },
+  },
+  {
+    id: "cards",
+    group: "review",
+    label: "Cards",
+    groupLabel: "Review",
+    icon: List,
+    hint: "Cards lists every stop of every palace, with its answer: search, filter, and suspend or reschedule many at once.",
+    placement: "primary",
+    librarySlug: "retrieval-protocol",
+    palette: {
+      subtitle: "Search and manage every stop",
+      keywords: "browser browse search cards stops suspended leech new",
     },
   },
   {

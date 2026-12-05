@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Card browser
+
+- **Every stop in one list.** Open **Review › Cards**: it lists the stops of all your palaces with their cue, answer, route, state and next review. Search cues, answers, notes and tags, and filter by palace or by state (due, new, being learned, known, leeches, suspended or skipped).
+- **Change many at once.** Tick stops, or all that match, then suspend them, resume them or set their review time.
+- **Click an answer** to open that stop in its palace, where you edit it.
+- The list shows the answers, so it gives away what a review would ask. The review queue itself still hides them.
+- Not included: deleting stops or editing them in the list.
+
 ### Hide parts of a picture
 
 - **Turn a diagram into cards.** Paste or drop a picture on the canvas, select it and press **Hide a part** in the Node tab. Name the box, drag it over what to hide, and press **Hide another part** for the next one. Each part is a card, due now, on a route named after the picture.

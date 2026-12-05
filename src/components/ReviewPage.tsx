@@ -53,7 +53,7 @@ type ReviewActions = {
 };
 
 /** Quick picks and an exact date-time for when something comes up for review next. */
-function ReviewTimePanel({
+export function ReviewTimePanel({
   target,
   onSet,
   onClose,
