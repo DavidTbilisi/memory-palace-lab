@@ -8,6 +8,7 @@ import { switchToFullApp } from "./liteMode";
 import { Loading } from "./Loading";
 import { LiteNotes } from "./LiteNotes";
 import { LiteRecall } from "./LiteRecall";
+import { SwipeToDelete } from "./SwipeToDelete";
 
 // The only part that loads the canvas editor, and only once a palace is opened.
 const LitePalaceView = lazy(() => import("./LitePalaceView").then((m) => ({ default: m.LitePalaceView })));
@@ -82,7 +83,11 @@ export function LiteApp() {
             <LitePalaceView key={`${open.id}:${version}`} palaceId={open.id} />
           </Suspense>
         ) : tab === "palaces" ? (
-          <PalaceList palaces={palaces} onOpen={setOpenId} />
+          <PalaceList
+            palaces={palaces}
+            onOpen={setOpenId}
+            onDeleted={() => void getPalaceRepository().listPalaces().then(setPalaces)}
+          />
         ) : tab === "notes" ? (
           <LiteNotes version={version} />
         ) : (
@@ -112,7 +117,21 @@ export function LiteApp() {
   );
 }
 
-function PalaceList({ palaces, onOpen }: { palaces: Palace[] | null; onOpen: (id: string) => void }) {
+/** Into the full app's Trash, from which it can be restored for 30 days. */
+async function trashPalace(palaceId: string): Promise<void> {
+  const { usePalaceStore } = await import("../store/palaceStore");
+  await usePalaceStore.getState().deletePalace(palaceId);
+}
+
+function PalaceList({
+  palaces,
+  onOpen,
+  onDeleted,
+}: {
+  palaces: Palace[] | null;
+  onOpen: (id: string) => void;
+  onDeleted: () => void;
+}) {
   if (!palaces) return <Loading />;
   if (palaces.length === 0) {
     return <p className="p-6 text-center text-sm text-zinc-500">No palaces yet. Sync, or build one in the full app.</p>;
@@ -123,7 +142,14 @@ function PalaceList({ palaces, onOpen }: { palaces: Palace[] | null; onOpen: (id
   return (
     <ul className="h-full divide-y divide-zinc-900 overflow-y-auto">
       {sorted.map((palace) => (
-        <li key={palace.id}>
+        <SwipeToDelete
+          key={palace.id}
+          name={palace.name}
+          onDelete={async () => {
+            await trashPalace(palace.id);
+            onDeleted();
+          }}
+        >
           <button
             type="button"
             onClick={() => onOpen(palace.id)}
@@ -132,7 +158,7 @@ function PalaceList({ palaces, onOpen }: { palaces: Palace[] | null; onOpen: (id
             <span className="text-sm text-zinc-100">{palace.name}</span>
             {palace.atlasPath ? <span className="text-xs text-zinc-500">{palace.atlasPath}</span> : null}
           </button>
-        </li>
+        </SwipeToDelete>
       ))}
     </ul>
   );

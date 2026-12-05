@@ -2,6 +2,7 @@ import type { Editor } from "@tldraw/editor";
 import { buildRowsFromShapes } from "../../mcp-server/src/buildRowsFromShapes";
 import { createBaselineSnapshotJson, SnapshotEditor } from "../../mcp-server/src/snapshotEditor";
 import { createGeoMemoryNode, pointBelowContent } from "../canvas/createMemoryShapes";
+import { isMemoryNodeShape } from "../canvas/memoryNodeShape";
 import type { PalaceSnapshot } from "../domain/entities/types";
 import { appendStops } from "../domain/services/routeEditing";
 import { newCardSchedule } from "../domain/services/spacedRepetition";
@@ -34,6 +35,20 @@ export async function captureToInbox(text: string): Promise<void> {
     (await repo.listPalaces()).find((palace) => palace.name === INBOX_NAME) ??
     (await repo.createPalace(INBOX_NAME));
   await repo.savePalace((await withNewNode(inbox.id, text)).rows);
+}
+
+/** Delete a note from the Inbox palace, the way the command-line tool deletes a node. */
+export async function deleteInboxNote(palaceId: string, nodeId: string): Promise<void> {
+  const repo = getPalaceRepository();
+  const snap = await repo.loadPalace(palaceId);
+  if (!snap?.palace.editorSnapshot) throw new Error("The Inbox could not be opened.");
+  const editor = new SnapshotEditor(snap.palace.editorSnapshot);
+  for (const shapeId of editor.getCurrentPageShapeIds()) {
+    const shape = editor.getShape(shapeId);
+    if (isMemoryNodeShape(shape) && shape.meta?.mpNodeId === nodeId) editor.deleteShape(shapeId);
+  }
+  const rows = buildRowsFromShapes(editor, snap.palace, snap.routes, snap.loci);
+  await repo.savePalace({ ...rows, loci: rows.loci.filter((locus) => locus.nodeId !== nodeId) });
 }
 
 /**

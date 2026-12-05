@@ -7,6 +7,11 @@
 - **A palace's page on the phone has Suspend buttons.** One for the whole palace, and one on each route, so an imported deck can be parked in one tap. Once all of its cards are suspended, the button says Resume and puts them back in review.
 - A card skipped for today stays skipped when its palace or route is resumed.
 
+### Delete by dragging to the left on the phone
+
+- **Drag a palace or an Inbox note to the left, past half the row, to delete it.** The row offers **Undo** for five seconds before anything is deleted.
+- A deleted palace goes to the full app's Trash, where it can be restored for 30 days.
+
 ## v0.32.0 — 2026-12-05
 
 ### Pictures and sounds from Anki decks

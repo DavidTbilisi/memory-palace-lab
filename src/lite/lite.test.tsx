@@ -5,6 +5,7 @@ import type { PalaceSnapshot } from "../domain/entities/types";
 import { getPalaceRepository } from "../infrastructure/palaceRepositoryProvider";
 import { INBOX_NAME, loadInboxNotes, splitCapture } from "./inbox";
 import { captureToInbox } from "./inboxCapture";
+import { LiteApp } from "./LiteApp";
 import { LiteNotes } from "./LiteNotes";
 import { LitePalaceView } from "./LitePalaceView";
 import { cardFor, LiteRecall } from "./LiteRecall";
@@ -236,6 +237,39 @@ describe("recall on the phone", () => {
     await screen.findByText(/^1 of 1/);
     expect(await saved("lb")).toMatchObject({ suspended: true });
     expect(screen.queryByText(/Leech/)).toBeNull();
+  });
+
+  it("deletes an Inbox note dragged to the left, after the time to undo it", async () => {
+    await captureToInbox("Milk");
+    await captureToInbox("Eggs");
+    const view = render(<LiteNotes version={0} />);
+    const row = (await screen.findByText("Eggs")).closest("div")!;
+    // A short drag springs back; one past half the row deletes.
+    fireEvent.pointerDown(row, { clientX: 300, clientY: 10 });
+    fireEvent.pointerMove(row, { clientX: 290, clientY: 10 });
+    fireEvent.pointerUp(row);
+    expect(screen.queryByText(/Deleted/)).toBeNull();
+    fireEvent.pointerDown(row, { clientX: 300, clientY: 10 });
+    fireEvent.pointerMove(row, { clientX: 100, clientY: 12 });
+    fireEvent.pointerUp(row);
+    fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
+    expect(screen.getByText("Eggs")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete Eggs" }));
+    expect(screen.getByText("Deleted Eggs")).toBeTruthy();
+    // Leaving the tab before the time is up still deletes it.
+    view.unmount();
+    await waitFor(async () => expect((await loadInboxNotes()).map((note) => note.title)).toEqual(["Milk"]));
+  });
+
+  it("puts a palace dragged to the left into the Trash", async () => {
+    const repo = getPalaceRepository();
+    await repo.createPalace("Old deck");
+    const view = render(<LiteApp />);
+    fireEvent.click(await screen.findByRole("button", { name: "Delete Old deck" }));
+    view.unmount();
+    await waitFor(async () => expect((await repo.listTrashedPalaces()).map((palace) => palace.name)).toContain("Old deck"));
+    expect((await repo.listPalaces()).map((palace) => palace.name)).not.toContain("Old deck");
   });
 
   it("suspends a whole route or palace from the palace view, and resumes it", async () => {
