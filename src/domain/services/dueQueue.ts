@@ -128,7 +128,7 @@ export function countDueLoci(
   return loci.filter((locus) => dueStopCards(locus, cardsOf(locus.nodeId), nowIso).length > 0).length;
 }
 
-function dueKind(card: StopCard): DueKind {
+export function dueKind(card: StopCard): DueKind {
   if (!card.schedule.lastReviewedAt) return "new";
   return isLearning(card.schedule) ? "learning" : "review";
 }

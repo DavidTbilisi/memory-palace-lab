@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { CircleHelp } from "lucide-react";
 import { AnalyticsPanel } from "./AnalyticsPanel";
 import { AtlasEditorPage } from "./AtlasEditorPage";
+import { CardBrowserPage } from "./CardBrowserPage";
 import { DifficultyPanel } from "./DifficultyPanel";
 import { LibraryPage, type LibraryTarget } from "./LibraryPage";
 import { MemoryStrengthPanel } from "./MemoryStrengthPanel";
@@ -80,6 +81,7 @@ const PAGE_BODIES: Record<
   (props: BodyProps) => ReactNode
 > = {
   review: ({ onNavigate }) => <ReviewPage onOpenPalaceWorkspace={() => onNavigate("graph")} />,
+  cards: (props) => card("cards", <CardBrowserPage />, props, PANEL_WRAP_HIDDEN),
   insights: (props) => card("insights", <AnalyticsPanel />, props),
   difficulty: (props) => card("difficulty", <DifficultyPanel />, props),
   strength: (props) => card("strength", <MemoryStrengthPanel />, props),

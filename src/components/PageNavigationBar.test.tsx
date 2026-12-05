@@ -31,7 +31,7 @@ describe("PageNavigationBar", () => {
   it("hides sub-tabs for single-page groups and switches groups on click", async () => {
     const onNavigate = vi.fn();
     const user = userEvent.setup();
-    render(<PageNavigationBar currentPage="review" onNavigate={onNavigate} onHoverHintChange={noop} />);
+    render(<PageNavigationBar currentPage="library" onNavigate={onNavigate} onHoverHintChange={noop} />);
     expect(screen.queryByRole("tab")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /Insights/ }));
     expect(onNavigate).toHaveBeenCalledWith("insights");

@@ -9,8 +9,8 @@
 # Source: David, 2026-11-30: "I want to have a full replacement of Anki app".
 # Status: in progress. Delivered 2026-12-01: quick add, learning steps, undo a rating,
 #   suspend / skip today / leech, daily limits. Delivered 2026-12-04: paste or file into a route.
-#   Delivered 2026-12-05: typed answer, cloze, reverse cards, .apkg import, FSRS, image occlusion.
-#   Planned, in order: card browser; audio.
+#   Delivered 2026-12-05: typed answer, cloze, reverse cards, .apkg import, FSRS, image occlusion, card browser.
+#   Planned: audio.
 #   If a real deck needs them: card templates (own fields), pictures from a deck file, FSRS weights fitted to
 #   the learner and a retention of their choice.
 
@@ -290,3 +290,17 @@ Feature: Anki parity
   Scenario: Asked for a part on the phone
     Given a due card whose box lies on a picture
     Then the phone's Recall shows the picture, covered the same way
+
+  # Card browser
+
+  Scenario: Find a stop in any palace
+    Given stops in several palaces
+    When I open Review › Cards and type words from a stop's cue, answer, note or tags
+    Then only the stops that hold all of those words are listed
+    And clicking an answer opens that stop in its palace
+
+  Scenario: Change many stops at once
+    Given the list filtered to leeches
+    When I select all of them and press "Suspend"
+    Then all of them are out of review, in whichever palace they are
+    And I can find them under "Suspended or skipped" and resume them
