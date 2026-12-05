@@ -2,6 +2,7 @@ import { ChevronLeft, ChevronRight, Eye, Footprints, PencilLine, Undo2 } from "l
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
+import { ChoiceButtons, ChoiceResult, useMultipleChoice } from "./MultipleChoice";
 import { NoteSoundButton } from "./NoteSounds";
 import { TYPED_ANSWER_FIELD, TypedAnswerResult } from "./TypedAnswerResult";
 import { usePalaceStore } from "../store/palaceStore";
@@ -25,6 +26,7 @@ import { isMemoryNodeShape } from "../canvas/memoryNodeShape";
 import { canvasConfusionEdges } from "../canvas/confusionLinks";
 import { clozeCardText, isClozeCard } from "../domain/services/cloze";
 import { confusionNeighbours } from "../domain/services/confusion";
+import { choicesFor, type Choice } from "../domain/services/multipleChoice";
 import { typedAnswerFor } from "../domain/services/typedAnswer";
 import { asksForLabel, hiddenStopCue } from "../domain/services/walkReveal";
 
@@ -250,6 +252,26 @@ export function WalkModeBar({ onHoverHintChange }: Props) {
   const revealForm = useRef<HTMLFormElement>(null);
   const typedTarget = currentLocus ? typedAnswerFor(walkSlot, nodeState.title, nodeState.timeline?.date, currentLocus.label) : null;
   const typedHere = typed?.text && typed.step === walkStepEnteredAt ? typed.text : null;
+  // With choices on, a hidden stop is answered by picking one of up to 4; the pick shows on the reveal.
+  const [multipleChoice, setMultipleChoice] = useMultipleChoice();
+  const [picked, setPicked] = useState<{ step: string | null; choice: Choice } | null>(null);
+  const pickedHere = picked && picked.step === walkStepEnteredAt ? picked.choice : null;
+  const choices = useMemo(
+    () =>
+      hiding && multipleChoice && currentLocus
+        ? choicesFor(
+            { locusId: currentLocus.id, routeId: currentLocus.routeId, slot: walkSlot },
+            loci,
+            snapshotNodes,
+            walkStepEnteredAt ?? currentLocus.id,
+          )
+        : null,
+    [hiding, multipleChoice, currentLocus, walkSlot, loci, snapshotNodes, walkStepEnteredAt],
+  );
+  const pick = (choice: Choice) => {
+    setPicked({ step: walkStepEnteredAt, choice });
+    revealWalkAnswer();
+  };
 
   useEffect(() => {
     if (!walkOpen) return;
@@ -295,15 +317,26 @@ export function WalkModeBar({ onHoverHintChange }: Props) {
         return;
       }
 
+      if (walkRecallMode && !walkAnswerRevealed) {
+        const choice = choices?.[Number(event.key) - 1];
+        if (choice) {
+          event.preventDefault();
+          setPicked({ step: walkStepEnteredAt, choice });
+          revealWalkAnswer();
+        }
+        return;
+      }
       const rating = ratingByKey[event.key];
       if (!rating) return;
-      if (walkRecallMode && !walkAnswerRevealed) return;
       event.preventDefault();
       rateWalkRecall(rating);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [
+    choices,
+    revealWalkAnswer,
+    walkStepEnteredAt,
     rateWalkRecall,
     undoWalkRating,
     setWalkOpen,
@@ -395,6 +428,20 @@ export function WalkModeBar({ onHoverHintChange }: Props) {
           >
             Cue only
           </Button>
+          <Button
+            size="sm"
+            type="button"
+            variant={multipleChoice ? "secondary" : "ghost"}
+            aria-pressed={multipleChoice}
+            disabled={!walkRecallMode}
+            onClick={() => setMultipleChoice(!multipleChoice)}
+            onMouseEnter={() =>
+              onHoverHintChange?.("Choices: pick the answer from 4 stops of this palace instead of recalling it. Keys 1-4 pick.")
+            }
+            onMouseLeave={() => onHoverHintChange?.(null)}
+          >
+            Choices
+          </Button>
 
           <div className="flex min-w-72 flex-1 flex-col gap-1 overflow-hidden">
             <div className="flex min-w-0 items-center gap-2 overflow-hidden">
@@ -480,7 +527,12 @@ export function WalkModeBar({ onHoverHintChange }: Props) {
                   title={walkRecallMode && !walkAnswerRevealed ? promptText : answerText}
                   className="h-5 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-xs leading-5 text-zinc-300"
                 >
-                  {!hiding && typedHere && typedTarget ? (
+                  {!hiding && pickedHere && currentLocus ? (
+                    <>
+                      <ChoiceResult picked={pickedHere} rightId={currentLocus.id} />
+                      {" · "}
+                    </>
+                  ) : !hiding && typedHere && typedTarget ? (
                     <>
                       <TypedAnswerResult typed={typedHere} expected={typedTarget} slot={walkSlot} />
                       {" · "}
@@ -498,7 +550,9 @@ export function WalkModeBar({ onHoverHintChange }: Props) {
 
           <div className="ml-auto flex shrink-0 items-center gap-2 border-l border-zinc-800/80 pl-2">
             <div className="flex min-w-[12rem] justify-end md:min-w-[16rem] lg:min-w-[20rem]">
-              {walkRecallMode && !walkAnswerRevealed ? (
+              {choices ? (
+                <ChoiceButtons compact choices={choices} onPick={(choice) => pick(choice)} />
+              ) : walkRecallMode && !walkAnswerRevealed ? (
                 <form
                   // A new visit to a stop starts with an empty field.
                   key={walkStepEnteredAt}

@@ -1,0 +1,72 @@
+import type { CardKey, Locus, MemoryNode } from "../entities/types";
+
+/** One answer to pick: a stop's node (its title and picture) or, on a reverse card, its cue. */
+export type Choice = { locusId: string; text: string; image: string | null };
+
+/** The node's picture: the first one in its note (a deck's pictures land there), else its image URL. */
+function pictureOf(node: MemoryNode | undefined): string | null {
+  const match = node?.content.match(/<img\b[^>]*?\ssrc=(?:"([^"]+)"|'([^']+)')/i);
+  return match?.[1] ?? match?.[2] ?? node?.imageUrl ?? null;
+}
+
+/** The same order for the same seed, so a card's choices hold still while it is asked. */
+function seededRandom(seed: string): () => number {
+  let h = 2166136261;
+  for (const ch of seed) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  return () => {
+    h = Math.imul(h ^ (h >>> 15), 2246822507);
+    h = Math.imul(h ^ (h >>> 13), 3266489909);
+    return ((h ^= h >>> 16) >>> 0) / 4294967296;
+  };
+}
+
+function shuffled<T>(items: readonly T[], random: () => number): T[] {
+  const out = [...items];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [out[i], out[j]] = [out[j]!, out[i]!];
+  }
+  return out;
+}
+
+/**
+ * Up to 4 answers to pick from: the right one and others from the same route, then the rest of the
+ * palace. Only a plain stop (pick the node) and a reverse card (pick the cue) have them; other cards,
+ * or a palace with nothing else to offer, get null.
+ */
+export function choicesFor(
+  asked: { locusId: string; routeId: string; slot: CardKey | null | undefined },
+  loci: readonly Locus[],
+  nodes: readonly MemoryNode[],
+  seed: string,
+): Choice[] | null {
+  if (asked.slot && asked.slot !== "reverse") return null;
+  const choiceOf = (locus: Locus): Choice => {
+    const node = nodes.find((candidate) => candidate.id === locus.nodeId);
+    return asked.slot === "reverse"
+      ? { locusId: locus.id, text: locus.label?.trim() ?? "", image: null }
+      : { locusId: locus.id, text: node?.title.trim() ?? "", image: pictureOf(node) };
+  };
+  const askedLocus = loci.find((locus) => locus.id === asked.locusId);
+  if (!askedLocus) return null;
+  const right = choiceOf(askedLocus);
+  // Two buttons with the same words would both be right; a picture tells apart only wordless ones.
+  const keyOf = (choice: Choice) => choice.text.toLowerCase() || `picture:${choice.image}`;
+  if (!right.text && !right.image) return null;
+  const random = seededRandom(seed);
+  const others = loci.filter((locus) => locus.id !== asked.locusId);
+  const pool = [
+    ...shuffled(others.filter((locus) => locus.routeId === asked.routeId), random),
+    ...shuffled(others.filter((locus) => locus.routeId !== asked.routeId), random),
+  ];
+  const seen = new Set([keyOf(right)]);
+  const wrong: Choice[] = [];
+  for (const locus of pool) {
+    if (wrong.length === 3) break;
+    const choice = choiceOf(locus);
+    if ((!choice.text && !choice.image) || seen.has(keyOf(choice))) continue;
+    seen.add(keyOf(choice));
+    wrong.push(choice);
+  }
+  return wrong.length ? shuffled([right, ...wrong], random) : null;
+}

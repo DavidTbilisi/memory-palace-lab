@@ -207,6 +207,38 @@ describe("recall on the phone", () => {
     expect(screen.getByText("✓ Correct")).toBeTruthy();
   });
 
+  it("asks with 4 answers to pick from once choices are on, and says which was picked", async () => {
+    localStorage.removeItem("mp-multiple-choice");
+    const repo = getPalaceRepository();
+    const palace = await repo.createPalace("Choice test");
+    const snap = (await repo.loadPalace(palace.id))!;
+    const titles = ["Lamp", "Chair", "Rug", "Desk", "Bed"];
+    await repo.savePalace({
+      ...snap,
+      nodes: titles.map((title) => ({ id: title, objectId: `o-${title}`, title, content: "" }) as PalaceSnapshot["nodes"][number]),
+      routes: [{ id: "r-mc", palaceId: palace.id, name: "Hall", inReview: true }],
+      loci: titles.map((title, at) => ({ id: `l-${title}`, routeId: "r-mc", nodeId: title, orderIndex: at, label: `Place ${at}`, nextReviewAt: at < 2 ? `2020-01-0${at + 1}T00:00:00.000Z` : "2999-01-01T00:00:00.000Z" })),
+    });
+    const options = () => screen.queryAllByRole("button", { name: /^\d: / });
+
+    render(<LiteRecall version={0} />);
+    await screen.findByText(/^1 of 2/);
+    expect(options()).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Choices off" }));
+    expect(options()).toHaveLength(4);
+    expect(screen.queryByRole("button", { name: "Show answer" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^\d: Lamp$/ }));
+    screen.getByText("✓ Right choice");
+    // The learner still rates it.
+    fireEvent.click(screen.getByRole("button", { name: /^Good/ }));
+
+    await screen.findByText(/^2 of 2/);
+    fireEvent.click(options().find((button) => !button.textContent!.includes("Chair"))!);
+    screen.getByText(/✗ You chose/);
+    expect(localStorage.getItem("mp-multiple-choice")).toBe("on");
+    localStorage.removeItem("mp-multiple-choice");
+  });
+
   it("skips a card until tomorrow or suspends it, without rating it", async () => {
     const repo = getPalaceRepository();
     const palace = await repo.createPalace("Hold test");

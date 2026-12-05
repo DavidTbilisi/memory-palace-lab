@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Multiple choice, a lighter review
+
+- **Turn on Choices to pick the answer instead of recalling it.** The button is on the desktop walk bar (with Recall-first on) and at the top of the phone's Recall screen. Each stop is asked with its own node and up to 3 others from the same route, then the rest of the palace, each shown with its title and picture. On the desktop the keys 1-4 pick.
+- The reveal says whether the pick was right, and you still rate the card. A reverse card offers cues to pick from. Other cards (NEDF, timeline, cloze) are still asked the usual way.
+
 ### Suspend a palace or a route on the phone
 
 - **A palace's page on the phone has Suspend buttons.** One for the whole palace, and one on each route, so an imported deck can be parked in one tap. Once all of its cards are suspended, the button says Resume and puts them back in review.
