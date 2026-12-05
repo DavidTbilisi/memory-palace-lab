@@ -32,3 +32,8 @@ select {
   justify-content: center;
   min-width: 0;
 }
+
+/* A sound in a note: the browser's player is wider than the side panel. */
+audio {
+  max-width: 100%;
+}

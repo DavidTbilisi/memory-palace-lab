@@ -7,11 +7,10 @@
 #   schedules stay in `loci` and its `settings_json`, and one rating function serves the desktop
 #   walk and the phone's Recall.
 # Source: David, 2026-11-30: "I want to have a full replacement of Anki app".
-# Status: in progress. Delivered 2026-12-01: quick add, learning steps, undo a rating,
+# Status: the planned items are delivered. Delivered 2026-12-01: quick add, learning steps, undo a rating,
 #   suspend / skip today / leech, daily limits. Delivered 2026-12-04: paste or file into a route.
-#   Delivered 2026-12-05: typed answer, cloze, reverse cards, .apkg import, FSRS, image occlusion, card browser.
-#   Planned: audio.
-#   If a real deck needs them: card templates (own fields), pictures from a deck file, FSRS weights fitted to
+#   Delivered 2026-12-05: typed answer, cloze, reverse cards, .apkg import, FSRS, image occlusion, card browser, sounds.
+#   If a real deck needs them: card templates (own fields), pictures and sounds from a deck file, FSRS weights fitted to
 #   the learner and a retention of their choice.
 
 Feature: Anki parity
@@ -304,3 +303,11 @@ Feature: Anki parity
     When I select all of them and press "Suspend"
     Then all of them are out of review, in whichever palace they are
     And I can find them under "Suspended or skipped" and resume them
+
+  # Sounds
+
+  Scenario: Hear the answer
+    Given a node whose note holds a sound I added from a file
+    When a review on the desktop or the phone asks for that node
+    Then nothing is heard until I reveal the answer
+    And then the sound plays by itself, and I can play it again

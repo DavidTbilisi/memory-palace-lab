@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { NoteSounds } from "../components/NoteSounds";
 import { TYPED_ANSWER_FIELD, TypedAnswerResult } from "../components/TypedAnswerResult";
 import type { Locus, PalaceSnapshot, RecallRating } from "../domain/entities/types";
 import { createAnalyticsEvent } from "../domain/services/analyticsService";
@@ -341,6 +342,7 @@ export function LiteRecall({ version }: { version: number }) {
             </p>
           ) : null}
           <p className="rounded-md border border-zinc-800 bg-zinc-900 p-4 text-xl leading-relaxed text-zinc-100">{card.answer}</p>
+          <NoteSounds html={node?.content} className="w-full shrink-0" />
           <div className="mt-auto grid grid-cols-4 gap-2">
             {RATINGS.map(({ rating, label, tone }) => (
               <button
