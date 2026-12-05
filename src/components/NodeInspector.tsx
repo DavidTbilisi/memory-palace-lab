@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { requestNavigation } from "../app/navigationEvents";
 import { toRichText } from "@tldraw/tlschema";
 import type { TLImageShape, TLShapeId } from "@tldraw/tlschema";
-import { applyPortalRefToMeta, nodeKindProps, portalDescriptor, portalRefFromMeta } from "../canvas/palacePortal";
+import { applyPortalRefToMeta, nodeKindFromMeta, nodeKindProps, portalDescriptor, portalRefFromMeta } from "../canvas/palacePortal";
 import { plainTextFromRichText, resolveMemoryNodeTitle } from "../canvas/readShapeText";
 import type { MemoryPalaceMeta } from "../canvas/memoryMeta";
 import { promoteImageShapeToNode } from "../canvas/createMemoryShapes";
@@ -22,6 +22,7 @@ import { EncodeSpeedBadge } from "./analytics/EncodeSpeedBadge";
 import { CountShapeControls } from "./CountShapeControls";
 import { TimelineEventFields } from "./TimelinePanel";
 import { nodeEncodeSpeeds } from "../domain/services/encodeSpeed";
+import { picturePart } from "../domain/services/picturePart";
 import { cardNodeOf, normalizeNedf, stopNextReviewAt } from "../domain/services/nedf";
 
 const AI_KEY_STORAGE = "mp-ai-anthropic-key";
@@ -448,11 +449,19 @@ export function NodeInspector() {
         meta: nextMeta,
       });
     } else {
+      const props = shape.props as { fill?: string; richText?: unknown };
+      // A part of a picture does not print its title over the picture.
+      const bare = props.fill === "none" && !plainTextFromRichText(props.richText);
       editorRef.updateShape({
         id: selectedShapeId as TLShapeId,
         type: "geo",
         meta: nextMeta,
-        props: { ...shape.props, ...nodeKindProps(nodeKind), richText: toRichText(title || " ") },
+        props: {
+          ...shape.props,
+          // Only a change of kind restyles the box: a part of a picture stays see-through.
+          ...(nodeKind === nodeKindFromMeta(prev) ? {} : nodeKindProps(nodeKind)),
+          ...(bare ? {} : { richText: toRichText(title || " ") }),
+        },
       });
     }
     flashSavedIndicator();
@@ -574,6 +583,13 @@ export function NodeInspector() {
   }
 
   if (isMemoryNodeShape(sh)) {
+    const pictureShapeId =
+      sh.type !== "image"
+        ? ((picturePart(editorRef.store.allRecords(), sh.meta.mpNodeId)?.pictureShapeId ?? null) as TLShapeId | null)
+        : // A turned picture has no parts (see picturePart).
+          editorRef.getShapePageTransform(sh.id).rotation() === 0
+          ? sh.id
+          : null;
     const openLinkedPalace = async () => {
       if (!portalPalaceId) return;
       setOpeningPortal(true);
@@ -607,6 +623,26 @@ export function NodeInspector() {
             onBlur={applyNodeChanges}
           />
         </div>
+        {pictureShapeId ? (
+          <div>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                usePalaceStore.getState().hidePicturePart(pictureShapeId);
+                // The new part is selected by now; its name is typed next.
+                setTimeout(() => (document.getElementById("mp-title") as HTMLInputElement | null)?.select());
+              }}
+            >
+              {sh.type === "image" ? "Hide a part" : "Hide another part"}
+            </Button>
+            <p className="mt-1 text-[11px] text-zinc-500">
+              Adds a box: name it, then drag it over what to hide. Reviews cover it and ask what is there. Click a box's edge to
+              select it again.
+            </p>
+          </div>
+        ) : null}
         <ConceptGlyphField nodeId={meta.mpNodeId!} />
         <div>
           <Label htmlFor="mp-alias">Alias</Label>

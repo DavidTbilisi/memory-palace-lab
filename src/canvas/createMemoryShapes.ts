@@ -140,6 +140,8 @@ type CreateGeoMemoryNodeOptions = {
   portal?: PalacePortalRef | null;
   /** Box size; 180 × 100 by default. */
   size?: { w: number; h: number };
+  /** A part of a picture: see-through, with its title in meta alone so it does not print over the picture. */
+  bare?: boolean;
   /** Extra meta, such as a generated store's address. */
   meta?: Partial<MemoryPalaceMeta>;
   /** Select the new node (the default). Generators making many nodes pass false. */
@@ -208,12 +210,12 @@ export function createGeoMemoryNode(
       scale: 1,
       color: kindProps.color,
       labelColor: "black",
-      fill: kindProps.fill,
+      fill: options.bare ? "none" : kindProps.fill,
       size: "s",
       font: "draw",
       align: "middle",
       verticalAlign: "middle",
-      richText: toRichText(title),
+      richText: toRichText(options.bare ? "" : title),
     },
   });
   if (options.select !== false) editor.select(shapeId);

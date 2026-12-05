@@ -15,13 +15,15 @@ import {
   timelineCardText,
   type NedfCardText,
 } from "../domain/services/nedf";
+import { savedPicturePart } from "../domain/services/picturePart";
 import { isDeckPaused } from "../domain/services/reviewDecks";
 import { formatGap, isLeech, isLearning, reviewStateOf, startOfTomorrow } from "../domain/services/spacedRepetition";
 import { typedAnswerFor } from "../domain/services/typedAnswer";
-import { dueStopName, hiddenStopCue } from "../domain/services/walkReveal";
+import { asksForLabel, dueStopName, hiddenStopCue } from "../domain/services/walkReveal";
 import { getPalaceRepository } from "../infrastructure/palaceRepositoryProvider";
 import { loadFsrs, loadPausedDecks, loadReviewLimits, RECALL_RATING_VALUES } from "../store/palaceStoreHelpers";
 import { Loading } from "./Loading";
+import { OccludedPicture } from "./OccludedPicture";
 
 const RATINGS: { rating: RecallRating; label: string; tone: string }[] = [
   { rating: "again", label: "Again", tone: "bg-red-900/60 text-red-100" },
@@ -200,8 +202,14 @@ export function LiteRecall({ version }: { version: number }) {
     };
   }, [version, reload, overLimit]);
 
+  const item = session?.items[index];
+  const editorSnapshot = item && session.snapshots.get(item.palaceId)?.palace.editorSnapshot;
+  const picture = useMemo(
+    () => (item ? savedPicturePart(editorSnapshot, item.nodeId) : null),
+    [editorSnapshot, item],
+  );
+
   if (!session) return <Loading />;
-  const item = session.items[index];
   if (!item) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-4 p-6 text-center">
@@ -316,6 +324,15 @@ export function LiteRecall({ version }: { version: number }) {
       </p>
       <p className="text-2xl leading-snug text-zinc-100">{card.cue || hiddenStopCue(item.locusLabel)}</p>
       <p className="text-base text-zinc-300">{card.prompt}</p>
+      {picture?.src ? (
+        <OccludedPicture
+          part={picture}
+          src={picture.src}
+          askedNodeId={item.nodeId}
+          hiddenNodeIds={new Set(snap.loci.filter((locus) => locus.routeId === item.routeId).map((locus) => locus.nodeId))}
+          revealed={revealed || asksForLabel(item.slot)}
+        />
+      ) : null}
       {revealed ? (
         <>
           {typed && typedTarget ? (

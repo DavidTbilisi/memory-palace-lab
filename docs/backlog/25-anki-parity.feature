@@ -9,8 +9,8 @@
 # Source: David, 2026-11-30: "I want to have a full replacement of Anki app".
 # Status: in progress. Delivered 2026-12-01: quick add, learning steps, undo a rating,
 #   suspend / skip today / leech, daily limits. Delivered 2026-12-04: paste or file into a route.
-#   Delivered 2026-12-05: typed answer, cloze, reverse cards, .apkg import, FSRS.
-#   Planned, in order: image occlusion; card browser; audio.
+#   Delivered 2026-12-05: typed answer, cloze, reverse cards, .apkg import, FSRS, image occlusion.
+#   Planned, in order: card browser; audio.
 #   If a real deck needs them: card templates (own fields), pictures from a deck file, FSRS weights fitted to
 #   the learner and a retention of their choice.
 
@@ -272,3 +272,21 @@ Feature: Anki parity
   Scenario: Turn FSRS off again
     When I turn it off and rate a card
     Then the card goes on from the interval it had, by the usual schedule
+
+  # Image occlusion
+
+  Scenario: Hide parts of a picture
+    Given a picture on the canvas
+    When I select it, press "Hide a part", name the part and drag its box over the picture
+    Then that part is a card, due now, on a route named after the picture
+    And the next part joins the same route
+
+  Scenario: Asked for a part on the desktop
+    Given a recall-first walk of that route
+    Then the whole picture is in view with every part covered and the asked one outlined
+    When I reveal it
+    Then only that part is uncovered
+
+  Scenario: Asked for a part on the phone
+    Given a due card whose box lies on a picture
+    Then the phone's Recall shows the picture, covered the same way
