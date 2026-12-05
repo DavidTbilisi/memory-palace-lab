@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Suspend a palace or a route on the phone
+
+- **A palace's page on the phone has Suspend buttons.** One for the whole palace, and one on each route, so an imported deck can be parked in one tap. Once all of its cards are suspended, the button says Resume and puts them back in review.
+- A card skipped for today stays skipped when its palace or route is resumed.
+
 ## v0.32.0 — 2026-12-05
 
 ### Pictures and sounds from Anki decks

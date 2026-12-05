@@ -1,12 +1,16 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { buildDueQueue, type GlobalDueItem } from "../domain/services/dueQueue";
 import type { PalaceSnapshot } from "../domain/entities/types";
 import { getPalaceRepository } from "../infrastructure/palaceRepositoryProvider";
 import { INBOX_NAME, loadInboxNotes, splitCapture } from "./inbox";
 import { captureToInbox } from "./inboxCapture";
 import { LiteNotes } from "./LiteNotes";
+import { LitePalaceView } from "./LitePalaceView";
 import { cardFor, LiteRecall } from "./LiteRecall";
+
+// The picture needs a real canvas; the stop list under it is what is tested here.
+vi.mock("../canvas/MemoryPalaceCanvas", () => ({ MemoryPalaceCanvas: () => null }));
 
 describe("quick capture", () => {
   it("takes the first line as the title and escapes the rest", () => {
@@ -232,6 +236,38 @@ describe("recall on the phone", () => {
     await screen.findByText(/^1 of 1/);
     expect(await saved("lb")).toMatchObject({ suspended: true });
     expect(screen.queryByText(/Leech/)).toBeNull();
+  });
+
+  it("suspends a whole route or palace from the palace view, and resumes it", async () => {
+    const repo = getPalaceRepository();
+    const palace = await repo.createPalace("Deck test");
+    const snap = (await repo.loadPalace(palace.id))!;
+    const node = (id: string) => ({ id, objectId: `o-${id}`, title: id, content: "" }) as PalaceSnapshot["nodes"][number];
+    const stop = (id: string, routeId: string, buriedUntil?: string) => ({
+      id, routeId, nodeId: id, orderIndex: 0, label: id, nextReviewAt: "2020-01-01T00:00:00.000Z", ...(buriedUntil ? { buriedUntil } : {}),
+    });
+    await repo.savePalace({
+      ...snap,
+      nodes: [node("a"), node("b")],
+      routes: [
+        { id: "flags", palaceId: palace.id, name: "Flags", inReview: true },
+        { id: "words", palaceId: palace.id, name: "Words", inReview: true },
+      ],
+      loci: [stop("a", "flags"), stop("b", "words", "2999-01-01T00:00:00.000Z")],
+    });
+    const saved = async () => (await repo.loadPalace(palace.id))!.loci.map((locus) => [locus.id, !!locus.suspended]);
+
+    render(<LitePalaceView palaceId={palace.id} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Suspend route Flags" }));
+    await waitFor(async () => expect(await saved()).toEqual([["a", true], ["b", false]]));
+    expect(screen.getByRole("button", { name: "Resume route Flags" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Suspend the whole palace" }));
+    await waitFor(async () => expect(await saved()).toEqual([["a", true], ["b", true]]));
+    fireEvent.click(screen.getByRole("button", { name: "Resume the whole palace" }));
+    await waitFor(async () => expect(await saved()).toEqual([["a", false], ["b", false]]));
+    // Skipped for today before, still skipped.
+    expect((await repo.loadPalace(palace.id))!.loci[1]!.buriedUntil).toBe("2999-01-01T00:00:00.000Z");
   });
 
   it("stops at the day's limit of new cards, and goes past it when asked", async () => {
