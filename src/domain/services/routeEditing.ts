@@ -66,6 +66,12 @@ export type AppendStopsOptions = {
   viewFor?: (nodeId: string) => StopView | null;
 };
 
+/** Whether a route asks its stops both ways: every stop with a cue does. New stops then follow. */
+export function asksBothWays(stops: readonly Pick<Locus, "label" | "bothWays">[]): boolean {
+  const withCue = stops.filter((stop) => stop.label.trim());
+  return withCue.length > 0 && withCue.every((stop) => stop.bothWays);
+}
+
 /**
  * Append nodes to the end of a route with fresh schedules and no custom label. A node the
  * route already visits is skipped and reported with its existing stop number.
@@ -84,6 +90,7 @@ export function appendStops(
   });
   let nextOrderIndex = route.reduce((max, locus) => Math.max(max, locus.orderIndex), -1) + 1;
   let stopCount = route.length;
+  const bothWays = asksBothWays(route);
   const added: Locus[] = [];
   const skipped: SkippedStop[] = [];
   for (const nodeId of nodeIds) {
@@ -103,6 +110,7 @@ export function appendStops(
       label: "",
       ...defaultLocusSchedule(options.nowIso),
       ...(view ? { view } : {}),
+      ...(bothWays ? { bothWays } : {}),
     });
     nextOrderIndex += 1;
   }

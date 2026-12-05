@@ -145,4 +145,4 @@ Distinguishers, and hotspots on the Strength tab.
 25. [Anki Parity](./25-anki-parity.feature)
     Why: David wants one app instead of this one plus Anki. Every card stays a stop on a route;
     what is copied is the review loop around it. Delivered so far: quick add, learning
-    steps, importing a deck into a route, typed answers, and cloze cards. One item at a time, each its own commit.
+    steps, importing a deck into a route, typed answers, cloze and reverse cards. One item at a time, each its own commit.

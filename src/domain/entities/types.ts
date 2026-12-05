@@ -71,8 +71,11 @@ export type TimelineCard = (typeof TIMELINE_CARDS)[number];
 /** One numbered blank of a cloze title (`services/cloze.ts`): "{{c1::…}}" is `cloze1`. */
 export type ClozeCard = `cloze${number}`;
 
-/** Every card a stop can review on its own schedule: an NEDF slot, a timeline direction or a cloze blank. */
-export type CardKey = NedfSlot | TimelineCard | ClozeCard;
+/**
+ * Every card a stop can review on its own schedule: an NEDF slot, a timeline direction, a cloze
+ * blank, or the stop asked the other way round, from its node to its cue.
+ */
+export type CardKey = NedfSlot | TimelineCard | ClozeCard | "reverse";
 
 /**
  * A concept encoded as one scene reachable from four angles. Distinguisher and Failure are pairs
@@ -210,6 +213,8 @@ export interface Locus {
   lapses?: number;
   /** Parked: never due until resumed. A walk of its route still visits it. */
   suspended?: boolean;
+  /** Also asked the other way round: the node is the question and the label the answer. */
+  bothWays?: boolean;
   /** Skipped: not due before this time (the start of the next day when "Skip today" was used). */
   buriedUntil?: string | null;
   /** What a walk shows at this stop; without one it zooms to the node. */

@@ -410,6 +410,8 @@ export type PalaceStore = {
   setRouteDirection: (routeId: string, direction: RouteDirection) => void;
   /** `false` makes the route a draft that is never due; its stops keep their schedules. */
   setRouteInReview: (routeId: string, inReview: boolean) => void;
+  /** Ask every stop of a route the other way round too, or stop doing so; the reverse schedules are kept. */
+  setRouteBothWays: (routeId: string, bothWays: boolean) => void;
   setRouteNotes: (routeId: string, notes: string) => void;
   /** Start a named section at a stop; an empty name ends the section there. */
   setStopSection: (locusId: string, section: string | null) => void;
@@ -1679,6 +1681,15 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
       scheduleDraftSave();
     },
 
+    setRouteBothWays(routeId, bothWays) {
+      set((state) => ({
+        loci: state.loci.map((locus) =>
+          locus.routeId === routeId ? { ...locus, bothWays: bothWays || undefined } : locus,
+        ),
+      }));
+      scheduleDraftSave();
+    },
+
     setRouteNotes(routeId, notes) {
       const trimmed = notes.trim();
       set((state) => ({
@@ -2833,9 +2844,8 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
       const nextLoci = loci.map((locus) => {
         const mark = locus.routeId === redraw.routeId ? redraw.marks[locus.id] : undefined;
         if (!mark || !inReview) return locus;
-        // A redraw recalls the stop as a whole, so a stop with its own cards keeps their schedules.
-        const [due] = dueStopCards(locus, cardNodeOfNode(locus.nodeId), now);
-        if (!due || due.slot !== null) return locus;
+        // A redraw recalls the stop as a whole, so only its own schedule moves, not those of its other cards.
+        if (!dueStopCards(locus, cardNodeOfNode(locus.nodeId), now).some((card) => card.slot === null)) return locus;
         rescheduled += 1;
         return rateStopCard(locus, null, REDRAW_RATING[mark], now);
       });

@@ -16,6 +16,7 @@ import {
   isTimelineCard,
   nedfCardText,
   normalizeNedf,
+  reverseCardText,
   timelineCardText,
 } from "../domain/services/nedf";
 import type { MemoryPalaceMeta } from "../canvas/memoryMeta";
@@ -24,7 +25,7 @@ import { canvasConfusionEdges } from "../canvas/confusionLinks";
 import { clozeCardText, isClozeCard } from "../domain/services/cloze";
 import { confusionNeighbours } from "../domain/services/confusion";
 import { typedAnswerFor } from "../domain/services/typedAnswer";
-import { hiddenStopCue } from "../domain/services/walkReveal";
+import { asksForLabel, hiddenStopCue } from "../domain/services/walkReveal";
 
 type Props = {
   onHoverHintChange?: (hint: string | null) => void;
@@ -202,19 +203,22 @@ export function WalkModeBar({ onHoverHintChange }: Props) {
     return titles[0];
   }, [currentLocus?.nodeId, editorRef, snapshotNodes, snapshotEdges]);
 
-  // A card asks its own question (an NEDF slot, a timeline direction, a cloze blank); a stop without cards
-  // keeps the classic cue.
+  // A card asks its own question (an NEDF slot, a timeline direction, a cloze blank, a reverse); a stop
+  // without cards keeps the classic cue.
   const card = isClozeCard(walkSlot)
     ? clozeCardText(walkSlot, nodeState.title, nodeState.content)
-    : isTimelineCard(walkSlot)
-      ? nodeState.timeline
-        ? timelineCardText(walkSlot, { title: nodeState.title, ...nodeState.timeline })
-        : null
-      : walkSlot && isSlotFilled(nodeState.nedf, walkSlot)
-        ? nedfCardText(walkSlot, nodeState.nedf!, nodeState.title, neighbourTitle)
-        : null;
+    : walkSlot === "reverse"
+      ? reverseCardText(nodeState.title, currentLocus?.label ?? "", nodeState.content)
+      : isTimelineCard(walkSlot)
+        ? nodeState.timeline
+          ? timelineCardText(walkSlot, { title: nodeState.title, ...nodeState.timeline })
+          : null
+        : walkSlot && isSlotFilled(nodeState.nedf, walkSlot)
+          ? nedfCardText(walkSlot, nodeState.nedf!, nodeState.title, neighbourTitle)
+          : null;
   // Until the answer is revealed, the stop names only its place, never the node stored there.
   const hiding = walkRecallMode && !walkAnswerRevealed;
+  const labelHidden = hiding && asksForLabel(walkSlot);
   const cueText = card
     ? card.cue
     : hiding
@@ -239,7 +243,7 @@ export function WalkModeBar({ onHoverHintChange }: Props) {
   // answers are being typed, the next stop's field takes the cursor.
   const [typed, setTyped] = useState<{ step: string | null; text: string } | null>(null);
   const revealForm = useRef<HTMLFormElement>(null);
-  const typedTarget = currentLocus ? typedAnswerFor(walkSlot, nodeState.title, nodeState.timeline?.date) : null;
+  const typedTarget = currentLocus ? typedAnswerFor(walkSlot, nodeState.title, nodeState.timeline?.date, currentLocus.label) : null;
   const typedHere = typed?.text && typed.step === walkStepEnteredAt ? typed.text : null;
 
   useEffect(() => {
@@ -403,7 +407,7 @@ export function WalkModeBar({ onHoverHintChange }: Props) {
                 <span
                   data-testid="walk-slot"
                   className="rounded bg-emerald-900/60 px-2 py-0.5 text-[11px] font-medium text-emerald-200"
-                  title={`${isTimelineCard(walkSlot) ? "Timeline " : isClozeCard(walkSlot) ? "" : "NEDF "}${cardLabel(walkSlot)} card`}
+                  title={`${isTimelineCard(walkSlot) ? "Timeline " : isClozeCard(walkSlot) || walkSlot === "reverse" ? "" : "NEDF "}${cardLabel(walkSlot)} card`}
                 >
                   {cardOperation(walkSlot)}
                 </span>
@@ -426,7 +430,7 @@ export function WalkModeBar({ onHoverHintChange }: Props) {
                   Reverse
                 </span>
               ) : null}
-              {currentLocus?.label?.trim() ? (
+              {currentLocus?.label?.trim() && !labelHidden ? (
                 <span className="hidden min-w-0 max-w-52 truncate rounded bg-zinc-900/70 px-2 py-0.5 text-[11px] text-zinc-400 md:inline-flex">
                   Locus: {currentLocus.label}
                 </span>
@@ -436,14 +440,15 @@ export function WalkModeBar({ onHoverHintChange }: Props) {
                   {currentRouteLoci.map((locus, idx) => {
                     const active = idx === walkIndex;
                     const visited = idx < walkIndex;
+                    const name = `${idx + 1}${locus.label && !(active && labelHidden) ? `: ${locus.label}` : ""}`;
                     return (
                       <button
                         key={locus.id}
                         type="button"
                         data-testid={`walk-progress-dot-${idx}`}
                         data-active={active}
-                        aria-label={`Jump to step ${idx + 1}${locus.label ? `: ${locus.label}` : ""}`}
-                        title={`Step ${idx + 1}${locus.label ? `: ${locus.label}` : ""}`}
+                        aria-label={`Jump to step ${name}`}
+                        title={`Step ${name}`}
                         disabled={waitingForRating}
                         onClick={() => setWalkIndex(idx)}
                         className={`h-2 w-2 rounded-full transition-all ${

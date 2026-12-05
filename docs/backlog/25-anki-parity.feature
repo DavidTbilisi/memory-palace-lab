@@ -9,8 +9,8 @@
 # Source: David, 2026-11-30: "I want to have a full replacement of Anki app".
 # Status: in progress. Delivered 2026-12-01: quick add, learning steps, undo a rating,
 #   suspend / skip today / leech, daily limits. Delivered 2026-12-04: paste or file into a route.
-#   Delivered 2026-12-05: typed answer, cloze.
-#   Planned, in order: card templates and reverse cards; .apkg import; FSRS; image occlusion; card browser; audio.
+#   Delivered 2026-12-05: typed answer, cloze, reverse cards.
+#   Planned, in order: .apkg import; card templates (own fields), if a real deck needs them; FSRS; image occlusion; card browser; audio.
 
 Feature: Anki parity
   In order to keep everything I learn in one app
@@ -208,3 +208,21 @@ Feature: Anki parity
     When I import it into a route
     Then its sentence is the node's title, with its marks, and its other fields are the note
     And the stop has no cue, since the sentence is the question
+
+  # Reverse cards
+
+  Scenario: Ask a route both ways
+    Given a route with a stop labelled "Capital of Georgia" on the node "Tbilisi"
+    When I turn on "Ask both ways" in the route's menu
+    Then the stop has a second card, due now as a new one, that shows "Tbilisi" and asks for its cue
+    And the cue stays hidden, also in the Routes list, until I reveal it
+    And each way moves on its own schedule
+
+  Scenario: New cards follow their route
+    Given a route asked both ways
+    When I add a card to it by quick add, import, or the phone's Add tab
+    Then that card is asked both ways too
+
+  Scenario: Stop asking both ways
+    When I turn "Ask both ways" off
+    Then the reverse cards are no longer asked, and turning it on again brings their schedules back

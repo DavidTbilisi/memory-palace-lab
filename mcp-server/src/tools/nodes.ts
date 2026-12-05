@@ -9,11 +9,11 @@ import { attributeWarnings, normalizeAttributes } from "../../../src/domain/serv
 import { checkGlyph, glyphHolder, glyphTakenMessage } from "../../../src/domain/services/conceptGlyph";
 import type { CountShapeKind } from "../../../src/domain/services/countShape";
 import { confusionNeighbours, meaningEdges } from "../../../src/domain/services/confusion";
-import { cardNodeOf, nodeCards, normalizeNedf, stopCards, stopNextReviewAt } from "../../../src/domain/services/nedf";
+import { cardNodeOf, normalizeNedf, stopNextReviewAt } from "../../../src/domain/services/nedf";
 import { loadPalace, resolvePalace } from "../palaceDb";
 import { withPalaceMutation } from "../palaceWriter";
 import type { ServerContext } from "./shared";
-import { nextNodePosition, nodeView, resolveNodeRef, shapeIdForNode } from "./shared";
+import { cardSlots, nextNodePosition, nodeView, resolveNodeRef, shapeIdForNode } from "./shared";
 
 /**
  * Slots to change on a node. A slot left out keeps its value; `null` or an empty string clears
@@ -106,18 +106,7 @@ export function nodeGet(ctx: ServerContext, args: { palace: string; node: string
       locusId: l.id,
       orderIndex: l.orderIndex,
       nextReviewAt: stopNextReviewAt(l, cardNodeOf(node)),
-      // One schedule per card (filled NEDF slot or timeline direction); absent for a node reviewed
-      // on the stop's own schedule.
-      slots: nodeCards(cardNodeOf(node)).length > 0
-        ? stopCards(l, cardNodeOf(node))
-            .filter((card) => card.slot !== null)
-            .map((card) => ({
-              slot: card.slot,
-              nextReviewAt: card.schedule.nextReviewAt,
-              interval: card.schedule.interval,
-              repetitions: card.schedule.repetitions,
-            }))
-        : undefined,
+      slots: cardSlots(l, cardNodeOf(node)),
     }));
 
   const confusedWith = confusionNeighbours(snapshot.edges, node.id).map((id) => ({ nodeId: id, title: titleOf(id) }));

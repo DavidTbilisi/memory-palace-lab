@@ -21,13 +21,13 @@ export type TypedCheck = {
 };
 
 /**
- * What to type for a card: the node's title, the date for an Event → date card, or the missing
- * words of a cloze card. Null when
- * there is nothing to compare with: a node without a title, or a Failure card, whose answer is
- * an explanation.
+ * What to type for a card: the node's title, the date for an Event → date card, the missing
+ * words of a cloze card, or the stop's label for a reverse card. Null when there is nothing to
+ * compare with: a node without a title, or a Failure card, whose answer is an explanation.
  */
-export function typedAnswerFor(slot: CardKey | null, title: string, date?: string | null): string | null {
+export function typedAnswerFor(slot: CardKey | null, title: string, date?: string | null, label = ""): string | null {
   if (slot === "failure") return null;
+  if (slot === "reverse") return label.trim() || null;
   if (isClozeCard(slot)) return clozeAnswer(title, slot) || null;
   return (slot === "eventToDate" && date?.trim()) || withoutClozeMarks(title).trim() || null;
 }
