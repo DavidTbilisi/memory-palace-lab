@@ -9,6 +9,27 @@ const known = (changes: Partial<AnkiCard> = {}) => card({ type: 2, queue: 2, due
 const stopOf = (fields: string[], cards: AnkiCard[]) => ankiDeckRows({ createdAt: CREATED, notes: [{ fields, cards }] }, NOW).rows[0]!.stop!;
 
 describe("ankiDeckRows", () => {
+  it("puts a note's pictures and sounds after its text, and counts those the file does not hold", () => {
+    const deck = {
+      createdAt: CREATED,
+      media: { "red dot.png": "data:image/png;base64,AA", "a&b.mp3": "data:audio/mpeg;base64,BB" },
+      notes: [
+        { fields: ['Flag <img src="red dot.png">', "Georgia [sound:a&amp;b.mp3]<br>In the Caucasus"], cards: [card()] },
+        { fields: ["Flag", "France <img class=x src='fr.png'> [sound:fr.mp3]"], cards: [card()] },
+        { fields: ['<img src="red dot.png">', "Again"], cards: [card()] },
+      ],
+    };
+    const { rows, mediaLeftOut } = ankiDeckRows(deck, NOW);
+    expect(rows[0]).toMatchObject({
+      cue: "Flag",
+      title: "Georgia",
+      content: '<p>In the Caucasus</p><p><img src="data:image/png;base64,AA"></p><p><audio controls src="data:audio/mpeg;base64,BB"></audio></p>',
+    });
+    expect(rows[1]!.content).toBe("");
+    expect(rows[2]!.content).toBe('<p><img src="data:image/png;base64,AA"></p>');
+    expect(mediaLeftOut).toBe(2);
+  });
+
   it("reads a note as a cue, an answer and a note", () => {
     const { rows } = ankiDeckRows({ createdAt: CREATED, notes: [{ fields: ["Capital of <b>Georgia</b>", "Tbilisi<br>On the Kura"], cards: [card()] }] }, NOW);
     expect(rows).toEqual([{ cue: "Capital of Georgia", title: "Tbilisi", content: "<p>On the Kura</p>", stop: {} }]);

@@ -1,6 +1,7 @@
 import type { CardKey, Locus, SlotSchedule } from "../entities/types";
 import { clozeCards } from "./cloze";
 import { cardDraft, type ImportedNodeDraft, type ImportParseResult } from "./nodeImport";
+import { withSound } from "./noteSounds";
 import { LEARNING_STEPS_MIN, learningFields } from "./spacedRepetition";
 
 /**
@@ -28,7 +29,38 @@ export type AnkiCard = {
   data: string;
 };
 
-export type AnkiDeck = { createdAt: number; notes: { fields: string[]; cards: AnkiCard[] }[] };
+export type AnkiDeck = {
+  createdAt: number;
+  notes: { fields: string[]; cards: AnkiCard[] }[];
+  /** Pictures and sounds by the file name the fields use, as `data:` URLs. */
+  media?: Record<string, string>;
+};
+
+/** The pictures and sounds a note's fields use, by file name, each once, in order. */
+function mediaNames(fields: readonly string[]): string[] {
+  const found = fields.flatMap((field) =>
+    [...field.matchAll(/<img\b[^>]*?\ssrc=(?:"([^"]+)"|'([^']+)'|([^\s>]+))|\[sound:([^\]]+)\]/gi)].map((match) =>
+      (match[1] ?? match[2] ?? match[3] ?? match[4]!).replace(/&amp;/g, "&"),
+    ),
+  );
+  return [...new Set(found)];
+}
+
+/**
+ * The note with the fields' pictures and sounds after its text, and the names of those the deck
+ * file does not hold.
+ */
+// shortcut: a picture or sound on the question side shows with the answer, ask with it when cards get templates.
+function withMedia(content: string, fields: readonly string[], media: Record<string, string>) {
+  const missing: string[] = [];
+  let note = content;
+  for (const name of mediaNames(fields)) {
+    const url = media[name];
+    if (!url) missing.push(name);
+    else note = url.startsWith("data:audio/") ? withSound(note, url) : `${note}<p><img src="${url}"></p>`;
+  }
+  return { note, missing };
+}
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -86,13 +118,18 @@ function ankiStop(draft: ImportedNodeDraft, cards: readonly AnkiCard[], createdA
 
 /** Notes as card rows: first field the cue, second the answer, the rest the note, as in a text export. */
 export function ankiDeckRows(deck: AnkiDeck, nowIso = new Date().toISOString()): ImportParseResult {
+  const missing = new Set<string>();
   const rows = deck.notes.flatMap(({ fields, cards }) => {
     const draft = cardDraft(fields);
-    return draft ? [{ ...draft, stop: ankiStop(draft, cards, deck.createdAt, nowIso) }] : [];
+    if (!draft) return [];
+    const { note, missing: notHeld } = withMedia(draft.content, fields, deck.media ?? {});
+    notHeld.forEach((name) => missing.add(name));
+    return [{ ...draft, content: note, stop: ankiStop(draft, cards, deck.createdAt, nowIso) }];
   });
   return {
     rows,
     error: rows.length === 0 ? "No cards with text were found in this deck." : null,
     skipped: deck.notes.length - rows.length,
+    mediaLeftOut: missing.size,
   };
 }
