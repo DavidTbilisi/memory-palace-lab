@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.32.0 — 2026-12-05
 
 ### Pictures and sounds from Anki decks
 
