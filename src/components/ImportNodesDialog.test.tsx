@@ -13,7 +13,7 @@ describe("an Anki deck file", () => {
   const upload = () => document.querySelector<HTMLInputElement>("#import-csv-file")!;
 
   it("is imported 500 cards at a time, all to the same new route", async () => {
-    const known = { ord: 0, type: 2, queue: 2, due: 10, ivl: 9, factor: 2500, reps: 4, lapses: 0 };
+    const known = { ord: 0, type: 2, queue: 2, due: 10, ivl: 9, factor: 2500, reps: 4, lapses: 0, data: "" };
     readAnkiDeck.mockResolvedValue({ createdAt: 1_796_428_800, notes: Array.from({ length: 501 }, (_, i) => ({ fields: [`Cue ${i}`, `Answer ${i}`], cards: [known] })) });
     const importCards = vi.fn((route: string | null) => {
       if (!route) usePalaceStore.setState({ routes: [{ id: "new", palaceId: "p", name: "Imported cards" }], walkRouteId: "new" });

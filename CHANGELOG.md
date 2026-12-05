@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### FSRS
+
+- **Anki's newer scheduler, FSRS.** Turn on **Settings › Review › Schedule reviews with FSRS**. It tracks how well you hold each card and times the next review for a 90% chance of recall, so a card you still knew long after it was due waits longer. It is off until you turn it on.
+- It uses the same formulas and default weights as Anki (FSRS-6). A card you already know changes over the next time you rate it, from the interval and ease it has. Learning steps, lapses and leeches work as before.
+- An imported Anki deck that used FSRS keeps its memory state.
+- Turn it on on every device you review on (on the phone: **Full app › Settings**). A device with it off schedules the card its own way, and the next FSRS rating works the memory out again.
+- Not included: weights fitted to your own history, and a retention other than 90%.
+
 ### Anki deck files
 
 - **Import an Anki deck with its schedule.** In **Import notes › Cards**, upload an `.apkg` or `.colpkg` file: each note becomes a stop, and a card you already know keeps its due day, interval, ease and lapses. Export it from Anki with **Include scheduling information** ticked, or every card starts as new.

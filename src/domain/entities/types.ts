@@ -211,6 +211,10 @@ export interface Locus {
   step?: number;
   /** How often the stop's own card was failed after it had been known. */
   lapses?: number;
+  /** The card's memory as FSRS has it: days until it is recalled 9 times in 10. Set only while FSRS schedules it. */
+  stability?: number;
+  /** How hard the card is for FSRS, 1 to 10. Set together with `stability`. */
+  difficulty?: number;
   /** Parked: never due until resumed. A walk of its route still visits it. */
   suspended?: boolean;
   /** Also asked the other way round: the node is the question and the label the answer. */
@@ -236,9 +240,11 @@ export interface SlotSchedule {
   repetitions: number;
   nextReviewAt: string;
   lastReviewedAt: string | null;
-  /** As `Locus.step` and `Locus.lapses`, for this card. */
+  /** As on `Locus`, for this card. */
   step?: number;
   lapses?: number;
+  stability?: number;
+  difficulty?: number;
 }
 
 /**

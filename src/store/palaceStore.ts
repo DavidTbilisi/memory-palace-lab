@@ -89,6 +89,7 @@ import {
   DAILY_REVIEW_GOAL_STORAGE_KEY,
   DEFAULT_DAILY_REVIEW_GOAL,
   REVIEW_LIMITS_STORAGE_KEY,
+  loadFsrs,
   loadReviewLimits,
   normalizeReviewLimits,
   DRAFT_SAVE_DELAY_MS,
@@ -2499,10 +2500,11 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
             }
           : null;
 
+      const fsrs = loadFsrs();
       set((state) => {
         const nextLoci = state.loci.map((locus) => {
           if (locus.id !== context.locus?.id) return locus;
-          return rateStopCard(locus, slot, rating, ratedAt);
+          return rateStopCard(locus, slot, rating, ratedAt, fsrs);
         });
         const routeNextReviewAt =
           nextLoci
@@ -2671,7 +2673,7 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
       const loci = get().loci.map((locus) => {
         if (locus.nodeId !== target.nodeId) return locus;
         restarted += 1;
-        return { ...locus, ...defaultLocusSchedule(now), step: undefined, lapses: undefined, slotSchedules: undefined };
+        return { ...locus, ...defaultLocusSchedule(now), step: undefined, lapses: undefined, stability: undefined, difficulty: undefined, slotSchedules: undefined };
       });
       if (restarted > 0) {
         set({ loci });
@@ -2849,7 +2851,7 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
         // A redraw recalls the stop as a whole, so only its own schedule moves, not those of its other cards.
         if (!dueStopCards(locus, cardNodeOfNode(locus.nodeId), now).some((card) => card.slot === null)) return locus;
         rescheduled += 1;
-        return rateStopCard(locus, null, REDRAW_RATING[mark], now);
+        return rateStopCard(locus, null, REDRAW_RATING[mark], now, loadFsrs());
       });
       set({
         loci: nextLoci,

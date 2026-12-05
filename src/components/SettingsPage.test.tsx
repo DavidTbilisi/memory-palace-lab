@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { usePalaceStore, type PalaceStore } from "../store/palaceStore";
+import { loadFsrs } from "../store/palaceStoreHelpers";
 import { AI_KEY_STORAGE_KEY, SettingsPage } from "./SettingsPage";
 import { DISMISSED_TIPS_STORAGE_KEY, TIPS_DISABLED_KEY } from "../domain/services/tipPreferences";
 
@@ -71,6 +72,17 @@ describe("SettingsPage", () => {
     fireEvent.blur(reviews);
     expect(reviews.value).toBe("200");
     expect(setReviewLimits).toHaveBeenCalledTimes(1);
+  });
+
+  it("turns FSRS on and off for this device", async () => {
+    const user = userEvent.setup();
+    render(<SettingsPage />);
+    const fsrs = screen.getByLabelText("Schedule reviews with FSRS");
+    expect(fsrs).not.toBeChecked();
+    await user.click(fsrs);
+    expect(loadFsrs()).toBe(true);
+    await user.click(fsrs);
+    expect(loadFsrs()).toBe(false);
   });
 
   it("stores the API key under the key the inspector reads", async () => {

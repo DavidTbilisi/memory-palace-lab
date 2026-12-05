@@ -46,6 +46,7 @@ import {
   type MeterDataDirSource,
 } from "../infrastructure/meterBridge";
 import { usePalaceStore } from "../store/palaceStore";
+import { FSRS_STORAGE_KEY, loadFsrs } from "../store/palaceStoreHelpers";
 import { AtlasLevelLabelsEditor } from "./AtlasLevelLabelsEditor";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
@@ -139,6 +140,7 @@ export function SettingsPage() {
   const [idleSeconds, setIdleSeconds] = useState(() =>
     String(Math.round(loadIdleDelayMs() / 1000)),
   );
+  const [fsrs, setFsrs] = useState(loadFsrs);
   const [learnOnStartup, setLearnOnStartup] = useState(
     () => readStorage(LEARN_PANEL_STORAGE_KEY) !== "false",
   );
@@ -346,6 +348,21 @@ export function SettingsPage() {
               />
             </div>
           ))}
+          <label className="mt-3 flex items-center gap-2 text-xs text-zinc-300">
+            <input
+              type="checkbox"
+              checked={fsrs}
+              onChange={(event) => {
+                setFsrs(event.target.checked);
+                writeStorage(FSRS_STORAGE_KEY, event.target.checked ? "on" : null);
+              }}
+            />
+            Schedule reviews with FSRS
+          </label>
+          <p className="mt-1 text-xs leading-5 text-zinc-500">
+            Anki's newer scheduler: it times each stop for when you have a 90% chance of recalling it. A stop changes over the next
+            time you rate it. Turn it on on every device you review on.
+          </p>
         </Section>
 
         <Section

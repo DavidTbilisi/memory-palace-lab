@@ -41,6 +41,7 @@ pub struct AnkiCardDto {
     pub factor: i64,
     pub reps: i64,
     pub lapses: i64,
+    pub data: String,
 }
 
 #[tauri::command(async)]
@@ -100,7 +101,7 @@ fn read_notes(path: &Path) -> rusqlite::Result<AnkiDeckDto> {
     let mut cards: HashMap<i64, Vec<AnkiCardDto>> = HashMap::new();
     // A card lent to a filtered deck keeps its real due date in odue.
     let mut query = db.prepare(
-        "SELECT nid, ord, type, queue, CASE WHEN odid <> 0 THEN odue ELSE due END, ivl, factor, reps, lapses
+        "SELECT nid, ord, type, queue, CASE WHEN odid <> 0 THEN odue ELSE due END, ivl, factor, reps, lapses, data
          FROM cards ORDER BY nid, ord",
     )?;
     let mut rows = query.query([])?;
@@ -114,6 +115,7 @@ fn read_notes(path: &Path) -> rusqlite::Result<AnkiDeckDto> {
             factor: row.get(6)?,
             reps: row.get(7)?,
             lapses: row.get(8)?,
+            data: row.get(9)?,
         });
     }
 
@@ -161,7 +163,17 @@ mod tests {
             assert_eq!(deck.notes[0].fields[1], "Tbilisi<br>On the Kura");
             assert_eq!(
                 deck.notes[0].cards,
-                [AnkiCardDto { ord: 0, kind: 2, queue: 2, due: 12, ivl: 30, factor: 2300, reps: 7, lapses: 1 }]
+                [AnkiCardDto {
+                    ord: 0,
+                    kind: 2,
+                    queue: 2,
+                    due: 12,
+                    ivl: 30,
+                    factor: 2300,
+                    reps: 7,
+                    lapses: 1,
+                    data: r#"{"s":33.5,"d":6.25}"#.into(),
+                }]
             );
             assert_eq!(deck.notes[1].cards.len(), 2);
             assert_eq!(deck.notes[3].cards[0].queue, -1);
