@@ -310,6 +310,31 @@ describe("recall on the phone", () => {
     );
   });
 
+  it("schedules with FSRS once it is on for this phone, and shows its gaps on the buttons", async () => {
+    localStorage.setItem("mp-fsrs", "on");
+    try {
+      const repo = getPalaceRepository();
+      const palace = await repo.createPalace("FSRS test");
+      const snap = (await repo.loadPalace(palace.id))!;
+      const last = new Date(Date.now() - 30 * 86_400_000 - 60_000).toISOString();
+      await repo.savePalace({
+        ...snap,
+        nodes: [{ id: "n-fsrs", objectId: "o-fsrs", title: "Tbilisi", content: "" } as PalaceSnapshot["nodes"][number]],
+        routes: [{ id: "r-fsrs", palaceId: palace.id, name: "Cities", inReview: true }],
+        loci: [{ id: "l-fsrs", routeId: "r-fsrs", nodeId: "n-fsrs", orderIndex: 0, label: "Capital", interval: 30, easeFactor: 2.3, repetitions: 7, lastReviewedAt: last, nextReviewAt: "2020-01-01T00:00:00.000Z" }],
+      });
+
+      render(<LiteRecall version={0} />);
+      fireEvent.click(await screen.findByRole("button", { name: "Show answer" }));
+      fireEvent.click(screen.getByRole("button", { name: "Hard, back in 2mo" }));
+      await waitFor(async () =>
+        expect((await repo.loadPalace(palace.id))!.loci[0]).toMatchObject({ interval: 53, stability: 53.4546 }),
+      );
+    } finally {
+      localStorage.removeItem("mp-fsrs");
+    }
+  });
+
   it("takes back a mis-tapped rating: the schedule is restored and the card is asked again", async () => {
     const repo = getPalaceRepository();
     const palace = await repo.createPalace("Undo test");

@@ -1,7 +1,7 @@
 import type { CardKey, Locus, SlotSchedule } from "../entities/types";
 import { clozeCards } from "./cloze";
 import { cardDraft, type ImportedNodeDraft, type ImportParseResult } from "./nodeImport";
-import { LEARNING_STEPS_MIN } from "./spacedRepetition";
+import { LEARNING_STEPS_MIN, learningFields } from "./spacedRepetition";
 
 /**
  * An Anki deck file as stops: each note is one, with the schedule its cards had in Anki.
@@ -24,11 +24,22 @@ export type AnkiCard = {
   factor: number;
   reps: number;
   lapses: number;
+  /** JSON; a card scheduled by FSRS has its stability in `s` and its difficulty in `d`. */
+  data: string;
 };
 
 export type AnkiDeck = { createdAt: number; notes: { fields: string[]; cards: AnkiCard[] }[] };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+function ankiMemory(data: string): Pick<SlotSchedule, "stability" | "difficulty"> {
+  try {
+    const { s, d } = JSON.parse(data) as { s?: unknown; d?: unknown };
+    return learningFields({ stability: s, difficulty: d });
+  } catch {
+    return {};
+  }
+}
 
 /** The schedule a card had in Anki, or null for one not learned yet, which starts here as new. */
 function ankiSchedule(card: AnkiCard, createdAt: number, nowIso: string): SlotSchedule | null {
@@ -49,6 +60,7 @@ function ankiSchedule(card: AnkiCard, createdAt: number, nowIso: string): SlotSc
     lastReviewedAt: last.toISOString(),
     step: relearning ? LEARNING_STEPS_MIN.length - 1 : undefined,
     lapses: card.lapses > 0 ? card.lapses : undefined,
+    ...ankiMemory(card.data),
   };
 }
 

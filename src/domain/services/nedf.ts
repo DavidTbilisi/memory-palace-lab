@@ -13,7 +13,8 @@ import {
 } from "../entities/types";
 import { clozeCards, isClozeCard, withoutClozeMarks } from "./cloze";
 import { discriminationChoices } from "./confusion";
-import { applySm2Schedule, isStopHeld, learningFields, newCardSchedule, normalizeLocusSchedule, type LocusScheduleState } from "./spacedRepetition";
+import { rateSchedule } from "./fsrs";
+import { isStopHeld, learningFields, newCardSchedule, normalizeLocusSchedule, type LocusScheduleState } from "./spacedRepetition";
 import { parseTimelineDate } from "./timeline";
 
 export const NEDF_SLOT_LABELS: Record<NedfSlot, string> = {
@@ -238,12 +239,13 @@ export function rateStopCard(
   slot: CardKey | null,
   rating: RecallRating,
   ratedAtIso = new Date().toISOString(),
+  fsrs = false,
 ): Locus {
-  if (slot === null) return applySm2Schedule(locus, rating, ratedAtIso);
+  if (slot === null) return rateSchedule(locus, rating, ratedAtIso, fsrs);
   const start = cardSchedule(locus, slot, ratedAtIso);
   return {
     ...locus,
-    slotSchedules: { ...locus.slotSchedules, [slot]: applySm2Schedule(start, rating, ratedAtIso) },
+    slotSchedules: { ...locus.slotSchedules, [slot]: rateSchedule(start, rating, ratedAtIso, fsrs) },
   };
 }
 

@@ -9,9 +9,10 @@
 # Source: David, 2026-11-30: "I want to have a full replacement of Anki app".
 # Status: in progress. Delivered 2026-12-01: quick add, learning steps, undo a rating,
 #   suspend / skip today / leech, daily limits. Delivered 2026-12-04: paste or file into a route.
-#   Delivered 2026-12-05: typed answer, cloze, reverse cards, .apkg import.
-#   Planned, in order: FSRS; image occlusion; card browser; audio.
-#   If a real deck needs them: card templates (own fields), pictures from a deck file.
+#   Delivered 2026-12-05: typed answer, cloze, reverse cards, .apkg import, FSRS.
+#   Planned, in order: image occlusion; card browser; audio.
+#   If a real deck needs them: card templates (own fields), pictures from a deck file, FSRS weights fitted to
+#   the learner and a retention of their choice.
 
 Feature: Anki parity
   In order to keep everything I learn in one app
@@ -250,3 +251,24 @@ Feature: Anki parity
     Given the browser version
     When I upload an .apkg file
     Then I am told to export the deck as plain text instead
+
+  # FSRS
+
+  Scenario: Schedule reviews with FSRS
+    Given "Schedule reviews with FSRS" is on in Settings
+    When I rate a card I knew with an interval of 30 days and an ease of 2.3, on its due day
+    Then its memory state is worked out from that interval and ease, as Anki does
+    And Hard, Good and Easy bring it back in 53, 69 and 103 days
+
+  Scenario: A card recalled late
+    Given a card FSRS gives a stability of 20 days
+    When I rate it Good 20 days after it was due
+    Then it waits longer than if I had rated it on its due day
+
+  Scenario: Learning steps stay
+    Given a new card with FSRS on
+    Then it still comes back after a minute and after ten minutes before it is counted in days
+
+  Scenario: Turn FSRS off again
+    When I turn it off and rate a card
+    Then the card goes on from the interval it had, by the usual schedule

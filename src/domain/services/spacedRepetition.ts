@@ -19,7 +19,7 @@ function addDays(iso: string, days: number) {
 
 export type LocusScheduleState = Pick<
   Locus,
-  "interval" | "easeFactor" | "repetitions" | "nextReviewAt" | "lastReviewedAt" | "step" | "lapses"
+  "interval" | "easeFactor" | "repetitions" | "nextReviewAt" | "lastReviewedAt" | "step" | "lapses" | "stability" | "difficulty"
 >;
 
 export function defaultLocusSchedule(nowIso = new Date().toISOString()): LocusScheduleState {
@@ -82,13 +82,21 @@ function validLapses(lapses: unknown): number | undefined {
 }
 
 /**
- * A schedule's learning step and lapse count, read tolerantly. Each is present only when set,
- * never as an `undefined` key: most cards have neither, and they are stored as JSON.
+ * A schedule's learning step, lapse count and FSRS memory, read tolerantly. Each is present only
+ * when set, never as an `undefined` key: most cards have none, and they are stored as JSON.
  */
-export function learningFields(raw: { step?: unknown; lapses?: unknown }): Pick<LocusScheduleState, "step" | "lapses"> {
+export function learningFields(
+  raw: { step?: unknown; lapses?: unknown; stability?: unknown; difficulty?: unknown },
+): Pick<LocusScheduleState, "step" | "lapses" | "stability" | "difficulty"> {
   const step = validStep(raw.step);
   const lapses = validLapses(raw.lapses);
-  return { ...(step !== undefined ? { step } : {}), ...(lapses !== undefined ? { lapses } : {}) };
+  const { stability, difficulty } = raw;
+  const memory =
+    typeof stability === "number" && stability > 0 && Number.isFinite(stability) &&
+    typeof difficulty === "number" && difficulty >= 1 && difficulty <= 10
+      ? { stability, difficulty }
+      : {};
+  return { ...(step !== undefined ? { step } : {}), ...(lapses !== undefined ? { lapses } : {}), ...memory };
 }
 
 export function normalizeLocusSchedule<T extends LocusScheduleState>(locus: T, nowIso = new Date().toISOString()): T {
@@ -113,6 +121,8 @@ export function normalizeLocusSchedule<T extends LocusScheduleState>(locus: T, n
   };
   delete next.step;
   delete next.lapses;
+  delete next.stability;
+  delete next.difficulty;
   return Object.assign(next, learningFields(locus));
 }
 
@@ -196,8 +206,8 @@ export function applySm2Schedule<T extends LocusScheduleState>(
 export function reviewStateOf(
   locus: Locus,
 ): Pick<Locus, keyof LocusScheduleState | "slotSchedules"> {
-  const { interval, easeFactor, repetitions, nextReviewAt, lastReviewedAt, step, lapses, slotSchedules } = locus;
-  return { interval, easeFactor, repetitions, nextReviewAt, lastReviewedAt, step, lapses, slotSchedules };
+  const { interval, easeFactor, repetitions, nextReviewAt, lastReviewedAt, step, lapses, stability, difficulty, slotSchedules } = locus;
+  return { interval, easeFactor, repetitions, nextReviewAt, lastReviewedAt, step, lapses, stability, difficulty, slotSchedules };
 }
 
 /** How long until a review, as the short label a rating button carries: 10m, 3h, 6d, 4mo, 2y. */

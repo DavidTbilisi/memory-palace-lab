@@ -75,6 +75,18 @@ export function loadReviewLimits(): ReviewLimits {
   }
 }
 
+export const FSRS_STORAGE_KEY = "mp-fsrs";
+
+/** Whether this device schedules reviews with FSRS instead of SM-2. Off unless the user turned it on. */
+export function loadFsrs(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return window.localStorage.getItem(FSRS_STORAGE_KEY) === "on";
+  } catch {
+    return false;
+  }
+}
+
 /** Read the user's atlas level names, falling back to the defaults. */
 export function loadAtlasLevelLabels(defaults: readonly string[]): string[] {
   if (typeof window === "undefined") return [...defaults];

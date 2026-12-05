@@ -4,7 +4,7 @@ import { applySm2Schedule } from "./spacedRepetition";
 
 const NOW = "2026-12-05T09:00:00.000Z";
 const CREATED = Date.parse("2026-12-01T04:00:00.000Z") / 1000;
-const card = (changes: Partial<AnkiCard> = {}): AnkiCard => ({ ord: 0, type: 0, queue: 0, due: 1, ivl: 0, factor: 0, reps: 0, lapses: 0, ...changes });
+const card = (changes: Partial<AnkiCard> = {}): AnkiCard => ({ ord: 0, type: 0, queue: 0, due: 1, ivl: 0, factor: 0, reps: 0, lapses: 0, data: "", ...changes });
 const known = (changes: Partial<AnkiCard> = {}) => card({ type: 2, queue: 2, due: 14, ivl: 30, factor: 2300, reps: 7, lapses: 1, ...changes });
 const stopOf = (fields: string[], cards: AnkiCard[]) => ankiDeckRows({ createdAt: CREATED, notes: [{ fields, cards }] }, NOW).rows[0]!.stop!;
 
@@ -26,6 +26,12 @@ describe("ankiDeckRows", () => {
       lapses: 1,
     });
     expect(applySm2Schedule({ ...stop, repetitions: stopOf(["a", "b"], [known({ reps: 1 })]).repetitions }, "good", NOW).interval).toBe(69);
+  });
+
+  it("keeps the memory of a card that FSRS schedules in Anki", () => {
+    expect(stopOf(["a", "b"], [known({ data: '{"s":33.5,"d":6.25,"dr":0.9}' })])).toMatchObject({ interval: 30, stability: 33.5, difficulty: 6.25 });
+    expect(stopOf(["a", "b"], [known({ data: "{}" })])).not.toHaveProperty("stability");
+    expect(stopOf(["a", "b"], [known({ data: "null" })])).not.toHaveProperty("stability");
   });
 
   it("starts a card failed in Anki on its last learning step, due now", () => {

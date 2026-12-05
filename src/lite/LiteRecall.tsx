@@ -20,7 +20,7 @@ import { formatGap, isLeech, isLearning, reviewStateOf, startOfTomorrow } from "
 import { typedAnswerFor } from "../domain/services/typedAnswer";
 import { dueStopName, hiddenStopCue } from "../domain/services/walkReveal";
 import { getPalaceRepository } from "../infrastructure/palaceRepositoryProvider";
-import { loadPausedDecks, loadReviewLimits, RECALL_RATING_VALUES } from "../store/palaceStoreHelpers";
+import { loadFsrs, loadPausedDecks, loadReviewLimits, RECALL_RATING_VALUES } from "../store/palaceStoreHelpers";
 import { Loading } from "./Loading";
 
 const RATINGS: { rating: RecallRating; label: string; tone: string }[] = [
@@ -241,7 +241,7 @@ export function LiteRecall({ version }: { version: number }) {
   const stop = snap.loci.find((locus) => locus.id === item.locusId);
   const shownIso = new Date().toISOString();
   const gapFor = (rating: RecallRating) => {
-    const next = stop && scheduleOf(rateStopCard(stop, item.slot, rating, shownIso))?.nextReviewAt;
+    const next = stop && scheduleOf(rateStopCard(stop, item.slot, rating, shownIso, loadFsrs()))?.nextReviewAt;
     return next ? formatGap(shownIso, next) : "";
   };
 
@@ -262,7 +262,7 @@ export function LiteRecall({ version }: { version: number }) {
       const next = {
         ...fresh,
         loci: fresh.loci.map((locus) =>
-          locus.id === item.locusId ? rateStopCard(locus, item.slot, rating, ratedAt) : locus,
+          locus.id === item.locusId ? rateStopCard(locus, item.slot, rating, ratedAt, loadFsrs()) : locus,
         ),
       };
       await repo.savePalace(next);
