@@ -40,6 +40,7 @@ import {
   zoomToStop,
 } from "./routeCanvas";
 import type { NodeBox } from "./routeOverlayGeometry";
+import { picturePart } from "../domain/services/picturePart";
 import { detectMotifs } from "../domain/services/cast/castMotifs";
 import {
   MOTIF_ROLE_VISUALS,
@@ -723,6 +724,8 @@ export function MemoryPalaceCanvas({ palaceId, editorSnapshot, viewOnly = false 
     }
 
     let activeShapeId: TLShapeId | null = null;
+    // A part of a picture is asked with the picture in full view around it.
+    const pictureShapeId = nodeId ? picturePart(editor.store.allRecords(), nodeId)?.pictureShapeId : undefined;
     for (const id of editor.getCurrentPageShapeIds()) {
       const s = editor.getShape(id);
       if (!isMemoryNodeShape(s)) continue;
@@ -730,7 +733,7 @@ export function MemoryPalaceCanvas({ palaceId, editorSnapshot, viewOnly = false 
       if (!m.mpNodeId) continue;
       const hi = m.mpNodeId === nodeId;
       if (hi) activeShapeId = id;
-      editor.updateShape({ id, type: s.type, opacity: hi ? 1 : 0.38 });
+      editor.updateShape({ id, type: s.type, opacity: hi || id === pictureShapeId ? 1 : 0.38 });
     }
 
     if (activeShapeId) {
@@ -738,7 +741,8 @@ export function MemoryPalaceCanvas({ palaceId, editorSnapshot, viewOnly = false 
       // Move once per stop (a node can be on a route twice, with different views).
       if (lastWalkStopIdRef.current !== stop.id) {
         editor.stopCameraAnimation();
-        editor.setSelectedShapes([activeShapeId]);
+        // With no saved view, the camera goes to the selection; which is set for good just below.
+        editor.setSelectedShapes([(pictureShapeId as TLShapeId | undefined) ?? activeShapeId]);
         zoomToStop(editor, activeShapeId, stop.view);
         lastWalkStopIdRef.current = stop.id;
       }

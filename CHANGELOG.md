@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Hide parts of a picture
+
+- **Turn a diagram into cards.** Paste or drop a picture on the canvas, select it and press **Hide a part** in the Node tab. Name the box, drag it over what to hide, and press **Hide another part** for the next one. Each part is a card, due now, on a route named after the picture.
+- **A recall-first walk shows the whole picture** with its parts covered and the asked one outlined. **Reveal** uncovers that part only; the others stay covered. You can type the answer, as on any card.
+- **The phone's Recall shows the picture too.** It does this for any stop whose box lies on a picture.
+- A part's name is not printed over the picture. To select a part again, click its edge or its stop in the Routes tab.
+- Not included: a picture you have rotated, the palace background, and making parts on the phone. Keep the picture itself off the route: as a stop, it is covered whole.
+
 ### FSRS
 
 - **Anki's newer scheduler, FSRS.** Turn on **Settings › Review › Schedule reviews with FSRS**. It tracks how well you hold each card and times the next review for a 90% chance of recall, so a card you still knew long after it was due waits longer. It is off until you turn it on.
@@ -26,6 +34,7 @@
 ### Fixes
 
 - **An Event → date card no longer shows its date in the walk bar** before you reveal it.
+- **A box keeps its colour when you edit its title or content.** Saving from the Node tab set it back to light blue.
 
 ## v0.30.0 — 2026-12-05
 

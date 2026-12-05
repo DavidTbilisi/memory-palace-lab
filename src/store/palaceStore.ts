@@ -72,6 +72,7 @@ import {
   stopNextReviewAt,
   walkCardFor,
 } from "../domain/services/nedf";
+import { picturePart } from "../domain/services/picturePart";
 import type { ImportedNodeDraft } from "../domain/services/nodeImport";
 import { applyDslToCanvas } from "../domain/services/palaceDsl/sync";
 import { reconcileRoutes } from "../domain/services/palaceDsl/routeSync";
@@ -392,6 +393,11 @@ export type PalaceStore = {
    * route as a stop labelled `cue`, which is what a review asks.
    */
   quickAddStop: (routeId: string, cue: string, answer: string) => void;
+  /**
+   * Put a see-through box on a picture node and make it a card that asks for that part: a stop on
+   * the route the picture's other parts are on, or on a new one named after the picture.
+   */
+  hidePicturePart: (pictureShapeId: TLShapeId) => void;
   /**
    * Add many cards as a route's next stops; null makes a new route. Returns false, with nothing
    * changed, when the canvas has no room for them.
@@ -972,6 +978,15 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
     }, 200);
   };
 
+  /** Add a node as a route's next stop, asked today on the learning steps: a card, not a place encoded on the canvas. */
+  const addCardStop = (routeId: string, nodeId: string): Locus | null => {
+    get().addStopsToRoute(routeId, [nodeId]);
+    const stop = get().loci.find((locus) => locus.routeId === routeId && locus.nodeId === nodeId);
+    if (!stop) return null;
+    set({ loci: get().loci.map((locus) => (locus.id === stop.id ? { ...locus, ...newCardSchedule() } : locus)) });
+    return stop;
+  };
+
   return {
     palaces: [],
     trashedPalaces: [],
@@ -1490,12 +1505,35 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
         // Selecting it would open the inspector and take the focus from the next card.
         select: false,
       });
-      get().addStopsToRoute(routeId, [nodeId]);
-      const stop = get().loci.find((locus) => locus.routeId === routeId && locus.nodeId === nodeId);
-      if (!stop) return;
-      // Typed, not placed and encoded: it is asked today on the learning steps, not a day later.
-      set({ loci: get().loci.map((locus) => (locus.id === stop.id ? { ...locus, ...newCardSchedule() } : locus)) });
-      if (cue.trim()) get().updateLocusLabel(stop.id, cue.trim());
+      const stop = addCardStop(routeId, nodeId);
+      if (stop && cue.trim()) get().updateLocusLabel(stop.id, cue.trim());
+    },
+
+    hidePicturePart(pictureShapeId) {
+      const { editorRef, currentPalace, routePanelOpen } = get();
+      const picture = editorRef?.getShape(pictureShapeId);
+      const bounds = editorRef?.getShapePageBounds(pictureShapeId);
+      if (!editorRef || !currentPalace || !picture || !bounds) return;
+      editorRef.markHistoryStoppingPoint("hide picture part");
+      const { shapeId, nodeId } = createGeoMemoryNode(
+        editorRef,
+        currentPalace.id,
+        { x: bounds.x + bounds.w / 2, y: bounds.y + bounds.h / 2 },
+        { title: "Part", size: { w: bounds.w * 0.25, h: bounds.h * 0.12 }, bare: true },
+      );
+      const part = picturePart(editorRef.store.allRecords(), nodeId);
+      const others = [...(part?.boxes.keys() ?? [])].filter((id) => id !== nodeId);
+      // Not exactly on top of the last one.
+      const step = ((others.length % 6) * bounds.h) / 20;
+      editorRef.nudgeShapes([shapeId], { x: step, y: step });
+
+      let routeId = get().loci.find((locus) => others.includes(locus.nodeId))?.routeId ?? null;
+      if (!routeId) {
+        routeId = get().createRoute({ name: (picture.meta as MemoryPalaceMeta).mpTitle });
+        // A new route opens the Routes tab; the part still has to be named in the Node tab.
+        set({ routePanelOpen });
+      }
+      if (routeId) addCardStop(routeId, nodeId);
     },
 
     importCards(intoRouteId, cards) {

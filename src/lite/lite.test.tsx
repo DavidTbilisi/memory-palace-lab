@@ -310,6 +310,45 @@ describe("recall on the phone", () => {
     );
   });
 
+  it("shows the picture a card asks a part of, with that part covered until it is revealed", async () => {
+    const repo = getPalaceRepository();
+    const palace = await repo.createPalace("Picture test");
+    const snap = (await repo.loadPalace(palace.id))!;
+    const box = (id: string, type: string, x: number, w: number, props: object = {}) => ({
+      id: `shape:${id}`, typeName: "shape", type, parentId: "page:p", x, y: 0, rotation: 0, props: { w, h: w, ...props }, meta: { mpNodeId: id },
+    });
+    const records = [
+      { id: "asset:a", typeName: "asset", type: "image", props: { src: "data:image/png;base64,AA==" } },
+      box("pic", "image", 0, 100, { assetId: "asset:a" }),
+      box("aorta", "geo", 10, 10),
+      box("vein", "geo", 50, 10),
+      box("note", "geo", 80, 10),
+    ];
+    const node = (id: string, title: string) => ({ id, objectId: `o-${id}`, title, content: "" }) as PalaceSnapshot["nodes"][number];
+    const stop = { routeId: "r-pic", label: "" };
+    await repo.savePalace({
+      ...snap,
+      palace: { ...snap.palace, editorSnapshot: JSON.stringify({ document: { store: Object.fromEntries(records.map((r) => [r.id, r])) } }) },
+      nodes: [node("pic", "Heart"), node("aorta", "Aorta"), node("vein", "Vena cava"), node("note", "Not on the route")],
+      routes: [{ id: "r-pic", palaceId: palace.id, name: "Heart", inReview: true }],
+      loci: [
+        { ...stop, id: "l-a", nodeId: "aorta", orderIndex: 0, nextReviewAt: "2020-01-01T00:00:00.000Z" },
+        { ...stop, id: "l-v", nodeId: "vein", orderIndex: 1, nextReviewAt: "2999-01-01T00:00:00.000Z" },
+      ],
+    });
+
+    render(<LiteRecall version={0} />);
+    await screen.findByTestId("occluded-picture");
+    const covered = () => screen.getAllByTestId("picture-part").map((part) => [part.dataset.asked, part.dataset.covered]);
+    // The box off the route is left alone.
+    expect(covered()).toEqual([["true", "true"], [undefined, "true"]]);
+    fireEvent.click(screen.getByRole("button", { name: "Show answer" }));
+    expect(covered()).toEqual([["true", undefined], [undefined, "true"]]);
+    screen.getByText("Aorta");
+    fireEvent.click(screen.getByRole("button", { name: /^Easy/ }));
+    await waitFor(() => expect(screen.queryByTestId("occluded-picture")).toBeNull());
+  });
+
   it("schedules with FSRS once it is on for this phone, and shows its gaps on the buttons", async () => {
     localStorage.setItem("mp-fsrs", "on");
     try {
