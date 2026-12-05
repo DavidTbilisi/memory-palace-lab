@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Sounds
+
+- **Add a sound to a node.** In the inspector, under the note, press **Add a sound** and pick an audio file of up to 1 MB, about a minute of MP3. It sits in the note with a player. **Remove sounds** takes it out again.
+- **Reviews play it.** When a review reveals the node, on the desktop or the phone, its first sound plays by itself and can be played again.
+- Sounds are kept inside the palace, as pasted pictures are, so they sync and export with it.
+- Not included: recording in the app, sounds from an Anki deck file, and a sound as the question.
+
 ### Card browser
 
 - **Every stop in one list.** Open **Review › Cards**: it lists the stops of all your palaces with their cue, answer, route, state and next review. Search cues, answers, notes and tags, and filter by palace or by state (due, new, being learned, known, leeches, suspended or skipped).

@@ -71,8 +71,8 @@ export function browserRows(snapshots: readonly DueQueueSnapshot[], nowIso = new
           held: locus.suspended ? "suspended" : isStopHeld(locus, nowIso) ? "skipped" : null,
           draft,
           nextReviewAt: cards.map((card) => card.schedule.nextReviewAt).sort((a, b) => Date.parse(a) - Date.parse(b))[0]!,
-          // shortcut: a note's markup is searched with its words, strip it if a tag name ever gets in the way.
-          text: [locus.label, answer, node?.alias, node?.content, ...(node?.tags ?? []), route.name, palace.name]
+          // Without its markup, which holds the note's whole pictures and sounds.
+          text: [locus.label, answer, node?.alias, node?.content?.replace(/<[^>]*>/g, " "), ...(node?.tags ?? []), route.name, palace.name]
             .join("\n")
             .toLowerCase(),
         };

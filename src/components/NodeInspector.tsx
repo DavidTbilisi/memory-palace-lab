@@ -27,6 +27,7 @@ import { cardNodeOf, normalizeNedf, stopNextReviewAt } from "../domain/services/
 
 const AI_KEY_STORAGE = "mp-ai-anthropic-key";
 
+import { MAX_SOUND_BYTES, noteSounds, withoutSounds, withSound } from "../domain/services/noteSounds";
 import { sanitizeContentHtml } from "./sanitizeContentHtml";
 
 function stripHtmlToText(value: string) {
@@ -206,6 +207,8 @@ export function NodeInspector() {
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
   const [formatBarVisible, setFormatBarVisible] = useState(false);
+  const soundInputRef = useRef<HTMLInputElement | null>(null);
+  const [soundError, setSoundError] = useState<{ shapeId: string; message: string } | null>(null);
 
   useEffect(() => {
     if (palaces.length === 0) {
@@ -490,6 +493,27 @@ export function NodeInspector() {
     setContent(normalizeEditorHtml(contentEditorRef.current.innerHTML));
   };
 
+  /** Changes the saved note of a node, also when another one is selected by now. */
+  const changeNote = (shapeId: TLShapeId, change: (noteHtml: string) => string) => {
+    const shape = editorRef?.getShape(shapeId);
+    if (!editorRef || !isMemoryNodeShape(shape)) return;
+    const meta = shape.meta as MemoryPalaceMeta;
+    const mpContent = normalizeEditorHtml(change(meta.mpContent ?? ""));
+    editorRef.updateShape({ id: shape.id, type: shape.type, meta: { ...meta, mpContent } });
+    flashSavedIndicator();
+  };
+
+  const addSound = (shapeId: TLShapeId, file: File) => {
+    const refuse = (message: string) => setSoundError({ shapeId, message });
+    setSoundError(null);
+    if (!file.type.startsWith("audio/")) return refuse("That is not a sound file.");
+    if (file.size > MAX_SOUND_BYTES) return refuse("That sound is over 1 MB, about a minute of MP3. Use a shorter one.");
+    const reader = new FileReader();
+    reader.onerror = () => refuse("That file could not be read.");
+    reader.onload = () => changeNote(shapeId, (note) => withSound(note, reader.result as string));
+    reader.readAsDataURL(file);
+  };
+
   const requestAiEncodingSuggestion = async () => {
     const plainContent = stripHtmlToText(content);
     if (!title.trim() && !plainContent.trim()) return;
@@ -752,6 +776,52 @@ export function NodeInspector() {
             />
           </div>
           <p className="mt-1 text-[11px] text-zinc-500">Ctrl+click a link to open it (Obsidian notes, web).</p>
+          <input
+            ref={soundInputRef}
+            type="file"
+            accept="audio/*"
+            aria-label="Sound file"
+            className="hidden"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              // So that the same file can be picked again.
+              event.target.value = "";
+              if (file) addSound(sh.id, file);
+            }}
+          />
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            className="mt-1"
+            onClick={() => {
+              // What is typed goes in first: the sound is added to the saved note.
+              applyNodeChanges();
+              soundInputRef.current?.click();
+            }}
+          >
+            Add a sound
+          </Button>
+          {noteSounds(content).length > 0 ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="ml-1 mt-1"
+              onClick={() => {
+                applyNodeChanges();
+                changeNote(sh.id, withoutSounds);
+              }}
+            >
+              Remove sounds
+            </Button>
+          ) : null}
+          <p className="mt-1 text-[11px] text-zinc-500">It plays when a review reveals this node.</p>
+          {soundError?.shapeId === sh.id ? (
+            <p role="alert" className="mt-1 text-xs text-red-300">
+              {soundError.message}
+            </p>
+          ) : null}
         </div>
 
         {meta.mpStoreRole === "event" && meta.mpNodeId === labelHiddenNodeId ? (

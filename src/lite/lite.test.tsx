@@ -310,6 +310,25 @@ describe("recall on the phone", () => {
     );
   });
 
+  it("plays a note's sound once the answer is shown, not before", async () => {
+    const repo = getPalaceRepository();
+    const palace = await repo.createPalace("Sound test");
+    const snap = (await repo.loadPalace(palace.id))!;
+    const src = "data:audio/mpeg;base64,AAAA";
+    await repo.savePalace({
+      ...snap,
+      nodes: [{ id: "n-snd", objectId: "o-snd", title: "gamarjoba", content: `<p><audio controls src="${src}"></audio></p>` } as PalaceSnapshot["nodes"][number]],
+      routes: [{ id: "r-snd", palaceId: palace.id, name: "Words", inReview: true }],
+      loci: [{ id: "l-snd", routeId: "r-snd", nodeId: "n-snd", orderIndex: 0, label: "Hello", nextReviewAt: "2000-01-01T00:00:00.000Z" }],
+    });
+
+    render(<LiteRecall version={0} />);
+    const show = await screen.findByRole("button", { name: "Show answer" });
+    expect(screen.queryByLabelText("Sound in the note")).toBeNull();
+    fireEvent.click(show);
+    expect(screen.getByLabelText("Sound in the note")).toHaveAttribute("src", src);
+  });
+
   it("shows the picture a card asks a part of, with that part covered until it is revealed", async () => {
     const repo = getPalaceRepository();
     const palace = await repo.createPalace("Picture test");

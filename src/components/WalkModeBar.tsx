@@ -2,6 +2,7 @@ import { ChevronLeft, ChevronRight, Eye, Footprints, PencilLine, Undo2 } from "l
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
+import { NoteSounds } from "./NoteSounds";
 import { TYPED_ANSWER_FIELD, TypedAnswerResult } from "./TypedAnswerResult";
 import { usePalaceStore } from "../store/palaceStore";
 import { routeColorHex } from "../domain/services/routeBuilder";
@@ -34,6 +35,8 @@ type Props = {
 type NodeReviewState = {
   title: string;
   content: string;
+  /** The note as saved, for the sounds in it. */
+  noteHtml: string | undefined;
   nedf: NedfEncoding | null;
   /** Set on a timeline event: its date, and the learner's image for it once renamed. */
   timeline: { date: string; dateImage: string | null } | null;
@@ -48,7 +51,7 @@ function resolveCurrentNodeReviewState(
   editorRef: ReturnType<typeof usePalaceStore.getState>["editorRef"],
   snapshotNodes: ReturnType<typeof usePalaceStore.getState>["nodes"],
 ): NodeReviewState {
-  if (!nodeId) return { title: "No node", content: "", nedf: null, timeline: null };
+  if (!nodeId) return { title: "No node", content: "", noteHtml: undefined, nedf: null, timeline: null };
   if (editorRef) {
     let found: NodeReviewState | null = null;
     let dateImage: string | null = null;
@@ -65,6 +68,7 @@ function resolveCurrentNodeReviewState(
       found = {
         title: resolveMemoryNodeTitle(shape),
         content: stripHtml(meta.mpContent?.trim() || ""),
+        noteHtml: meta.mpContent,
         nedf: normalizeNedf(meta.mpNedf),
         timeline: meta.mpStoreRole === "event" && meta.mpAddress ? { date: meta.mpAddress, dateImage: null } : null,
       };
@@ -75,6 +79,7 @@ function resolveCurrentNodeReviewState(
   return {
     title: snapshotNode?.title || nodeId.slice(0, 8),
     content: stripHtml(snapshotNode?.content?.trim() || ""),
+    noteHtml: snapshotNode?.content,
     nedf: normalizeNedf(snapshotNode?.nedf),
     timeline:
       snapshotNode?.storeRole === "event" && snapshotNode.address ? { date: snapshotNode.address, dateImage: null } : null,
@@ -484,6 +489,7 @@ export function WalkModeBar({ onHoverHintChange }: Props) {
                   {hiding ? promptText : answerText || "No saved answer on this node yet."}
                 </div>
               </div>
+              {hiding ? null : <NoteSounds key={walkStepEnteredAt} html={nodeState.noteHtml} className="h-8 w-52 shrink-0" />}
               <div className="hidden h-1.5 w-28 shrink-0 overflow-hidden rounded-full bg-zinc-800 2xl:block">
                 <div className="h-full bg-violet-400 transition-all" style={{ width: `${progressPct}%` }} />
               </div>

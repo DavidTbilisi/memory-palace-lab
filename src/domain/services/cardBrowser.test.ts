@@ -55,6 +55,7 @@ describe("card browser", () => {
     expect(found("KUTAISI imereti")).toEqual(["new"]);
     expect(found("draft")).toEqual(["draft"]);
     expect(found("kura batumi")).toEqual([]);
+    expect(found("<p>")).toEqual([]);
     expect(found("", "all", "p2")).toEqual([]);
   });
 
