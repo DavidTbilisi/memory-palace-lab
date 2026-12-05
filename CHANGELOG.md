@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Pictures and sounds from Anki decks
+
+- **A deck file brings its pictures and sounds.** Export it from Anki with **Include media** ticked. Each card's pictures and sounds go into its note, after the text, and play or show when the answer is revealed, as a sound added in the app does.
+- The import window says how many it left out: ones not in the file, over 1 MB each, or videos.
+- A picture or sound on the question side of a card also shows only with the answer, for now.
+
+### Fixes
+
+- **A sound no longer hides the question in a wide window.** The walk bar now shows a small button that plays the sound again, instead of a full player.
+
 ## v0.31.0 — 2026-12-05
 
 ### Sounds

@@ -2323,6 +2323,7 @@ dependencies = [
 name = "memory_palace_lab"
 version = "0.31.0"
 dependencies = [
+ "base64 0.22.1",
  "chrono",
  "rusqlite",
  "ruzstd",

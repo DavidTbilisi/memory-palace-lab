@@ -9,8 +9,8 @@
 # Source: David, 2026-11-30: "I want to have a full replacement of Anki app".
 # Status: the planned items are delivered. Delivered 2026-12-01: quick add, learning steps, undo a rating,
 #   suspend / skip today / leech, daily limits. Delivered 2026-12-04: paste or file into a route.
-#   Delivered 2026-12-05: typed answer, cloze, reverse cards, .apkg import, FSRS, image occlusion, card browser, sounds.
-#   If a real deck needs them: card templates (own fields), pictures and sounds from a deck file, FSRS weights fitted to
+#   Delivered 2026-12-05: typed answer, cloze, reverse cards, .apkg import, FSRS, image occlusion, card browser, sounds; pictures and sounds from a deck file.
+#   If a real deck needs them: card templates (own fields, a picture or sound as the question), FSRS weights fitted to
 #   the learner and a retention of their choice.
 
 Feature: Anki parity
@@ -311,3 +311,9 @@ Feature: Anki parity
     When a review on the desktop or the phone asks for that node
     Then nothing is heard until I reveal the answer
     And then the sound plays by itself, and I can play it again
+
+  Scenario: A deck file brings its pictures and sounds
+    Given an Anki deck exported with Include media
+    When I import it
+    Then each card's pictures and sounds are in its note
+    And the import says how many it left out

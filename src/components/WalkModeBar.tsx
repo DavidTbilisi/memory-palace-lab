@@ -2,7 +2,7 @@ import { ChevronLeft, ChevronRight, Eye, Footprints, PencilLine, Undo2 } from "l
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
-import { NoteSounds } from "./NoteSounds";
+import { NoteSoundButton } from "./NoteSounds";
 import { TYPED_ANSWER_FIELD, TypedAnswerResult } from "./TypedAnswerResult";
 import { usePalaceStore } from "../store/palaceStore";
 import { routeColorHex } from "../domain/services/routeBuilder";
@@ -489,7 +489,7 @@ export function WalkModeBar({ onHoverHintChange }: Props) {
                   {hiding ? promptText : answerText || "No saved answer on this node yet."}
                 </div>
               </div>
-              {hiding ? null : <NoteSounds key={walkStepEnteredAt} html={nodeState.noteHtml} className="h-8 w-52 shrink-0" />}
+              {hiding ? null : <NoteSoundButton key={walkStepEnteredAt} html={nodeState.noteHtml} />}
               <div className="hidden h-1.5 w-28 shrink-0 overflow-hidden rounded-full bg-zinc-800 2xl:block">
                 <div className="h-full bg-violet-400 transition-all" style={{ width: `${progressPct}%` }} />
               </div>

@@ -103,7 +103,7 @@ export function ImportNodesDialog({ open, onOpenChange }: Props) {
       }
       await saveCurrent();
       if (openDeck && overLimitCount > 0) {
-        setDeck({ ...openDeck, rows: openDeck.rows.slice(maxRows), skipped: 0 });
+        setDeck({ ...openDeck, rows: openDeck.rows.slice(maxRows), skipped: 0, mediaLeftOut: 0 });
         // A new route is the active one now, so the rest of the deck goes there too.
         if (!cardRoute) setPickedRoute(null);
         return;
@@ -212,6 +212,12 @@ export function ImportNodesDialog({ open, onOpenChange }: Props) {
             {parsed.skipped ? (
               <div className="mt-2 text-xs text-amber-300">
                 {parsed.skipped} {parsed.skipped === 1 ? "card has" : "cards have"} no answer text (a picture or a sound) and will be left out.
+              </div>
+            ) : null}
+            {parsed.mediaLeftOut ? (
+              <div className="mt-2 text-xs text-amber-300">
+                {parsed.mediaLeftOut} {parsed.mediaLeftOut === 1 ? "picture or sound is" : "pictures or sounds are"} left out:
+                not in the file (export it with Include media), over 1 MB, or a video.
               </div>
             ) : null}
             {noRoom ? (

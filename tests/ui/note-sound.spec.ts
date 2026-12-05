@@ -53,13 +53,18 @@ test("a sound added to a note plays when the review reveals it, not before", asy
   await expect(note).toContainText("said to anyone, any time");
   await page.screenshot({ path: test.info().outputPath("note.png") });
 
+  // Wide enough for the walk bar's progress bar, which once left a sound's player no room for the cue.
+  await page.setViewportSize({ width: 2048, height: 900 });
   await page.getByRole("button", { name: "Toggle walk mode" }).click();
   await page.getByRole("button", { name: "Recall-first" }).click();
   const sound = page.getByLabel("Sound in the note");
   await expect(page.getByRole("button", { name: "Reveal answer" })).toBeVisible();
   await expect(sound).toHaveCount(0);
   await page.getByRole("button", { name: "Reveal answer" }).click();
-  await expect(sound).toBeVisible();
+  // The cue keeps its room beside the sound.
+  await expect(sound).toHaveCount(1);
+  expect(await page.locator("#walk-cue").evaluate((cue) => cue.getBoundingClientRect().width)).toBeGreaterThan(50);
+  await expect(page.getByRole("button", { name: "Play the sound again" })).toBeVisible();
   await expect.poll(() => sound.evaluate((audio: HTMLAudioElement) => !audio.paused && audio.currentTime > 0)).toBe(true);
   await page.screenshot({ path: test.info().outputPath("walk.png") });
 

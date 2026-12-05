@@ -15,6 +15,8 @@ export type ImportParseResult = {
   error: string | null;
   /** Cards left out because they have no answer text, such as an answer that is only a picture. */
   skipped?: number;
+  /** Pictures and sounds a deck's cards use that it does not hold, or that are over 1 MB. */
+  mediaLeftOut?: number;
 };
 
 function normalizeLineBreaks(input: string) {
