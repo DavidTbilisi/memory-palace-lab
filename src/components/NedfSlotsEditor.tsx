@@ -174,7 +174,7 @@ export function NedfSlotsEditor({ nodeId }: { nodeId: string }) {
     for (const locus of loci) {
       if (locus.nodeId !== nodeId) continue;
       for (const card of stopCards(locus, { nedf: current })) {
-        if (!card.slot || isTimelineCard(card.slot) || isClozeCard(card.slot)) continue;
+        if (!card.slot || card.slot === "reverse" || isTimelineCard(card.slot) || isClozeCard(card.slot)) continue;
         const known = next.get(card.slot);
         if (!known || card.schedule.nextReviewAt < known) next.set(card.slot, card.schedule.nextReviewAt);
       }

@@ -28,6 +28,7 @@ import { captureStopView, memoryNodeCenter, selectedMemoryNodePoints } from "../
 import { ROUTE_COLORS, type Locus, type MemoryRoute, type RouteDirection } from "../domain/entities/types";
 import { cardLookup, countDueLoci, isRouteInReview } from "../domain/services/dueQueue";
 import { stopCards } from "../domain/services/nedf";
+import { asksBothWays } from "../domain/services/routeEditing";
 import { SECTIONED_ROUTE_STOPS } from "../domain/services/routeSections";
 import { isStopHeld, LEECH_LAPSES } from "../domain/services/spacedRepetition";
 import {
@@ -144,19 +145,21 @@ function RouteMenu({
   route,
   index,
   total,
-  stopCount,
+  stops,
   onRename,
 }: {
   route: MemoryRoute;
   index: number;
   total: number;
-  stopCount: number;
+  stops: Locus[];
   onRename: () => void;
 }) {
   const moveRouteTo = usePalaceStore((s) => s.moveRouteTo);
   const deleteRoute = usePalaceStore((s) => s.deleteRoute);
   const setRouteDirection = usePalaceStore((s) => s.setRouteDirection);
   const setRouteInReview = usePalaceStore((s) => s.setRouteInReview);
+  const setRouteBothWays = usePalaceStore((s) => s.setRouteBothWays);
+  const stopCount = stops.length;
   // Keep focus in the rename field instead of letting the menu hand it back to its trigger.
   const renameRequested = useRef(false);
 
@@ -246,6 +249,20 @@ function RouteMenu({
               </DropdownMenu.ItemIndicator>
             </span>
             Include in review
+          </DropdownMenu.CheckboxItem>
+          <DropdownMenu.CheckboxItem
+            className={menuItemClass}
+            checked={asksBothWays(stops)}
+            disabled={!stops.some((stop) => stop.label.trim())}
+            title="Also ask each cue from its answer, on a schedule of its own. Needs stops with a cue."
+            onCheckedChange={(checked) => setRouteBothWays(route.id, checked === true)}
+          >
+            <span className="flex w-3.5 justify-center">
+              <DropdownMenu.ItemIndicator>
+                <Check className="h-3.5 w-3.5" aria-hidden="true" />
+              </DropdownMenu.ItemIndicator>
+            </span>
+            Ask both ways
           </DropdownMenu.CheckboxItem>
           <DropdownMenu.Separator className="my-1 h-px bg-zinc-800" />
           <DropdownMenu.Item
@@ -979,7 +996,7 @@ function RouteCard({
         >
           <Footprints className="h-3.5 w-3.5" aria-hidden="true" />
         </IconButton>
-        <RouteMenu route={route} index={index} total={total} stopCount={stops.length} onRename={startRename} />
+        <RouteMenu route={route} index={index} total={total} stops={stops} onRename={startRename} />
       </div>
       <RouteMetadataList route={route} />
       {active ? null : <RouteNotes route={route} editable={false} />}

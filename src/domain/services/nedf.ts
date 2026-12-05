@@ -13,7 +13,7 @@ import {
 } from "../entities/types";
 import { clozeCards, isClozeCard, withoutClozeMarks } from "./cloze";
 import { discriminationChoices } from "./confusion";
-import { applySm2Schedule, isStopHeld, learningFields, normalizeLocusSchedule } from "./spacedRepetition";
+import { applySm2Schedule, isStopHeld, learningFields, newCardSchedule, normalizeLocusSchedule, type LocusScheduleState } from "./spacedRepetition";
 import { parseTimelineDate } from "./timeline";
 
 export const NEDF_SLOT_LABELS: Record<NedfSlot, string> = {
@@ -35,12 +35,14 @@ const CARD_LABELS: Record<Exclude<CardKey, ClozeCard>, string> = {
   ...NEDF_SLOT_LABELS,
   eventToDate: "Event → date",
   dateToEvent: "Date → event",
+  reverse: "Reverse",
 };
 
 const CARD_OPERATIONS: Record<Exclude<CardKey, ClozeCard>, string> = {
   ...NEDF_SLOT_OPERATIONS,
   eventToDate: "Dating",
   dateToEvent: "Recall",
+  reverse: "Answer → cue",
 };
 
 export function cardLabel(card: CardKey): string {
@@ -144,16 +146,16 @@ export function isNedfEncoded(nedf: NedfEncoding | null | undefined): boolean {
 }
 
 /**
- * One reviewable card on a stop. `slot` is null for a stop whose node has no cards (no NEDF slots
- * and not a timeline event), which keeps reviewing on the stop's own (legacy) schedule.
+ * One reviewable card on a stop. `slot` is null for the card of a stop whose node has no cards of
+ * its own (no NEDF slots, timeline directions or blanks), which reviews on the stop's own schedule.
  */
 export interface StopCard {
   slot: CardKey | null;
   schedule: SlotSchedule;
 }
 
-function stopSchedule(locus: Locus, nowIso: string): SlotSchedule {
-  const normalized = normalizeLocusSchedule(locus, nowIso);
+function stopSchedule(stop: LocusScheduleState, nowIso: string): SlotSchedule {
+  const normalized = normalizeLocusSchedule(stop, nowIso);
   return {
     interval: normalized.interval!,
     easeFactor: normalized.easeFactor!,
@@ -165,22 +167,28 @@ function stopSchedule(locus: Locus, nowIso: string): SlotSchedule {
 }
 
 /**
+ * Where a card's schedule stands. A slot never rated yet starts from the stop's schedule, so a new
+ * stop comes due as it always has and an older stop's history carries over to its slots. The
+ * reverse card starts as a new one: knowing an answer from its cue says little about the other way.
+ */
+function cardSchedule(locus: Locus, slot: CardKey, nowIso: string): SlotSchedule {
+  return stopSchedule(locus.slotSchedules?.[slot] ?? (slot === "reverse" ? newCardSchedule(nowIso) : locus), nowIso);
+}
+
+/**
  * The cards a stop reviews: one per filled slot, or the stop's single schedule when its node has
- * none. A slot never rated yet starts from the stop's schedule, so a new stop comes due as it
- * always has and an older stop's history carries over to its slots.
+ * none, with its reverse beside it when the stop is asked both ways and has a cue to ask for.
  */
 export function stopCards(
   locus: Locus,
   node: CardNode,
   nowIso = new Date().toISOString(),
 ): StopCard[] {
-  const base = stopSchedule(locus, nowIso);
   const slots = nodeCards(node);
-  if (slots.length === 0) return [{ slot: null, schedule: base }];
-  return slots.map((slot) => {
-    const own = locus.slotSchedules?.[slot];
-    return { slot, schedule: own ? normalizeLocusSchedule(own, nowIso) : base };
-  });
+  const card = (slot: CardKey): StopCard => ({ slot, schedule: cardSchedule(locus, slot, nowIso) });
+  if (slots.length > 0) return slots.map(card);
+  const forward: StopCard = { slot: null, schedule: stopSchedule(locus, nowIso) };
+  return locus.bothWays && locus.label.trim() ? [forward, card("reverse")] : [forward];
 }
 
 const dueMs = (card: StopCard) => Date.parse(card.schedule.nextReviewAt);
@@ -232,7 +240,7 @@ export function rateStopCard(
   ratedAtIso = new Date().toISOString(),
 ): Locus {
   if (slot === null) return applySm2Schedule(locus, rating, ratedAtIso);
-  const start = locus.slotSchedules?.[slot] ?? stopSchedule(locus, ratedAtIso);
+  const start = cardSchedule(locus, slot, ratedAtIso);
   return {
     ...locus,
     slotSchedules: { ...locus.slotSchedules, [slot]: applySm2Schedule(start, rating, ratedAtIso) },
@@ -349,4 +357,13 @@ export function timelineCardText(card: TimelineCard, event: TimelineCardEvent): 
     };
   }
   return { cue: date, prompt: "Recall: what happened then?", answer: name };
+}
+
+/** A stop asked the other way round: from its node to its cue. The note could name the cue, so it waits for the answer. */
+export function reverseCardText(title: string, label: string, note = ""): NedfCardText {
+  return {
+    cue: title,
+    prompt: "The other way round: which cue does this answer?",
+    answer: [label.trim(), note].filter(Boolean).join(" — "),
+  };
 }

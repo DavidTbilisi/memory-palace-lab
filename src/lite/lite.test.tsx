@@ -284,6 +284,32 @@ describe("recall on the phone", () => {
     );
   });
 
+  it("asks a stop the other way round, without showing the cue it asks for", async () => {
+    const repo = getPalaceRepository();
+    const palace = await repo.createPalace("Reverse test");
+    const snap = (await repo.loadPalace(palace.id))!;
+    await repo.savePalace({
+      ...snap,
+      nodes: [{ id: "n-rev", objectId: "o-rev", title: "Tbilisi", content: "" } as PalaceSnapshot["nodes"][number]],
+      routes: [{ id: "r-rev", palaceId: palace.id, name: "Cities", inReview: true }],
+      loci: [{ id: "l-rev", routeId: "r-rev", nodeId: "n-rev", orderIndex: 0, label: "Capital of Georgia", nextReviewAt: "2999-01-01T00:00:00.000Z", bothWays: true }],
+    });
+
+    render(<LiteRecall version={0} />);
+    await screen.findByText("Tbilisi");
+    expect(screen.queryByText(/Capital of Georgia/)).toBeNull();
+    fireEvent.change(screen.getByLabelText(/Type the answer/), { target: { value: "capital of georgia" } });
+    fireEvent.click(screen.getByRole("button", { name: "Show answer" }));
+    screen.getByText(/Correct/);
+    fireEvent.click(screen.getByRole("button", { name: /^Easy/ }));
+    await waitFor(async () =>
+      expect((await repo.loadPalace(palace.id))!.loci[0]).toMatchObject({
+        nextReviewAt: "2999-01-01T00:00:00.000Z",
+        slotSchedules: { reverse: { repetitions: 1 } },
+      }),
+    );
+  });
+
   it("takes back a mis-tapped rating: the schedule is restored and the card is asked again", async () => {
     const repo = getPalaceRepository();
     const palace = await repo.createPalace("Undo test");

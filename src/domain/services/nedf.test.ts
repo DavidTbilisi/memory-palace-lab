@@ -9,6 +9,7 @@ import {
   nedfCardText,
   normalizeNedf,
   rateStopCard,
+  reverseCardText,
   stopCards,
   stopNextReviewAt,
   timelineCardText,
@@ -239,6 +240,42 @@ describe("timeline event cards", () => {
     expect(timelineCardText("eventToDate", { ...event, dateImage: null })).toMatchObject({
       prompt: "Dating: when did this happen?",
       answer: "1901",
+    });
+  });
+});
+
+describe("a stop asked both ways", () => {
+  const stop = locus({ label: "Capital of Georgia", bothWays: true });
+
+  it("adds a reverse card that starts as a new one, whatever the stop's own schedule says", () => {
+    expect(stopCards(stop, null, NOW).map((card) => [card.slot, card.schedule.nextReviewAt, card.schedule.step])).toEqual([
+      [null, at(3), undefined],
+      ["reverse", NOW, 0],
+    ]);
+    expect(dueStopCards(stop, null, NOW).map((card) => card.slot)).toEqual(["reverse"]);
+  });
+
+  it("rates each way on its own schedule", () => {
+    const reversed = rateStopCard(stop, "reverse", "easy", NOW);
+    expect(reversed).toMatchObject({ interval: 6, nextReviewAt: at(3), slotSchedules: { reverse: { interval: 2, nextReviewAt: at(2) } } });
+    const forward = rateStopCard(stop, null, "good", NOW);
+    expect(dueStopCards(forward, null, NOW).map((card) => card.slot)).toEqual(["reverse"]);
+  });
+
+  it("has nothing to ask back without a cue, and leaves a node with its own cards alone", () => {
+    expect(stopCards({ ...stop, label: " " }, null, NOW).map((card) => card.slot)).toEqual([null]);
+    expect(stopCards(stop, { cloze: ["cloze1"] }, NOW).map((card) => card.slot)).toEqual(["cloze1"]);
+  });
+
+  it("is kept with its schedule when the stop is saved", () => {
+    const rated = rateStopCard(stop, "reverse", "easy", NOW);
+    expect(decodeStopSettings(encodeStopSettings(rated))).toEqual({ bothWays: true, slotSchedules: rated.slotSchedules });
+  });
+
+  it("shows the node and asks for the cue, with the note only in the answer", () => {
+    expect(reverseCardText("Tbilisi", "Capital of Georgia", "On the Kura")).toMatchObject({
+      cue: "Tbilisi",
+      answer: "Capital of Georgia — On the Kura",
     });
   });
 });

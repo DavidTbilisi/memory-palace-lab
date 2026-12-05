@@ -11,6 +11,7 @@ import {
   nedfCardText,
   normalizeNedf,
   rateStopCard,
+  reverseCardText,
   timelineCardText,
   type NedfCardText,
 } from "../domain/services/nedf";
@@ -47,6 +48,7 @@ export function cardFor(item: GlobalDueItem, snap: PalaceSnapshot): NedfCardText
     .sort((a, b) => a.localeCompare(b))[0];
   const content = textOf(node?.content ?? "");
   if (isClozeCard(item.slot)) return clozeCardText(item.slot, title, content);
+  if (item.slot === "reverse") return reverseCardText(title, item.locusLabel, content);
   const card = isTimelineCard(item.slot)
     ? timeline
       ? timelineCardText(item.slot, { title, ...timeline })
@@ -233,7 +235,7 @@ export function LiteRecall({ version }: { version: number }) {
   const snap = session.snapshots.get(item.palaceId)!;
   const card = cardFor(item, snap);
   const node = snap.nodes.find((candidate) => candidate.id === item.nodeId);
-  const typedTarget = typedAnswerFor(item.slot, node?.title ?? "", node?.storeRole === "event" ? node.address : null);
+  const typedTarget = typedAnswerFor(item.slot, node?.title ?? "", node?.storeRole === "event" ? node.address : null, item.locusLabel);
   const scheduleOf = (locus: Locus | undefined) => (item.slot ? locus?.slotSchedules?.[item.slot] : locus);
   // When each rating would bring the card back, shown on its button.
   const stop = snap.loci.find((locus) => locus.id === item.locusId);

@@ -1,12 +1,12 @@
 import { useMemo } from "react";
 import type { MemoryPalaceMeta } from "../../canvas/memoryMeta";
-import { NO_CARD_COVER, walkCardCover, walkHiddenNodeIds, type WalkCardCover } from "../../domain/services/walkReveal";
+import { NO_CARD_COVER, asksForLabel, walkCardCover, walkHiddenNodeIds, type WalkCardCover } from "../../domain/services/walkReveal";
 import { usePalaceStore } from "../../store/palaceStore";
 
 /**
  * What the card being asked turns around while its answer is still hidden (`walkCardCover`):
- * nothing for most cards; for an Event → date card, the event shows and its date image and date
- * label hide.
+ * nothing for most cards; for a reverse or an Event → date card, the node shows and the stop's
+ * label, and an event's date image, hide.
  */
 export function useWalkCardCover(): WalkCardCover {
   const asking = usePalaceStore((s) => s.walkOpen && s.walkRecallMode && !s.walkAnswerRevealed);
@@ -15,7 +15,7 @@ export function useWalkCardCover(): WalkCardCover {
   const editorRef = usePalaceStore((s) => s.editorRef);
 
   return useMemo(() => {
-    if (!asking || slot !== "eventToDate" || !currentNodeId) return NO_CARD_COVER;
+    if (!asking || !asksForLabel(slot) || !currentNodeId) return NO_CARD_COVER;
     const image = editorRef
       ?.getCurrentPageShapes()
       .find((shape) => (shape.meta as MemoryPalaceMeta | undefined)?.mpPairNodeId === currentNodeId);

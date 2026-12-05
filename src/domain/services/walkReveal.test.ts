@@ -75,3 +75,10 @@ describe("an Event → date card", () => {
     expect(dueStopName("1901", "dateToEvent", 3)).toBe("1901 · Date → event card");
   });
 });
+
+describe("a reverse card", () => {
+  it("shows the node it asks from and hides the label it asks for", () => {
+    expect(walkCardCover("reverse", "a", null)).toEqual({ shownNodeIds: ["a"], hiddenNodeIds: [], labelHiddenNodeId: "a" });
+    expect(dueStopName("Capital of Georgia", "reverse", 3)).toBe("Stop 3 · Reverse card");
+  });
+});

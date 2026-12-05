@@ -2,6 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { CAST_HOW, CAST_WHAT, CAST_WHEN, CAST_WHO } from "../../../src/domain/entities/types";
 import type {
   CanvasObject,
+  Locus,
   MemoryNode,
   MemoryRoute,
   PalaceSnapshot,
@@ -9,7 +10,7 @@ import type {
 import type { SnapshotEditor } from "../snapshotEditor";
 import { isMemoryNodeShape } from "../../../src/canvas/memoryNodeShape";
 import { attributeWarnings } from "../../../src/domain/services/attributes";
-import { isNedfEncoded, unencodedNedfSlots } from "../../../src/domain/services/nedf";
+import { isNedfEncoded, stopCards, unencodedNedfSlots, type CardNode } from "../../../src/domain/services/nedf";
 
 export type ServerContext = {
   db: DatabaseSync;
@@ -129,4 +130,11 @@ export function snapshotStats(snapshot: PalaceSnapshot) {
     routeCount: snapshot.routes.length,
     locusCount: snapshot.loci.length,
   };
+}
+
+/** A stop's cards that keep a schedule of their own (an NEDF slot, a blank, a reverse…); absent when it has none. */
+export function cardSlots(locus: Locus, node: CardNode) {
+  const cards = stopCards(locus, node).filter((card) => card.slot !== null);
+  if (cards.length === 0) return undefined;
+  return cards.map(({ slot, schedule: { nextReviewAt, interval, repetitions } }) => ({ slot, nextReviewAt, interval, repetitions }));
 }

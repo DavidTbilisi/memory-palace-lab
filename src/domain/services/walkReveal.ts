@@ -26,9 +26,9 @@ export type WalkRevealInput = {
 };
 
 /**
- * Most cards ask for the node at a stop, so the node is what stays hidden. An Event → date card
- * turns that round: it shows the event and asks for its date, so the event is the cue and its
- * date image, and the stop's label (which is the date), are what stay hidden until Reveal.
+ * Most cards ask for the node at a stop, so the node is what stays hidden. A reverse card and an
+ * Event → date card turn that round: they show the node and ask for the stop's label (for an event,
+ * its date), so the label, and an event's date image, are what stay hidden until Reveal.
  */
 export type WalkCardCover = {
   /** Shown although on the route: the cue the card asks from. */
@@ -41,12 +41,17 @@ export type WalkCardCover = {
 
 export const NO_CARD_COVER: WalkCardCover = { shownNodeIds: [], hiddenNodeIds: [], labelHiddenNodeId: null };
 
+/** Whether a card shows the node and asks for the stop's label. */
+export function asksForLabel(slot: CardKey | null): boolean {
+  return slot === "eventToDate" || slot === "reverse";
+}
+
 export function walkCardCover(
   slot: CardKey | null,
   currentNodeId: string | null,
   dateImageNodeId: string | null,
 ): WalkCardCover {
-  if (slot !== "eventToDate" || !currentNodeId) return NO_CARD_COVER;
+  if (!asksForLabel(slot) || !currentNodeId) return NO_CARD_COVER;
   return {
     shownNodeIds: [currentNodeId],
     hiddenNodeIds: dateImageNodeId ? [dateImageNodeId] : [],
@@ -93,8 +98,7 @@ export function dueStopName(
   slot: CardKey | null,
   stopNumber?: number | null,
 ): string {
-  // A timeline stop is labelled with its date, which is the answer an Event → date card asks for.
-  const label = slot === "eventToDate" ? "" : locusLabel?.trim();
+  const label = asksForLabel(slot) ? "" : locusLabel?.trim();
   const place = label || (stopNumber != null ? `Stop ${stopNumber}` : "Unlabelled stop");
   return slot ? `${place} · ${cardLabel(slot)} card` : place;
 }

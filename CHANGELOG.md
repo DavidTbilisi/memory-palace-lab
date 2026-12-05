@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Reverse cards
+
+- **Ask both ways.** In a route's **More actions** menu, turn on **Ask both ways**: each stop with a cue is also asked from its answer, so "Capital of Georgia → Tbilisi" comes back as "Tbilisi → Capital of Georgia". Each way has its own schedule, and the reverse starts as a new card. Cards you add to that route later follow.
+- Turn it off and the reverse cards stop; their schedules are kept for when you turn it on again. Cloze, NEDF and timeline cards already ask in their own ways and get no reverse.
+- **Update every device before you use it.** A device on v0.30.0 or older drops the setting and the reverse schedules when it saves the palace.
+
+### Fixes
+
+- **An Event → date card no longer shows its date in the walk bar** before you reveal it.
+
 ## v0.30.0 — 2026-12-05
 
 ### The phone app updates itself

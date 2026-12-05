@@ -20,7 +20,7 @@ export type RouteSettings = Pick<
 /** Stop fields stored together in the `loci.settings_json` column. */
 export type StopSettings = Pick<
   Locus,
-  "view" | "section" | "slotSchedules" | "step" | "lapses" | "suspended" | "buriedUntil"
+  "view" | "section" | "slotSchedules" | "step" | "lapses" | "bothWays" | "suspended" | "buriedUntil"
 >;
 
 function isRouteColor(value: unknown): value is RouteColor {
@@ -115,6 +115,7 @@ export function encodeStopSettings(stop: StopSettings): string {
   if (section) settings.section = section;
   const slotSchedules = decodeSlotSchedules(stop.slotSchedules);
   if (slotSchedules) settings.slotSchedules = slotSchedules;
+  if (stop.bothWays) settings.bothWays = true;
   // The stop's own learning step and lapse count have no column of their own.
   Object.assign(settings, learningFields(stop), holdFields(stop));
   return JSON.stringify(settings);
@@ -134,6 +135,7 @@ export function decodeStopSettings(json: string | null | undefined): StopSetting
   if (section) settings.section = section;
   const slotSchedules = decodeSlotSchedules(raw.slotSchedules);
   if (slotSchedules) settings.slotSchedules = slotSchedules;
+  if (raw.bothWays === true) settings.bothWays = true;
   return { ...settings, ...learningFields(raw), ...holdFields(raw) };
 }
 

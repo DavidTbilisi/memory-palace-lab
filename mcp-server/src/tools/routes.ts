@@ -1,17 +1,17 @@
 import { randomUUID } from "node:crypto";
 import type { RouteColor, RouteDirection } from "../../../src/domain/entities/types";
 import {
+  asksBothWays,
   deleteLocus,
   moveLocus,
 } from "../../../src/domain/services/routeEditing";
 import { defaultLocusSchedule } from "../../../src/domain/services/spacedRepetition";
 import { orderedLoci } from "../../../src/domain/services/walkService";
 import { cardLookup } from "../../../src/domain/services/dueQueue";
-import { nodeCards, stopCards } from "../../../src/domain/services/nedf";
 import { loadPalace, resolvePalace } from "../palaceDb";
 import { withPalaceMutation } from "../palaceWriter";
 import type { ServerContext } from "./shared";
-import { resolveNodeRef, resolveRouteRef } from "./shared";
+import { cardSlots, resolveNodeRef, resolveRouteRef } from "./shared";
 
 export function routeList(ctx: ServerContext, args: { palace: string }) {
   const palace = resolvePalace(ctx.db, args.palace);
@@ -43,16 +43,8 @@ export function routeList(ctx: ServerContext, args: { palace: string }) {
           nextReviewAt: l.nextReviewAt,
           lastReviewedAt: l.lastReviewedAt ?? undefined,
         },
-        // A stop whose node has cards (NEDF slots, a timeline event's two directions) reviews
-        // each on its own schedule.
-        slots: nodeCards(cardsOf(l.nodeId)).length > 0
-          ? stopCards(l, cardsOf(l.nodeId)).map((card) => ({
-              slot: card.slot,
-              nextReviewAt: card.schedule.nextReviewAt,
-              interval: card.schedule.interval,
-              repetitions: card.schedule.repetitions,
-            }))
-          : undefined,
+        // Cards with a schedule of their own beside the stop's.
+        slots: cardSlots(l, cardsOf(l.nodeId)),
       })),
     })),
   };
@@ -163,6 +155,7 @@ export async function locusAdd(
       orderIndex: maxIndex + 1,
       label: args.label ?? "",
       ...defaultLocusSchedule(),
+      ...(asksBothWays(m.loci.filter((l) => l.routeId === route.id)) ? { bothWays: true } : {}),
     };
     m.loci.push(locus);
     m.recordEvent("locus_added", "graph", { routeId: route.id, nodeId: node.id });

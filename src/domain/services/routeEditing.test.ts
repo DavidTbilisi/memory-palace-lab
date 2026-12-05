@@ -20,6 +20,13 @@ const locus = (id: string, routeId: string, orderIndex: number): Locus => ({
 });
 
 describe("routeEditing", () => {
+  it("asks a new stop both ways when every stop with a cue on its route is", () => {
+    const both = [{ ...locus("a", "route-1", 0), bothWays: true }, { ...locus("b", "route-1", 1), label: "" }];
+    expect(appendStops(both, "route-1", ["new"]).added[0]!.bothWays).toBe(true);
+    expect(appendStops([...both, locus("c", "route-1", 2)], "route-1", ["new"]).added[0]!.bothWays).toBeUndefined();
+    expect(appendStops(both, "route-2", ["new"]).added[0]!.bothWays).toBeUndefined();
+  });
+
   it("moves a route step up and normalizes sibling order", () => {
     const next = moveLocus(
       [locus("a", "route-1", 0), locus("b", "route-1", 1), locus("c", "route-1", 2)],
