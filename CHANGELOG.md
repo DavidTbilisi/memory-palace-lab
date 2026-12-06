@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.33.0 — 2026-12-06
 
 ### Multiple choice, a lighter review
 
