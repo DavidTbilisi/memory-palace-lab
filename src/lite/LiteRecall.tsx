@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { ChoiceButtons, ChoiceResult, useMultipleChoice } from "../components/MultipleChoice";
 import { NoteSounds } from "../components/NoteSounds";
 import { TYPED_ANSWER_FIELD, TypedAnswerResult } from "../components/TypedAnswerResult";
 import type { Locus, PalaceSnapshot, RecallRating } from "../domain/entities/types";
@@ -16,6 +17,7 @@ import {
   timelineCardText,
   type NedfCardText,
 } from "../domain/services/nedf";
+import { choicesFor, type Choice } from "../domain/services/multipleChoice";
 import { savedPicturePart } from "../domain/services/picturePart";
 import { isDeckPaused } from "../domain/services/reviewDecks";
 import { formatGap, isLeech, isLearning, reviewStateOf, startOfTomorrow } from "../domain/services/spacedRepetition";
@@ -89,6 +91,9 @@ export function LiteRecall({ version }: { version: number }) {
   const [revealed, setRevealed] = useState(false);
   // What was typed on the last card revealed. While answers are being typed, the next field takes the cursor.
   const [typed, setTyped] = useState("");
+  // The answer picked on the last card revealed, when it was asked with choices.
+  const [picked, setPicked] = useState<Choice | null>(null);
+  const [multipleChoice, setMultipleChoice] = useMultipleChoice();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [reload, setReload] = useState(0);
@@ -210,6 +215,12 @@ export function LiteRecall({ version }: { version: number }) {
     [editorSnapshot, item],
   );
 
+  const itemSnap = item && session.snapshots.get(item.palaceId);
+  const choices =
+    multipleChoice && item && itemSnap
+      ? choicesFor(item, itemSnap.loci, itemSnap.nodes, `${sessionId}:${index}:${item.locusId}:${item.slot}`)
+      : null;
+
   if (!session) return <Loading />;
   if (!item) {
     return (
@@ -316,9 +327,19 @@ export function LiteRecall({ version }: { version: number }) {
 
   return (
     <div className="flex h-full flex-col gap-4 overflow-y-auto p-4">
-      <p className="text-sm text-zinc-400">
-        {index + 1} of {session.items.length} · {item.palaceName}
-      </p>
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-sm text-zinc-400">
+          {index + 1} of {session.items.length} · {item.palaceName}
+        </p>
+        <button
+          type="button"
+          aria-pressed={multipleChoice}
+          onClick={() => setMultipleChoice(!multipleChoice)}
+          className="h-9 shrink-0 rounded-md border border-zinc-700 px-3 text-sm text-zinc-300"
+        >
+          Choices {multipleChoice ? "on" : "off"}
+        </button>
+      </div>
       {/* Which stop is asked: the one thing an unlabelled stop's card cannot be answered without. */}
       <p className="text-xl font-medium text-zinc-100">
         {item.routeName} · {dueStopName(item.locusLabel, item.slot, item.stopNumber)}
@@ -336,7 +357,11 @@ export function LiteRecall({ version }: { version: number }) {
       ) : null}
       {revealed ? (
         <>
-          {typed && typedTarget ? (
+          {picked ? (
+            <p className="text-lg">
+              <ChoiceResult picked={picked} rightId={item.locusId} />
+            </p>
+          ) : typed && typedTarget ? (
             <p className="text-lg text-zinc-100">
               <TypedAnswerResult typed={typed} expected={typedTarget} slot={item.slot} />
             </p>
@@ -359,6 +384,17 @@ export function LiteRecall({ version }: { version: number }) {
             ))}
           </div>
         </>
+      ) : choices ? (
+        <div className="mt-auto">
+          <ChoiceButtons
+            choices={choices}
+            onPick={(choice, at) => {
+              setPicked(choice);
+              setTyped("");
+              reveal(at);
+            }}
+          />
+        </div>
       ) : (
         <form
           // Every card starts with an empty field, also one asked again or after a skip.
@@ -368,6 +404,7 @@ export function LiteRecall({ version }: { version: number }) {
             event.preventDefault();
             const text = new FormData(event.currentTarget).get("answer");
             setTyped(typeof text === "string" ? text.trim() : "");
+            setPicked(null);
             reveal(event.timeStamp);
           }}
         >

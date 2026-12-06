@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import type { MemoryNode } from "../domain/entities/types";
 import { sanitizeContentHtml } from "../components/sanitizeContentHtml";
 import { loadCaptureRoutes, loadInboxNotes, type CaptureRoute } from "./inbox";
 import { Loading } from "./Loading";
+import { SwipeToDelete } from "./SwipeToDelete";
 
 const ROUTE_KEY = "mp.liteAddRoute";
 const FIELD =
@@ -22,7 +22,7 @@ export function LiteNotes({ version }: { version: number }) {
   const [text, setText] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [notes, setNotes] = useState<MemoryNode[] | null>(null);
+  const [notes, setNotes] = useState<Awaited<ReturnType<typeof loadInboxNotes>> | null>(null);
   const [saved, setSaved] = useState(0);
 
   useEffect(() => {
@@ -134,15 +134,25 @@ export function LiteNotes({ version }: { version: number }) {
       ) : (
         <ul className="divide-y divide-zinc-900">
           {notes.map((note) => (
-            <li key={note.id} className="px-4 py-3">
-              <p className="text-sm text-zinc-100">{note.title}</p>
-              {note.content ? (
-                <div
-                  className="prose-sm mt-1 text-sm text-zinc-400"
-                  dangerouslySetInnerHTML={{ __html: sanitizeContentHtml(note.content) }}
-                />
-              ) : null}
-            </li>
+            <SwipeToDelete
+              key={note.id}
+              name={note.title}
+              onDelete={async () => {
+                const { deleteInboxNote } = await import("./inboxCapture");
+                await deleteInboxNote(note.palaceId, note.id);
+                setSaved((n) => n + 1);
+              }}
+            >
+              <div className="px-4 py-3">
+                <p className="text-sm text-zinc-100">{note.title}</p>
+                {note.content ? (
+                  <div
+                    className="prose-sm mt-1 text-sm text-zinc-400"
+                    dangerouslySetInnerHTML={{ __html: sanitizeContentHtml(note.content) }}
+                  />
+                ) : null}
+              </div>
+            </SwipeToDelete>
           ))}
         </ul>
       )}

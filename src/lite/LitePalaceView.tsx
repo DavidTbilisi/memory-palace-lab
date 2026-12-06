@@ -3,7 +3,7 @@ import { MemoryPalaceCanvas } from "../canvas/MemoryPalaceCanvas";
 import type { MemoryPalaceMeta } from "../canvas/memoryMeta";
 import { isMemoryNodeShape } from "../canvas/memoryNodeShape";
 import { sanitizeContentHtml } from "../components/sanitizeContentHtml";
-import type { MemoryNode } from "../domain/entities/types";
+import type { Locus, MemoryNode } from "../domain/entities/types";
 import { isStopHeld } from "../domain/services/spacedRepetition";
 import { walkOrderedLoci } from "../domain/services/walkService";
 import { usePalaceStore } from "../store/palaceStore";
@@ -26,12 +26,30 @@ async function saveNote(nodeId: string, html: string): Promise<void> {
 /** `heldStopId` is set on a stop that is suspended or skipped, which the row can put back in review. */
 type Row = { key: string; number: number | null; label: string; node: MemoryNode; heldStopId?: string };
 
-/** Put a suspended or skipped stop back in review, saved so Recall sees it. */
-async function resumeStop(locusId: string): Promise<void> {
+/** Take stops of the open palace out of review or put them back (all of them without ids), saved so Recall sees it. */
+async function holdAndSave(locusIds: string[] | null, hold: Pick<Locus, "suspended" | "buriedUntil">): Promise<void> {
   const palaceId = usePalaceStore.getState().currentPalace?.id;
   if (!palaceId) return;
-  await usePalaceStore.getState().holdStops([{ palaceId, locusIds: [locusId] }], { suspended: false, buriedUntil: null });
+  await usePalaceStore.getState().holdStops([{ palaceId, ...(locusIds ? { locusIds } : {}) }], hold);
   await usePalaceStore.getState().saveCurrent();
+}
+
+const allSuspended = (stops: Locus[]) => stops.length > 0 && stops.every((stop) => stop.suspended);
+
+/** Suspends a group of stops, or resumes it once all are suspended; a stop skipped for today stays skipped. */
+function SuspendButton({ stops, name, locusIds }: { stops: Locus[]; name: string; locusIds: string[] | null }) {
+  if (stops.length === 0) return null;
+  const suspended = allSuspended(stops);
+  return (
+    <button
+      type="button"
+      aria-label={`${suspended ? "Resume" : "Suspend"} ${name}`}
+      onClick={() => void holdAndSave(locusIds, { suspended: !suspended })}
+      className="h-9 shrink-0 rounded-md border border-zinc-700 px-3 text-xs normal-case tracking-normal text-zinc-300 active:bg-zinc-900"
+    >
+      {suspended ? "Resume" : "Suspend"}
+    </button>
+  );
 }
 
 /** One palace: its picture (pan and pinch only) over its stops, route by route, with their notes. */
@@ -50,14 +68,12 @@ export function LitePalaceView({ palaceId }: { palaceId: string }) {
   const sections = useMemo(() => {
     const byId = new Map(nodes.map((node) => [node.id, node]));
     const placed = new Set<string>();
-    const out: { title: string; rows: Row[] }[] = [];
+    const out: { title: string; rows: Row[]; stops: Locus[] }[] = [];
     for (const route of routes) {
       if (route.hidden) continue;
       const rows: Row[] = [];
-      walkOrderedLoci(
-        loci.filter((locus) => locus.routeId === route.id),
-        "forward",
-      ).forEach((locus, i) => {
+      const stops = loci.filter((locus) => locus.routeId === route.id);
+      walkOrderedLoci(stops, "forward").forEach((locus, i) => {
         const node = byId.get(locus.nodeId);
         if (!node) return;
         placed.add(node.id);
@@ -69,13 +85,14 @@ export function LitePalaceView({ palaceId }: { palaceId: string }) {
           ...(isStopHeld(locus) ? { heldStopId: locus.id } : {}),
         });
       });
-      if (rows.length > 0) out.push({ title: route.name, rows });
+      if (rows.length > 0) out.push({ title: route.name, rows, stops });
     }
     const loose = nodes.filter((node) => !placed.has(node.id));
     if (loose.length > 0) {
       out.push({
         title: out.length > 0 ? "Not on a route" : "Nodes",
         rows: loose.map((node) => ({ key: node.id, number: null, label: "", node })),
+        stops: [],
       });
     }
     return out;
@@ -94,13 +111,26 @@ export function LitePalaceView({ palaceId }: { palaceId: string }) {
         />
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto pb-4">
+        {loci.length > 0 ? (
+          <div className="flex items-center justify-between gap-3 border-b border-zinc-900 px-4 py-2">
+            <span className="text-sm text-zinc-400">
+              {allSuspended(loci) ? "Whole palace suspended" : "Whole palace"}
+            </span>
+            <SuspendButton stops={loci} name="the whole palace" locusIds={null} />
+          </div>
+        ) : null}
         {sections.length === 0 ? (
           <p className="p-6 text-center text-sm text-zinc-500">This palace is empty.</p>
         ) : (
           sections.map((section) => (
             <section key={section.title}>
-              <h2 className="sticky top-0 bg-zinc-950/95 px-4 py-2 text-xs uppercase tracking-wide text-zinc-500">
-                {section.title}
+              <h2 className="sticky top-0 flex items-center justify-between gap-3 bg-zinc-950/95 px-4 py-2 text-xs uppercase tracking-wide text-zinc-500">
+                <span className="min-w-0 truncate">{section.title}</span>
+                <SuspendButton
+                  stops={section.stops}
+                  name={`route ${section.title}`}
+                  locusIds={section.stops.map((stop) => stop.id)}
+                />
               </h2>
               <ul className="divide-y divide-zinc-900">
                 {section.rows.map((row) => (
@@ -214,7 +244,7 @@ function StopRow({ row, onFocus }: { row: Row; onFocus: () => void }) {
               {row.heldStopId ? (
                 <button
                   type="button"
-                  onClick={() => void resumeStop(row.heldStopId!)}
+                  onClick={() => void holdAndSave([row.heldStopId!], { suspended: false, buriedUntil: null })}
                   className="ml-2 mt-2 h-10 rounded-md border border-zinc-700 px-4 text-sm text-zinc-200"
                 >
                   Resume reviews

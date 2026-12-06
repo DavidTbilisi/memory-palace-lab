@@ -563,3 +563,34 @@ describe("WalkModeBar — NEDF cards", () => {
   });
 });
 
+
+describe("WalkModeBar — multiple choice", () => {
+  beforeEach(() => localStorage.removeItem("mp-multiple-choice"));
+
+  it("asks a hidden stop with choices once they are on, and says on the reveal which was picked", () => {
+    mockState = buildState({ walkOpen: true, walkRecallMode: true, walkStepEnteredAt: "t1" });
+    const { rerender } = render(<WalkModeBar />);
+    expect(screen.queryByRole("button", { name: /^\d: / })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Choices" }));
+
+    const options = screen.getAllByRole("button", { name: /^\d: / }).map((button) => button.getAttribute("aria-label"));
+    expect(options.map((name) => name!.slice(3)).sort()).toEqual(["Mitochondria", "Nucleus"]);
+    expect(screen.queryByRole("button", { name: /reveal/i })).toBeNull();
+    // The keys 1-4 pick before the reveal; they rate only after it.
+    fireEvent.keyDown(window, { key: String(options.indexOf(options.find((name) => name!.endsWith("Nucleus"))!) + 1) });
+    expect(mockFns.revealWalkAnswer).toHaveBeenCalled();
+    expect(mockFns.rateWalkRecall).not.toHaveBeenCalled();
+
+    mockState = buildState({ walkOpen: true, walkRecallMode: true, walkStepEnteredAt: "t1", walkAnswerRevealed: true });
+    rerender(<WalkModeBar />);
+    expect(document.getElementById("walk-answer")).toHaveTextContent("✗ You chose Nucleus");
+    expect(localStorage.getItem("mp-multiple-choice")).toBe("on");
+  });
+
+  it("keeps the free recall for a card the choices cannot answer", () => {
+    localStorage.setItem("mp-multiple-choice", "on");
+    mockState = buildState({ walkOpen: true, walkRecallMode: true, walkSlot: "failure" });
+    render(<WalkModeBar />);
+    expect(screen.getByRole("button", { name: /reveal/i })).toBeInTheDocument();
+  });
+});

@@ -1,12 +1,17 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { buildDueQueue, type GlobalDueItem } from "../domain/services/dueQueue";
 import type { PalaceSnapshot } from "../domain/entities/types";
 import { getPalaceRepository } from "../infrastructure/palaceRepositoryProvider";
 import { INBOX_NAME, loadInboxNotes, splitCapture } from "./inbox";
 import { captureToInbox } from "./inboxCapture";
+import { LiteApp } from "./LiteApp";
 import { LiteNotes } from "./LiteNotes";
+import { LitePalaceView } from "./LitePalaceView";
 import { cardFor, LiteRecall } from "./LiteRecall";
+
+// The picture needs a real canvas; the stop list under it is what is tested here.
+vi.mock("../canvas/MemoryPalaceCanvas", () => ({ MemoryPalaceCanvas: () => null }));
 
 describe("quick capture", () => {
   it("takes the first line as the title and escapes the rest", () => {
@@ -202,6 +207,38 @@ describe("recall on the phone", () => {
     expect(screen.getByText("✓ Correct")).toBeTruthy();
   });
 
+  it("asks with 4 answers to pick from once choices are on, and says which was picked", async () => {
+    localStorage.removeItem("mp-multiple-choice");
+    const repo = getPalaceRepository();
+    const palace = await repo.createPalace("Choice test");
+    const snap = (await repo.loadPalace(palace.id))!;
+    const titles = ["Lamp", "Chair", "Rug", "Desk", "Bed"];
+    await repo.savePalace({
+      ...snap,
+      nodes: titles.map((title) => ({ id: title, objectId: `o-${title}`, title, content: "" }) as PalaceSnapshot["nodes"][number]),
+      routes: [{ id: "r-mc", palaceId: palace.id, name: "Hall", inReview: true }],
+      loci: titles.map((title, at) => ({ id: `l-${title}`, routeId: "r-mc", nodeId: title, orderIndex: at, label: `Place ${at}`, nextReviewAt: at < 2 ? `2020-01-0${at + 1}T00:00:00.000Z` : "2999-01-01T00:00:00.000Z" })),
+    });
+    const options = () => screen.queryAllByRole("button", { name: /^\d: / });
+
+    render(<LiteRecall version={0} />);
+    await screen.findByText(/^1 of 2/);
+    expect(options()).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Choices off" }));
+    expect(options()).toHaveLength(4);
+    expect(screen.queryByRole("button", { name: "Show answer" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^\d: Lamp$/ }));
+    screen.getByText("✓ Right choice");
+    // The learner still rates it.
+    fireEvent.click(screen.getByRole("button", { name: /^Good/ }));
+
+    await screen.findByText(/^2 of 2/);
+    fireEvent.click(options().find((button) => !button.textContent!.includes("Chair"))!);
+    screen.getByText(/✗ You chose/);
+    expect(localStorage.getItem("mp-multiple-choice")).toBe("on");
+    localStorage.removeItem("mp-multiple-choice");
+  });
+
   it("skips a card until tomorrow or suspends it, without rating it", async () => {
     const repo = getPalaceRepository();
     const palace = await repo.createPalace("Hold test");
@@ -232,6 +269,71 @@ describe("recall on the phone", () => {
     await screen.findByText(/^1 of 1/);
     expect(await saved("lb")).toMatchObject({ suspended: true });
     expect(screen.queryByText(/Leech/)).toBeNull();
+  });
+
+  it("deletes an Inbox note dragged to the left, after the time to undo it", async () => {
+    await captureToInbox("Milk");
+    await captureToInbox("Eggs");
+    const view = render(<LiteNotes version={0} />);
+    const row = (await screen.findByText("Eggs")).closest("div")!;
+    // A short drag springs back; one past half the row deletes.
+    fireEvent.pointerDown(row, { clientX: 300, clientY: 10 });
+    fireEvent.pointerMove(row, { clientX: 290, clientY: 10 });
+    fireEvent.pointerUp(row);
+    expect(screen.queryByText(/Deleted/)).toBeNull();
+    fireEvent.pointerDown(row, { clientX: 300, clientY: 10 });
+    fireEvent.pointerMove(row, { clientX: 100, clientY: 12 });
+    fireEvent.pointerUp(row);
+    fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
+    expect(screen.getByText("Eggs")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete Eggs" }));
+    expect(screen.getByText("Deleted Eggs")).toBeTruthy();
+    // Leaving the tab before the time is up still deletes it.
+    view.unmount();
+    await waitFor(async () => expect((await loadInboxNotes()).map((note) => note.title)).toEqual(["Milk"]));
+  });
+
+  it("puts a palace dragged to the left into the Trash", async () => {
+    const repo = getPalaceRepository();
+    await repo.createPalace("Old deck");
+    const view = render(<LiteApp />);
+    fireEvent.click(await screen.findByRole("button", { name: "Delete Old deck" }));
+    view.unmount();
+    await waitFor(async () => expect((await repo.listTrashedPalaces()).map((palace) => palace.name)).toContain("Old deck"));
+    expect((await repo.listPalaces()).map((palace) => palace.name)).not.toContain("Old deck");
+  });
+
+  it("suspends a whole route or palace from the palace view, and resumes it", async () => {
+    const repo = getPalaceRepository();
+    const palace = await repo.createPalace("Deck test");
+    const snap = (await repo.loadPalace(palace.id))!;
+    const node = (id: string) => ({ id, objectId: `o-${id}`, title: id, content: "" }) as PalaceSnapshot["nodes"][number];
+    const stop = (id: string, routeId: string, buriedUntil?: string) => ({
+      id, routeId, nodeId: id, orderIndex: 0, label: id, nextReviewAt: "2020-01-01T00:00:00.000Z", ...(buriedUntil ? { buriedUntil } : {}),
+    });
+    await repo.savePalace({
+      ...snap,
+      nodes: [node("a"), node("b")],
+      routes: [
+        { id: "flags", palaceId: palace.id, name: "Flags", inReview: true },
+        { id: "words", palaceId: palace.id, name: "Words", inReview: true },
+      ],
+      loci: [stop("a", "flags"), stop("b", "words", "2999-01-01T00:00:00.000Z")],
+    });
+    const saved = async () => (await repo.loadPalace(palace.id))!.loci.map((locus) => [locus.id, !!locus.suspended]);
+
+    render(<LitePalaceView palaceId={palace.id} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Suspend route Flags" }));
+    await waitFor(async () => expect(await saved()).toEqual([["a", true], ["b", false]]));
+    expect(screen.getByRole("button", { name: "Resume route Flags" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Suspend the whole palace" }));
+    await waitFor(async () => expect(await saved()).toEqual([["a", true], ["b", true]]));
+    fireEvent.click(screen.getByRole("button", { name: "Resume the whole palace" }));
+    await waitFor(async () => expect(await saved()).toEqual([["a", false], ["b", false]]));
+    // Skipped for today before, still skipped.
+    expect((await repo.loadPalace(palace.id))!.loci[1]!.buriedUntil).toBe("2999-01-01T00:00:00.000Z");
   });
 
   it("stops at the day's limit of new cards, and goes past it when asked", async () => {

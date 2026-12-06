@@ -24,13 +24,13 @@ export async function loadCaptureRoutes(): Promise<CaptureRoute[]> {
   );
 }
 
-/** The Inbox's notes, newest first (each capture lands below the last). */
-export async function loadInboxNotes(): Promise<MemoryNode[]> {
+/** The Inbox's notes, newest first (each capture lands below the last), each with its palace's id. */
+export async function loadInboxNotes(): Promise<(MemoryNode & { palaceId: string })[]> {
   const repo = getPalaceRepository();
   const inbox = (await repo.listPalaces()).find((palace) => palace.name === INBOX_NAME);
   if (!inbox) return [];
   const snap = await repo.loadPalace(inbox.id);
   if (!snap) return [];
   const yOf = new Map(snap.canvasObjects.map((object) => [object.id, object.y]));
-  return [...snap.nodes].sort((a, b) => (yOf.get(b.objectId) ?? 0) - (yOf.get(a.objectId) ?? 0));
+  return [...snap.nodes].map((node) => ({ ...node, palaceId: inbox.id })).sort((a, b) => (yOf.get(b.objectId) ?? 0) - (yOf.get(a.objectId) ?? 0));
 }
