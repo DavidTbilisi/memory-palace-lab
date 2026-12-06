@@ -1,10 +1,11 @@
 # Changelog
 
-## Unreleased
+## v0.33.0 — 2026-12-06
 
 ### Multiple choice, a lighter review
 
 - **Turn on Choices to pick the answer instead of recalling it.** The button is on the desktop walk bar (with Recall-first on) and at the top of the phone's Recall screen. Each stop is asked with its own node and up to 3 others from the same route, then the rest of the palace, each shown with its title and picture. On the desktop the keys 1-4 pick.
+- A stop titled with a number (a number palace) shows its image instead: the first phrase of its note, such as "Velvet" for 48. The number would be given away by the stop's place.
 - The reveal says whether the pick was right, and you still rate the card. A reverse card offers cues to pick from. Other cards (NEDF, timeline, cloze) are still asked the usual way.
 
 ### Suspend a palace or a route on the phone
