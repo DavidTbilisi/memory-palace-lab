@@ -9,6 +9,21 @@ function pictureOf(node: MemoryNode | undefined): string | null {
   return match?.[1] ?? match?.[2] ?? node?.imageUrl ?? null;
 }
 
+/** The note's first phrase: its first line, up to " · " or " — ". Tags and the common entities go. */
+function firstPhraseOf(html: string): string {
+  const line = html
+    .split(/<br\s*\/?>|<\/(?:p|div|li|h\d)>|\n/i)
+    .map((part) =>
+      part
+        .replace(/<[^>]*>/g, "")
+        .replace(/&nbsp;/g, " ")
+        .replace(/&amp;/g, "&")
+        .trim(),
+    )
+    .find(Boolean);
+  return line?.split(/ · | — /)[0]?.trim() ?? "";
+}
+
 /** The same order for the same seed, so a card's choices hold still while it is asked. */
 function seededRandom(seed: string): () => number {
   let h = 2166136261;
@@ -34,6 +49,12 @@ function shuffled<T>(items: readonly T[], random: () => number): T[] {
  * palace. Only a plain stop (pick the node) and a reverse card (pick the cue) have them; other cards,
  * or a palace with nothing else to offer, get null.
  */
+/** A number names a place in a number palace and the cue gives it away: its image is the note's first phrase. */
+function textOf(node: MemoryNode | undefined): string {
+  const title = node?.title.trim() ?? "";
+  return /^\d+$/.test(title) ? firstPhraseOf(node!.content) : title;
+}
+
 export function choicesFor(
   asked: { locusId: string; routeId: string; slot: CardKey | null | undefined },
   loci: readonly Locus[],
@@ -45,7 +66,7 @@ export function choicesFor(
     const node = nodes.find((candidate) => candidate.id === locus.nodeId);
     return asked.slot === "reverse"
       ? { locusId: locus.id, text: locus.label?.trim() ?? "", image: null }
-      : { locusId: locus.id, text: node?.title.trim() ?? "", image: pictureOf(node) };
+      : { locusId: locus.id, text: textOf(node), image: pictureOf(node) };
   };
   const askedLocus = loci.find((locus) => locus.id === asked.locusId);
   if (!askedLocus) return null;

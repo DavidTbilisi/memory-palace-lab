@@ -44,4 +44,17 @@ describe("multiple choice", () => {
     expect(choicesFor({ locusId: "s2", routeId: "r1", slot: "cloze1" }, loci, nodes, "x")).toBeNull();
     expect(choicesFor({ locusId: "s1", routeId: "r1", slot: null }, [loci[0]!], nodes, "x")).toBeNull();
   });
+
+  it("shows a number stop's image, the note's first phrase, not the number the cue gives away", () => {
+    const numbers = [
+      node("n8", "48", "<p>Velvet · first consonant V = 8</p><p>🔗 onto velvet</p>"),
+      node("n7", "47", "<p>Vacuum &amp; dust — V = 7</p>"),
+      node("n6", "46", "Pig<br>more"),
+      node("n0", "40"),
+    ];
+    const stops = numbers.map((n) => stop(`s${n.id}`, "r", n.id));
+    const choices = choicesFor({ locusId: "sn8", routeId: "r", slot: null }, stops, numbers, "x")!;
+    // "40" has no note, so it has nothing to show and is left out.
+    expect(choices.map((choice) => choice.text).sort()).toEqual(["Pig", "Vacuum & dust", "Velvet"]);
+  });
 });
