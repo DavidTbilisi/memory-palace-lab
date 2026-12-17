@@ -219,6 +219,11 @@ export interface Locus {
   suspended?: boolean;
   /** Also asked the other way round: the node is the question and the label the answer. */
   bothWays?: boolean;
+  /**
+   * Pictures and sounds asked with the label, as HTML holding `data:` URLs, as a note holds them:
+   * a card brought from Anki with them on its question side. Shown with the answer when asked the other way round.
+   */
+  cueMedia?: string;
   /** Skipped: not due before this time (the start of the next day when "Skip today" was used). */
   buriedUntil?: string | null;
   /** What a walk shows at this stop; without one it zooms to the node. */

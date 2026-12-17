@@ -125,6 +125,13 @@ describe("stop settings codec", () => {
     expect(decodeStopSettings('{"step":"1","lapses":-3}')).toEqual({});
   });
 
+  it("round-trips the pictures and sounds asked with the cue, and stores none when blank", () => {
+    const stop = { cueMedia: '<p><img src="data:image/png;base64,AA"></p>' };
+    expect(decodeStopSettings(encodeStopSettings(stop))).toEqual(stop);
+    expect(encodeStopSettings({ cueMedia: "  " })).toBe("{}");
+    expect(decodeStopSettings('{"cueMedia":7}')).toEqual({});
+  });
+
   it("round-trips a suspended stop and a skip, and stores neither when unset", () => {
     const held = { suspended: true, buriedUntil: "2026-12-02T00:00:00.000Z" };
     expect(decodeStopSettings(encodeStopSettings(held))).toEqual(held);

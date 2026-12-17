@@ -20,7 +20,17 @@ export type RouteSettings = Pick<
 /** Stop fields stored together in the `loci.settings_json` column. */
 export type StopSettings = Pick<
   Locus,
-  "view" | "section" | "slotSchedules" | "step" | "lapses" | "stability" | "difficulty" | "bothWays" | "suspended" | "buriedUntil"
+  | "view"
+  | "section"
+  | "slotSchedules"
+  | "step"
+  | "lapses"
+  | "stability"
+  | "difficulty"
+  | "bothWays"
+  | "suspended"
+  | "buriedUntil"
+  | "cueMedia"
 >;
 
 function isRouteColor(value: unknown): value is RouteColor {
@@ -116,6 +126,8 @@ export function encodeStopSettings(stop: StopSettings): string {
   const slotSchedules = decodeSlotSchedules(stop.slotSchedules);
   if (slotSchedules) settings.slotSchedules = slotSchedules;
   if (stop.bothWays) settings.bothWays = true;
+  const cueMedia = nonBlank(stop.cueMedia);
+  if (cueMedia) settings.cueMedia = cueMedia;
   // The stop's own learning step, lapse count and FSRS memory have no column of their own.
   Object.assign(settings, learningFields(stop), holdFields(stop));
   return JSON.stringify(settings);
@@ -136,6 +148,8 @@ export function decodeStopSettings(json: string | null | undefined): StopSetting
   const slotSchedules = decodeSlotSchedules(raw.slotSchedules);
   if (slotSchedules) settings.slotSchedules = slotSchedules;
   if (raw.bothWays === true) settings.bothWays = true;
+  const cueMedia = nonBlank(raw.cueMedia);
+  if (cueMedia) settings.cueMedia = cueMedia;
   return { ...settings, ...learningFields(raw), ...holdFields(raw) };
 }
 

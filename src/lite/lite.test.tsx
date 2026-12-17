@@ -386,6 +386,43 @@ describe("recall on the phone", () => {
     );
   });
 
+  it("shows the picture asked with the cue before the answer, and only after it when asked the other way round", async () => {
+    const repo = getPalaceRepository();
+    const palace = await repo.createPalace("Cue picture test");
+    const snap = (await repo.loadPalace(palace.id))!;
+    const cueMedia = '<p><img src="data:image/png;base64,AA"></p>';
+    const stop = { routeId: "r-flag", label: "Whose flag?", cueMedia };
+    await repo.savePalace({
+      ...snap,
+      nodes: [
+        { id: "n-ge", objectId: "o-ge", title: "Georgia", content: "" } as PalaceSnapshot["nodes"][number],
+        { id: "n-fr", objectId: "o-fr", title: "France", content: "" } as PalaceSnapshot["nodes"][number],
+      ],
+      routes: [{ id: "r-flag", palaceId: palace.id, name: "Flags", inReview: true }],
+      loci: [
+        { ...stop, id: "l-ge", nodeId: "n-ge", orderIndex: 0, nextReviewAt: "2020-01-01T00:00:00.000Z" },
+        // Only its reverse card is due: one card of a stop is asked a day.
+        { ...stop, id: "l-fr", nodeId: "n-fr", orderIndex: 1, nextReviewAt: "2999-01-01T00:00:00.000Z", bothWays: true },
+      ],
+    });
+
+    render(<LiteRecall version={0} />);
+    await screen.findByText(/^1 of 2/);
+    const cue = () => screen.queryByRole("img", { name: "Asked with the cue" });
+    const asksForward = !!screen.queryByText("Whose flag?");
+    // Asked forward, the picture is part of the question; asked the other way, of the answer.
+    expect(!!cue()).toBe(asksForward);
+    fireEvent.click(screen.getByRole("button", { name: "Show answer" }));
+    expect(cue()).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^Good/ }));
+
+    await screen.findByText(/^2 of 2/);
+    expect(!!screen.queryByText("Whose flag?")).toBe(!asksForward);
+    expect(!!cue()).toBe(!asksForward);
+    fireEvent.click(screen.getByRole("button", { name: "Show answer" }));
+    expect(cue()).toBeTruthy();
+  });
+
   it("asks a stop the other way round, without showing the cue it asks for", async () => {
     const repo = getPalaceRepository();
     const palace = await repo.createPalace("Reverse test");

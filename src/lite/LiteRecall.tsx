@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChoiceButtons, ChoiceResult, useMultipleChoice } from "../components/MultipleChoice";
+import { CueMedia } from "../components/CueMedia";
 import { NoteSounds } from "../components/NoteSounds";
 import { TYPED_ANSWER_FIELD, TypedAnswerResult } from "../components/TypedAnswerResult";
 import type { Locus, PalaceSnapshot, RecallRating } from "../domain/entities/types";
@@ -345,6 +346,10 @@ export function LiteRecall({ version }: { version: number }) {
         {item.routeName} · {dueStopName(item.locusLabel, item.slot, item.stopNumber)}
       </p>
       <p className="text-2xl leading-snug text-zinc-100">{card.cue || hiddenStopCue(item.locusLabel)}</p>
+      {/* Asked with the label: with the answer when the card asks the other way round. */}
+      {item.slot === "reverse" && !revealed ? null : (
+        <CueMedia key={`cue:${index}:${item.locusId}:${item.slot}`} html={stop?.cueMedia} />
+      )}
       <p className="text-base text-zinc-300">{card.prompt}</p>
       {picture?.src ? (
         <OccludedPicture

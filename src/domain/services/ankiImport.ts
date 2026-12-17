@@ -47,19 +47,23 @@ function mediaNames(fields: readonly string[]): string[] {
 }
 
 /**
- * The note with the fields' pictures and sounds after its text, and the names of those the deck
- * file does not hold.
+ * The note with the answer side's pictures and sounds after its text, the question side's apart,
+ * to be asked with the cue, and the names of those the deck file does not hold. A note of one
+ * field is all answer.
  */
-// shortcut: a picture or sound on the question side shows with the answer, ask with it when cards get templates.
 function withMedia(content: string, fields: readonly string[], media: Record<string, string>) {
   const missing: string[] = [];
-  let note = content;
-  for (const name of mediaNames(fields)) {
-    const url = media[name];
-    if (!url) missing.push(name);
-    else note = url.startsWith("data:audio/") ? withSound(note, url) : `${note}<p><img src="${url}"></p>`;
-  }
-  return { note, missing };
+  const add = (html: string, names: readonly string[]) =>
+    names.reduce((out, name) => {
+      const url = media[name];
+      if (!url) {
+        if (!missing.includes(name)) missing.push(name);
+        return out;
+      }
+      return url.startsWith("data:audio/") ? withSound(out, url) : `${out}<p><img src="${url}"></p>`;
+    }, html);
+  const [question, ...answer] = fields.length > 1 ? fields : ["", ...fields];
+  return { note: add(content, mediaNames(answer)), cueMedia: add("", mediaNames([question!])), missing };
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -122,9 +126,10 @@ export function ankiDeckRows(deck: AnkiDeck, nowIso = new Date().toISOString()):
   const rows = deck.notes.flatMap(({ fields, cards }) => {
     const draft = cardDraft(fields);
     if (!draft) return [];
-    const { note, missing: notHeld } = withMedia(draft.content, fields, deck.media ?? {});
+    const { note, cueMedia, missing: notHeld } = withMedia(draft.content, fields, deck.media ?? {});
     notHeld.forEach((name) => missing.add(name));
-    return [{ ...draft, content: note, stop: ankiStop(draft, cards, deck.createdAt, nowIso) }];
+    const stop = ankiStop(draft, cards, deck.createdAt, nowIso);
+    return [{ ...draft, content: note, stop: cueMedia ? { ...stop, cueMedia } : stop }];
   });
   return {
     rows,
