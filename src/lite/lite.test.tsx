@@ -99,6 +99,42 @@ const snapWith = (node: Partial<PalaceSnapshot["nodes"][number]>): PalaceSnapsho
     loci: [],
   }) as unknown as PalaceSnapshot;
 
+describe("quick add route search", () => {
+  it("narrows the route list to what is typed, and picks the one match", async () => {
+    localStorage.clear(); // An earlier test leaves its route remembered.
+    const repo = getPalaceRepository();
+    for (const [name, routeNames] of [
+      ["Bible search", ["Law", "Prophets"]],
+      ["Capitals search", ["Balkans"]],
+    ] as const) {
+      const palace = await repo.createPalace(name);
+      const snap = (await repo.loadPalace(palace.id))!;
+      await repo.savePalace({
+        ...snap,
+        routes: routeNames.map((routeName, at) => ({ id: `rs-${name}-${at}`, palaceId: palace.id, name: routeName })),
+      });
+    }
+    render(<LiteNotes version={0} />);
+    const find = await screen.findByRole("searchbox", { name: "Find a route" });
+    const picker = screen.getByRole("combobox", { name: "Add to" }) as HTMLSelectElement;
+    const listed = () => [...picker.options].map((option) => option.textContent);
+
+    fireEvent.change(find, { target: { value: "bible" } });
+    expect(listed()).toEqual(["Inbox: a note to place later", "Bible search › Law", "Bible search › Prophets"]);
+    expect(picker.value).toBe("");
+
+    fireEvent.change(find, { target: { value: "proph" } });
+    expect(picker.value).toBe("rs-Bible search-1");
+    expect(screen.getByRole("textbox", { name: "Cue" })).toBeTruthy();
+
+    // The picked route stays in the list when the search no longer matches it.
+    fireEvent.change(find, { target: { value: "balkans" } });
+    expect(picker.value).toBe("rs-Capitals search-0");
+    fireEvent.change(find, { target: { value: "zzz" } });
+    expect(listed()).toEqual(["Inbox: a note to place later", "Capitals search › Balkans"]);
+  });
+});
+
 describe("recall cards", () => {
   it("asks for the stop by its place and answers with the node and its note", () => {
     expect(cardFor(item(), snapWith({}))).toMatchObject({ cue: "Door", answer: "Kettle — boils water" });
