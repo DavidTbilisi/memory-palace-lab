@@ -62,7 +62,7 @@ import {
   uniqueRouteName,
 } from "../domain/services/routeBuilder";
 import { defaultLocusSchedule, newCardSchedule, reviewStateOf } from "../domain/services/spacedRepetition";
-import type { ReviewLimits } from "../domain/services/dueQueue";
+import type { DeckLimits, ReviewLimits } from "../domain/services/dueQueue";
 import {
   normalizeNedf,
   cardNodeOf,
@@ -106,6 +106,8 @@ import {
   saveAtlasGroups,
   loadPausedDecks,
   savePausedDecks,
+  loadDeckLimits,
+  saveDeckLimits,
   loadSaveStopViews,
   persistSaveStopViews,
 } from "./palaceStoreHelpers";
@@ -303,6 +305,8 @@ export type PalaceStore = {
   atlasGroups: string[];
   /** Review decks (atlas group paths, "" for Ungrouped) whose stops are held out of review. */
   pausedDecks: string[];
+  /** Daily limits of single decks, inside the device's `reviewLimits`. */
+  deckLimits: DeckLimits;
   persistenceState: PalacePersistenceState;
   lastDraftSavedAt: string | null;
   lastCheckpointSavedAt: string | null;
@@ -455,6 +459,8 @@ export type PalaceStore = {
   /** Moves a group, with its palaces and subgroups, under another group ("" for the top level). */
   moveAtlasGroup: (fromPath: string, toParentPath: string) => Promise<void>;
   setDeckPaused: (path: string, paused: boolean) => void;
+  /** Give a deck daily limits of its own, or with null take them away. */
+  setDeckLimit: (path: string, limits: ReviewLimits | null) => void;
   /**
    * Sets when stops in any palace come up for review next: the listed stops,
    * or every stop of a palace given without `locusIds`. The open palace takes
@@ -1047,6 +1053,7 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
     atlasLevelLabels: loadAtlasLevelLabels(DEFAULT_ATLAS_LEVEL_LABELS),
     atlasGroups: loadAtlasGroups(),
     pausedDecks: loadPausedDecks(),
+    deckLimits: loadDeckLimits(),
     persistenceState: "clean",
     lastDraftSavedAt: null,
     lastCheckpointSavedAt: null,
@@ -2368,9 +2375,14 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
       const nextPaused = get().pausedDecks.map((deck) =>
         deck && inside(deck) ? repath(deck) : deck,
       );
-      set({ atlasGroups: nextGroups, pausedDecks: nextPaused });
+      // So do a deck's limits.
+      const nextLimits = Object.fromEntries(
+        Object.entries(get().deckLimits).map(([deck, limits]) => [deck && inside(deck) ? repath(deck) : deck, limits]),
+      );
+      set({ atlasGroups: nextGroups, pausedDecks: nextPaused, deckLimits: nextLimits });
       saveAtlasGroups(nextGroups);
       savePausedDecks(nextPaused);
+      saveDeckLimits(nextLimits);
 
       const moves = get().palaces.flatMap((palace) => {
         const path = composeAtlasPath(splitAtlasPath(palace.atlasPath));
@@ -2390,6 +2402,14 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
         : current.filter((entry) => entry !== deck);
       set({ pausedDecks: next });
       savePausedDecks(next);
+    },
+
+    setDeckLimit(path, limits) {
+      const deck = composeAtlasPath(splitAtlasPath(path));
+      const next = Object.fromEntries(Object.entries(get().deckLimits).filter(([entry]) => entry !== deck));
+      if (limits) next[deck] = normalizeReviewLimits(limits);
+      set({ deckLimits: next });
+      saveDeckLimits(next);
     },
 
     async rescheduleStops(targets, nextReviewAt) {

@@ -70,3 +70,41 @@ describe("daily limits", () => {
     expect(labels([learning, stop("n1", 1)], { newPerDay: 0, reviewsPerDay: 0 })).toEqual(["mid"]);
   });
 });
+
+describe("deck limits", () => {
+  const palace = (id: string, atlasPath: string | null, loci: Locus[]) =>
+    ({
+      palace: { id, name: id, atlasPath },
+      nodes: loci.map((locus) => ({ id: locus.nodeId, objectId: `o-${locus.id}`, title: locus.id, content: "" })),
+      routes: [{ id: `r-${id}`, palaceId: id, name: "Route" }],
+      loci: loci.map((locus) => ({ ...locus, routeId: `r-${id}`, id: `${id}-${locus.id}`, nodeId: `${id}-${locus.nodeId}` })),
+    }) as unknown as PalaceSnapshot;
+  const DEVICE = { newPerDay: 20, reviewsPerDay: 200 };
+  const news = (count: number) => Array.from({ length: count }, (_, at) => stop(`n${at}`, count - at));
+  const fromEach = (queue: ReturnType<typeof buildDueQueue>) =>
+    Object.fromEntries([...queue.countByPalace].sort(([a], [b]) => a.localeCompare(b)));
+
+  it("takes no more from a deck and the decks under it than its own limit, inside the device's", () => {
+    const snapshots = [palace("law", "Bible/OT", news(3)), palace("psalms", "Bible", news(3)), palace("capitals", "Geography", news(3))];
+    const limited = buildDueQueue(snapshots, NOW, DEVICE, { Bible: { newPerDay: 2, reviewsPerDay: 50 } });
+    expect(fromEach(limited)).toEqual({ capitals: 3, law: expect.any(Number), psalms: expect.any(Number) });
+    expect(limited.countByPalace.get("law")! + limited.countByPalace.get("psalms")!).toBe(2);
+    expect(limited.heldNew).toBe(4);
+    // A deck under a limited one is held by both.
+    expect(buildDueQueue(snapshots, NOW, DEVICE, { Bible: { newPerDay: 2, reviewsPerDay: 50 }, "Bible/OT": { newPerDay: 3, reviewsPerDay: 50 } }).items).toHaveLength(5);
+    // The device's limit still holds over every deck.
+    expect(buildDueQueue(snapshots, NOW, { newPerDay: 4, reviewsPerDay: 200 }, { Geography: { newPerDay: 9, reviewsPerDay: 9 } }).items).toHaveLength(4);
+  });
+
+  it("limits Ungrouped only for the palaces in no group, and counts today's work in its own deck", () => {
+    const metToday = stop("met", -1, { repetitions: 1, interval: 1, lastReviewedAt: EARLIER_TODAY });
+    const snapshots = [palace("loose", null, [metToday, ...news(2)]), palace("capitals", "Geography", [metToday, ...news(2)])];
+    const limited = buildDueQueue(snapshots, NOW, DEVICE, { "": { newPerDay: 2, reviewsPerDay: 50 } });
+    // Ungrouped met one card today, so one more fits; Geography is limited only by the device.
+    expect(fromEach(limited)).toEqual({ capitals: 2, loose: 1 });
+  });
+
+  it("is not applied without the device's limits, as the Strength tab reads the queue", () => {
+    expect(buildDueQueue([palace("law", "Bible", news(3))], NOW, undefined, { Bible: { newPerDay: 0, reviewsPerDay: 0 } }).items).toHaveLength(3);
+  });
+});

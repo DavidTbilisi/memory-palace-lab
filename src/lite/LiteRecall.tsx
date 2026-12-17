@@ -24,7 +24,7 @@ import { formatGap, isLeech, isLearning, reviewStateOf, startOfTomorrow } from "
 import { typedAnswerFor } from "../domain/services/typedAnswer";
 import { asksForLabel, dueStopName, hiddenStopCue } from "../domain/services/walkReveal";
 import { getPalaceRepository } from "../infrastructure/palaceRepositoryProvider";
-import { loadFsrs, loadPausedDecks, loadReviewLimits, RECALL_RATING_VALUES } from "../store/palaceStoreHelpers";
+import { loadDeckLimits, loadFsrs, loadPausedDecks, loadReviewLimits, RECALL_RATING_VALUES } from "../store/palaceStoreHelpers";
 import { Loading } from "./Loading";
 import { OccludedPicture } from "./OccludedPicture";
 
@@ -80,7 +80,7 @@ async function loadDue(overLimit: boolean): Promise<Session> {
   const loaded = await Promise.all(palaces.map((palace) => repo.loadPalace(palace.id)));
   const snapshots = new Map<string, PalaceSnapshot>();
   for (const snap of loaded) if (snap) snapshots.set(snap.palace.id, snap);
-  const queue = buildDueQueue([...snapshots.values()], undefined, overLimit ? undefined : loadReviewLimits());
+  const queue = buildDueQueue([...snapshots.values()], undefined, overLimit ? undefined : loadReviewLimits(), loadDeckLimits());
   return { snapshots, items: queue.items, heldBack: heldBackNote(queue) };
 }
 
