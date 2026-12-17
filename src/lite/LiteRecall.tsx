@@ -19,7 +19,7 @@ import {
 } from "../domain/services/nedf";
 import { choicesFor, type Choice } from "../domain/services/multipleChoice";
 import { savedPicturePart } from "../domain/services/picturePart";
-import { isDeckPaused } from "../domain/services/reviewDecks";
+import { groupDueItemsByDeck, isDeckPaused, palacesInDeck, type ReviewDeck } from "../domain/services/reviewDecks";
 import { formatGap, isLeech, isLearning, reviewStateOf, startOfTomorrow } from "../domain/services/spacedRepetition";
 import { typedAnswerFor } from "../domain/services/typedAnswer";
 import { asksForLabel, dueStopName, hiddenStopCue } from "../domain/services/walkReveal";
@@ -69,11 +69,27 @@ export function cardFor(item: GlobalDueItem, snap: PalaceSnapshot): NedfCardText
   };
 }
 
-/** `heldBack` says what the day's limits left out of `items`, when they left anything. */
-type Session = { snapshots: Map<string, PalaceSnapshot>; items: GlobalDueItem[]; heldBack: string | null };
+/**
+ * `heldBack` says what the day's limits left out of `items`, when they left anything.
+ * `decks` are the decks with cards due, counted before `items` is narrowed to one of them.
+ */
+type Session = {
+  snapshots: Map<string, PalaceSnapshot>;
+  items: GlobalDueItem[];
+  heldBack: string | null;
+  decks: ReviewDeck[];
+};
 
-/** The due cards across the palaces, within this device's daily limits unless `overLimit`. */
-async function loadDue(overLimit: boolean): Promise<Session> {
+/** Every deck and the decks under it, in order, with how deep each one sits. */
+function flattenDecks(decks: readonly ReviewDeck[], depth = 0): { deck: ReviewDeck; depth: number }[] {
+  return decks.flatMap((deck) => [{ deck, depth }, ...flattenDecks(deck.decks, depth + 1)]);
+}
+
+/**
+ * The due cards across the palaces, within this device's daily limits unless `overLimit`;
+ * only those of the deck at `deckPath` (its atlas path, "" for Ungrouped) when one is given.
+ */
+async function loadDue(overLimit: boolean, deckPath: string | null): Promise<Session> {
   const repo = getPalaceRepository();
   const paused = loadPausedDecks();
   const palaces = (await repo.listPalaces()).filter((palace) => !isDeckPaused(palace.atlasPath, paused));
@@ -81,7 +97,14 @@ async function loadDue(overLimit: boolean): Promise<Session> {
   const snapshots = new Map<string, PalaceSnapshot>();
   for (const snap of loaded) if (snap) snapshots.set(snap.palace.id, snap);
   const queue = buildDueQueue([...snapshots.values()], undefined, overLimit ? undefined : loadReviewLimits());
-  return { snapshots, items: queue.items, heldBack: heldBackNote(queue) };
+  const palaceRows = [...snapshots.values()].map((snap) => snap.palace);
+  const inDeck = deckPath === null ? null : new Set(palacesInDeck(deckPath, palaceRows).map((palace) => palace.id));
+  return {
+    snapshots,
+    items: inDeck ? queue.items.filter((item) => inDeck.has(item.palaceId)) : queue.items,
+    heldBack: heldBackNote(queue),
+    decks: groupDueItemsByDeck(queue.items, palaceRows),
+  };
 }
 
 /** Every due stop across the palaces, one card at a time: cue, reveal, rate. */
@@ -99,6 +122,8 @@ export function LiteRecall({ version }: { version: number }) {
   const [reload, setReload] = useState(0);
   // Set by "Review them anyway": this visit goes past the day's limits.
   const [overLimit, setOverLimit] = useState(false);
+  // The atlas path of the deck reviewed ("" is Ungrouped), or null for every deck. Back to all on leaving the tab.
+  const [deckPath, setDeckPath] = useState<string | null>(null);
   const sessionId = useMemo(() => crypto.randomUUID(), []);
   // On the clock of event.timeStamp (performance.now), which the clicks below stamp.
   const shownAt = useRef(0);
@@ -195,7 +220,7 @@ export function LiteRecall({ version }: { version: number }) {
   useEffect(() => {
     let live = true;
     setSession(null);
-    void loadDue(overLimit).then((loaded) => {
+    void loadDue(overLimit, deckPath).then((loaded) => {
       if (!live) return;
       setSession(loaded);
       setIndex(0);
@@ -206,7 +231,7 @@ export function LiteRecall({ version }: { version: number }) {
     return () => {
       live = false;
     };
-  }, [version, reload, overLimit]);
+  }, [version, reload, overLimit, deckPath]);
 
   const item = session?.items[index];
   const editorSnapshot = item && session.snapshots.get(item.palaceId)?.palace.editorSnapshot;
@@ -222,11 +247,32 @@ export function LiteRecall({ version }: { version: number }) {
       : null;
 
   if (!session) return <Loading />;
+  const deckOptions = flattenDecks(session.decks);
+  const deckName = deckOptions.find(({ deck }) => deck.path === deckPath)?.deck.name ?? deckPath;
+  const deckPicker =
+    deckOptions.length > 0 ? (
+      <select
+        aria-label="Deck"
+        value={deckPath === null ? "" : `deck:${deckPath}`}
+        onChange={(event) => setDeckPath(event.target.value ? event.target.value.slice("deck:".length) : null)}
+        className="h-11 min-w-0 max-w-full rounded-md border border-zinc-700 bg-zinc-900 px-3 text-sm text-zinc-100"
+      >
+        <option value="">All decks · {deckOptions.filter(({ depth }) => depth === 0).reduce((n, { deck }) => n + deck.dueCount, 0)}</option>
+        {deckOptions.map(({ deck, depth }) => (
+          <option key={`${depth}:${deck.path}:${deck.name}`} value={`deck:${deck.path}`}>
+            {"\u00a0\u00a0".repeat(depth)}
+            {deck.name} · {deck.dueCount}
+          </option>
+        ))}
+      </select>
+    ) : null;
   if (!item) {
+    const where = deckPath === null ? "" : ` in ${deckName}`;
     return (
       <div className="flex h-full flex-col items-center justify-center gap-4 p-6 text-center">
+        {deckPicker}
         <p className="text-sm text-zinc-400">
-          {index > 0 ? `Done: ${index} reviewed. Nothing else is due.` : "Nothing is due."}
+          {index > 0 ? `Done: ${index} reviewed. Nothing else is due${where}.` : `Nothing is due${where}.`}
         </p>
         <button
           type="button"
@@ -327,6 +373,7 @@ export function LiteRecall({ version }: { version: number }) {
 
   return (
     <div className="flex h-full flex-col gap-4 overflow-y-auto p-4">
+      {deckPicker}
       <div className="flex items-center justify-between gap-2">
         <p className="text-sm text-zinc-400">
           {index + 1} of {session.items.length} · {item.palaceName}

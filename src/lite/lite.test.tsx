@@ -140,6 +140,44 @@ describe("recall on the phone", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Check again" })).toBeTruthy());
   });
 
+  it("reviews one deck when it is picked, and every deck again when All is", async () => {
+    const repo = getPalaceRepository();
+    for (const [name, atlasPath, id] of [
+      ["Law", "Bible/OT", "law"],
+      ["Capitals", "Geography", "cap"],
+    ] as const) {
+      const palace = await repo.createPalace(name);
+      const snap = (await repo.loadPalace(palace.id))!;
+      await repo.savePalace({
+        ...snap,
+        palace: { ...snap.palace, atlasPath },
+        nodes: [{ id: `n-${id}`, objectId: `o-${id}`, title: name, content: "" } as PalaceSnapshot["nodes"][number]],
+        routes: [{ id: `r-${id}`, palaceId: palace.id, name: `${name} route`, inReview: true }],
+        loci: [{ id: `l-${id}`, routeId: `r-${id}`, nodeId: `n-${id}`, orderIndex: 0, label: "Shelf", nextReviewAt: "2020-01-01T00:00:00.000Z" }],
+      });
+    }
+
+    render(<LiteRecall version={0} />);
+    await screen.findByText(/^1 of 2/);
+    const deck = screen.getByRole("combobox", { name: "Deck" });
+    expect([...deck.querySelectorAll("option")].map((option) => option.textContent?.trim())).toEqual([
+      "All decks · 2",
+      "Bible · 1",
+      "OT · 1",
+      "Geography · 1",
+    ]);
+
+    fireEvent.change(deck, { target: { value: "deck:Bible/OT" } });
+    await screen.findByText(/^1 of 1 · Law/);
+    fireEvent.click(screen.getByRole("button", { name: "Show answer" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Good/ }));
+    await screen.findByText("Done: 1 reviewed. Nothing else is due in OT.");
+
+    // Capitals was left alone, and is asked once every deck is picked again.
+    fireEvent.change(screen.getByRole("combobox", { name: "Deck" }), { target: { value: "" } });
+    await screen.findByText(/^1 of 1 · Capitals/);
+  });
+
   it("asks a failed card again in the same session until it is passed", async () => {
     const repo = getPalaceRepository();
     const palace = await repo.createPalace("Steps test");
@@ -292,6 +330,34 @@ describe("recall on the phone", () => {
     // Leaving the tab before the time is up still deletes it.
     view.unmount();
     await waitFor(async () => expect((await loadInboxNotes()).map((note) => note.title)).toEqual(["Milk"]));
+  });
+
+  it("folds palaces into their atlas groups, closed until a group is tapped", async () => {
+    const repo = getPalaceRepository();
+    await repo.createPalace("Loose");
+    const law = await repo.createPalace("Law");
+    const psalms = await repo.createPalace("Psalms");
+    for (const [palace, atlasPath] of [
+      [law, "Bible/OT"],
+      [psalms, "Bible"],
+    ] as const) {
+      const snap = (await repo.loadPalace(palace.id))!;
+      await repo.savePalace({ ...snap, palace: { ...snap.palace, atlasPath } });
+    }
+    const view = render(<LiteApp />);
+    await screen.findByRole("button", { name: "Delete Loose" });
+    expect(screen.queryByText("Psalms")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: /^Bible/ }));
+    await screen.findByText("Psalms");
+    expect(screen.queryByText("Law")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^OT/ }));
+    await screen.findByText("Law");
+
+    fireEvent.click(screen.getByRole("button", { name: /^Bible/ }));
+    expect(screen.queryByText("Psalms")).toBeNull();
+    expect(screen.queryByText("Law")).toBeNull();
+    view.unmount();
   });
 
   it("puts a palace dragged to the left into the Trash", async () => {

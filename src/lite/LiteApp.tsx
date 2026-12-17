@@ -1,6 +1,7 @@
-import { Suspense, lazy, useCallback, useEffect, useState } from "react";
-import { AlertTriangle, Castle, Check, ChevronLeft, Lightbulb, Loader2, Plus, RefreshCw } from "lucide-react";
+import { Suspense, lazy, useCallback, useEffect, useState, type ReactNode } from "react";
+import { AlertTriangle, Castle, Check, ChevronLeft, ChevronRight, Lightbulb, Loader2, Plus, RefreshCw } from "lucide-react";
 import type { Palace } from "../domain/entities/types";
+import { splitAtlasPath } from "../domain/services/atlasHierarchy";
 import { useBackButton } from "../hooks/useBackButton";
 import { IS_TAURI_RUNTIME } from "../infrastructure/appUpdater";
 import { getPalaceRepository } from "../infrastructure/palaceRepositoryProvider";
@@ -34,6 +35,15 @@ export function LiteApp() {
   const [palaces, setPalaces] = useState<Palace[] | null>(null);
   // Bumped after a sync, so every view reads the palaces again.
   const [version, setVersion] = useState(0);
+  // Kept here, not in the list, so folders stay open after a palace is opened and closed.
+  const [openFolders, setOpenFolders] = useState<ReadonlySet<string>>(() => new Set());
+  const toggleFolder = useCallback((path: string) => {
+    setOpenFolders((before) => {
+      const after = new Set(before);
+      if (!after.delete(path)) after.add(path);
+      return after;
+    });
+  }, []);
 
   // Read again on every return to the list: a capture may have just created the Inbox.
   useEffect(() => {
@@ -85,6 +95,8 @@ export function LiteApp() {
         ) : tab === "palaces" ? (
           <PalaceList
             palaces={palaces}
+            openFolders={openFolders}
+            onToggleFolder={toggleFolder}
             onOpen={setOpenId}
             onDeleted={() => void getPalaceRepository().listPalaces().then(setPalaces)}
           />
@@ -123,12 +135,38 @@ async function trashPalace(palaceId: string): Promise<void> {
   await usePalaceStore.getState().deletePalace(palaceId);
 }
 
+type Folder = { name: string; path: string; palaces: Palace[]; folders: Map<string, Folder> };
+
+/** Palaces nested by atlas path (Bible / OT / Law), palaces in no group at the top. */
+function palaceFolders(palaces: readonly Palace[]): Folder {
+  const root: Folder = { name: "", path: "", palaces: [], folders: new Map() };
+  const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, undefined, { numeric: true });
+  for (const palace of [...palaces].sort(byName)) {
+    let folder = root;
+    for (const segment of splitAtlasPath(palace.atlasPath)) {
+      const path = folder.path ? `${folder.path}/${segment}` : segment;
+      let child = folder.folders.get(segment);
+      if (!child) folder.folders.set(segment, (child = { name: segment, path, palaces: [], folders: new Map() }));
+      folder = child;
+    }
+    folder.palaces.push(palace);
+  }
+  return root;
+}
+
+const countPalaces = (folder: Folder): number =>
+  folder.palaces.length + [...folder.folders.values()].reduce((sum, child) => sum + countPalaces(child), 0);
+
 function PalaceList({
   palaces,
+  openFolders,
+  onToggleFolder,
   onOpen,
   onDeleted,
 }: {
   palaces: Palace[] | null;
+  openFolders: ReadonlySet<string>;
+  onToggleFolder: (path: string) => void;
   onOpen: (id: string) => void;
   onDeleted: () => void;
 }) {
@@ -136,32 +174,52 @@ function PalaceList({
   if (palaces.length === 0) {
     return <p className="p-6 text-center text-sm text-zinc-500">No palaces yet. Sync, or build one in the full app.</p>;
   }
-  const sorted = [...palaces].sort(
-    (a, b) => (a.atlasPath ?? "").localeCompare(b.atlasPath ?? "") || a.name.localeCompare(b.name),
-  );
-  return (
-    <ul className="h-full divide-y divide-zinc-900 overflow-y-auto">
-      {sorted.map((palace) => (
-        <SwipeToDelete
-          key={palace.id}
-          name={palace.name}
-          onDelete={async () => {
-            await trashPalace(palace.id);
-            onDeleted();
-          }}
+
+  const indent = (depth: number) => ({ paddingLeft: `${1 + depth * 1.25}rem` });
+  const rows = (folder: Folder, depth: number): ReactNode[] => [
+    ...folder.palaces.map((palace) => (
+      <SwipeToDelete
+        key={palace.id}
+        name={palace.name}
+        onDelete={async () => {
+          await trashPalace(palace.id);
+          onDeleted();
+        }}
+      >
+        <button
+          type="button"
+          onClick={() => onOpen(palace.id)}
+          style={indent(depth)}
+          className="flex w-full items-center py-3 pr-4 text-left text-sm text-zinc-100 active:bg-zinc-900"
         >
-          <button
-            type="button"
-            onClick={() => onOpen(palace.id)}
-            className="flex w-full flex-col items-start px-4 py-3 text-left active:bg-zinc-900"
-          >
-            <span className="text-sm text-zinc-100">{palace.name}</span>
-            {palace.atlasPath ? <span className="text-xs text-zinc-500">{palace.atlasPath}</span> : null}
-          </button>
-        </SwipeToDelete>
-      ))}
-    </ul>
-  );
+          {palace.name}
+        </button>
+      </SwipeToDelete>
+    )),
+    ...[...folder.folders.values()]
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
+      .flatMap((child) => {
+        const expanded = openFolders.has(child.path);
+        return [
+          <li key={`folder:${child.path}`}>
+            <button
+              type="button"
+              aria-expanded={expanded}
+              onClick={() => onToggleFolder(child.path)}
+              style={indent(depth)}
+              className="flex w-full items-center gap-2 py-3 pr-4 text-left text-sm font-medium text-zinc-300 active:bg-zinc-900"
+            >
+              <ChevronRight className={`h-4 w-4 shrink-0 text-zinc-500 transition-transform ${expanded ? "rotate-90" : ""}`} />
+              <span className="min-w-0 flex-1 truncate">{child.name}</span>
+              <span className="text-xs text-zinc-500">{countPalaces(child)}</span>
+            </button>
+          </li>,
+          ...(expanded ? rows(child, depth + 1) : []),
+        ];
+      }),
+  ];
+
+  return <ul className="h-full divide-y divide-zinc-900 overflow-y-auto">{rows(palaceFolders(palaces), 0)}</ul>;
 }
 
 type SyncView = { kind: "idle" | "working" | "done" | "problem"; message?: string };
