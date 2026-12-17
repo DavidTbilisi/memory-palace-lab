@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChoiceButtons, ChoiceResult, useMultipleChoice } from "../components/MultipleChoice";
 import { NoteSounds } from "../components/NoteSounds";
+import { MathText } from "../components/MathText";
 import { TYPED_ANSWER_FIELD, TypedAnswerResult } from "../components/TypedAnswerResult";
 import type { Locus, PalaceSnapshot, RecallRating } from "../domain/entities/types";
 import { createAnalyticsEvent } from "../domain/services/analyticsService";
@@ -344,8 +345,10 @@ export function LiteRecall({ version }: { version: number }) {
       <p className="text-xl font-medium text-zinc-100">
         {item.routeName} · {dueStopName(item.locusLabel, item.slot, item.stopNumber)}
       </p>
-      <p className="text-2xl leading-snug text-zinc-100">{card.cue || hiddenStopCue(item.locusLabel)}</p>
-      <p className="text-base text-zinc-300">{card.prompt}</p>
+      <p className="text-2xl leading-snug text-zinc-100"><MathText text={card.cue || hiddenStopCue(item.locusLabel)} /></p>
+      <p className="text-base text-zinc-300">
+        <MathText text={card.prompt} />
+      </p>
       {picture?.src ? (
         <OccludedPicture
           part={picture}
@@ -366,7 +369,9 @@ export function LiteRecall({ version }: { version: number }) {
               <TypedAnswerResult typed={typed} expected={typedTarget} slot={item.slot} />
             </p>
           ) : null}
-          <p className="rounded-md border border-zinc-800 bg-zinc-900 p-4 text-xl leading-relaxed text-zinc-100">{card.answer}</p>
+          <p className="rounded-md border border-zinc-800 bg-zinc-900 p-4 text-xl leading-relaxed text-zinc-100">
+            <MathText text={card.answer} />
+          </p>
           <NoteSounds html={node?.content} className="w-full shrink-0" />
           <div className="mt-auto grid grid-cols-4 gap-2">
             {RATINGS.map(({ rating, label, tone }) => (
