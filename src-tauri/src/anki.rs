@@ -60,7 +60,7 @@ pub fn anki_read(request: Request<'_>) -> Result<AnkiDeckDto, String> {
     }
 }
 
-fn read_deck(package: &[u8]) -> Result<AnkiDeckDto, String> {
+pub(crate) fn read_deck(package: &[u8]) -> Result<AnkiDeckDto, String> {
     let not_anki = |_| "This is not an Anki deck (.apkg or .colpkg).".to_string();
     let mut zip = zip::ZipArchive::new(Cursor::new(package)).map_err(not_anki)?;
     let (collection, newest) = read_collection(&mut zip)?;
