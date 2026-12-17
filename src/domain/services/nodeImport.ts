@@ -1,4 +1,4 @@
-import type { Locus } from "../entities/types";
+import type { CardKey, Locus, RecallRating } from "../entities/types";
 import { clozeCards } from "./cloze";
 
 export type ImportedNodeDraft = {
@@ -8,6 +8,8 @@ export type ImportedNodeDraft = {
   cue?: string;
   /** What its stop starts with instead of a new card's schedule, for a card learned elsewhere. */
   stop?: Partial<Locus>;
+  /** Reviews it had elsewhere, oldest first, for the stop's history; `slot` null is its main card. */
+  history?: { at: string; rating: RecallRating; slot: CardKey | null }[];
 };
 
 export type ImportParseResult = {

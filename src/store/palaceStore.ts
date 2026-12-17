@@ -343,7 +343,8 @@ export type PalaceStore = {
     pending: { palaceId: string; op: string } | null,
   ) => void;
   createPalace: (name: string, atlasPath?: string | null) => Promise<void>;
-  saveCurrent: () => Promise<void>;
+  /** Whether the palace was saved. */
+  saveCurrent: () => Promise<boolean>;
   deletePalace: (id: string) => Promise<void>;
   restorePalace: (id: string) => Promise<void>;
   purgePalace: (id: string) => Promise<void>;
@@ -686,7 +687,8 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
     if (result.surfaceError) get().setLastError(result.surfaceError);
   };
 
-  const appendAnalyticsEvents = async (events: AnalyticsEvent[]) => {
+  /** `mirror` false keeps them off the METER bridge: reviews imported from elsewhere are not today's. */
+  const appendAnalyticsEvents = async (events: AnalyticsEvent[], mirror = true) => {
     if (events.length === 0) return;
     await repo.appendAnalyticsEvents(events);
     set((state) => ({
@@ -694,7 +696,7 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
       analyticsLoaded: true,
     }));
     // Live METER bridge: local persistence first, then mirror; never blocks or throws.
-    void mirrorToMeter(events);
+    if (mirror) void mirrorToMeter(events);
   };
 
   const analyticsEventOf = (input: RecordAnalyticsInput) => {
@@ -1320,7 +1322,7 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
     async saveCurrent() {
       clearDraftTimer();
       const snap = buildCurrentSnapshot();
-      if (!snap) return;
+      if (!snap) return false;
       const savedAt = new Date().toISOString();
       try {
         await repo.savePalace(snap);
@@ -1328,7 +1330,7 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
         // Persistence failed — keep the dirty state visible and tell the user
         // instead of leaving a silent unhandled rejection.
         reportError(`Saving palace "${snap.palace.name}" failed`, error);
-        return;
+        return false;
       }
       clearPalaceDraft(snap.palace.id);
       set((state) => ({
@@ -1352,6 +1354,7 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
           routeCount: snap.routes.length,
         },
       });
+      return true;
     },
 
     async flushDraftSave() {
@@ -1560,6 +1563,40 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
       pushRouteNotice(`Added ${made.length} ${made.length === 1 ? "stop" : "stops"}`);
       // One event for the lot: a deck can hold hundreds of cards.
       void recordAnalytics({ eventType: "locus_added", eventGroup: "graph", routeId, payload: { source: "card_import", count: made.length } });
+
+      // Their reviews elsewhere, as ratings of the new stops, a session a day as they were made.
+      const importId = crypto.randomUUID();
+      const routeName = get().routes.find((route) => route.id === routeId)?.name ?? null;
+      const history = loci.flatMap((locus) =>
+        (cardOf.get(locus.nodeId)?.history ?? []).map(({ at, rating, slot }) =>
+          createAnalyticsEvent({
+            eventType: "walk_recall_rated",
+            eventGroup: "review",
+            sessionId: `import:${importId}:${at.slice(0, 10)}`,
+            palaceId: currentPalace.id,
+            routeId,
+            nodeId: locus.nodeId,
+            createdAt: at,
+            payload: {
+              rating,
+              ratingValue: RECALL_RATING_VALUES[rating],
+              ratedAt: at,
+              locusId: locus.id,
+              routeName,
+              nodeTitle: cardOf.get(locus.nodeId)!.title,
+              slot,
+              source: "anki",
+            },
+          }),
+        ),
+      );
+      if (history.length > 0) {
+        // The events point at the new stops' rows, so the palace is saved first.
+        void get()
+          .saveCurrent()
+          .then((saved) => (saved ? appendAnalyticsEvents(history, false) : undefined))
+          .catch((error) => reportError("The imported review history was not kept", error));
+      }
       return true;
     },
 
