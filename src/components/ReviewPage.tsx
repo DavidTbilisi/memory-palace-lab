@@ -4,11 +4,12 @@ import {
   ArrowRight,
   CalendarClock,
   Clock3,
+  Gauge,
   Footprints,
   Layers3,
 } from "lucide-react";
 import { startReviewAt } from "../app/reviewNavigation";
-import { heldBackNote, type GlobalDueItem } from "../domain/services/dueQueue";
+import { heldBackNote, type GlobalDueItem, type ReviewLimits } from "../domain/services/dueQueue";
 import {
   firstDueInDeck,
   groupDueItemsByDeck,
@@ -50,7 +51,82 @@ type ReviewActions = {
   onSetDeckTime: (deck: ReviewDeck, nextReviewAt: string) => Promise<void>;
   pausedDecks: readonly string[];
   onSetDeckPaused: (deck: ReviewDeck, paused: boolean) => void;
+  deckLimits: Readonly<Record<string, ReviewLimits>>;
+  deviceLimits: ReviewLimits;
+  onSetDeckLimit: (deck: ReviewDeck, limits: ReviewLimits | null) => void;
 };
+
+/** A deck's own daily limits; empty fields mean the device's limits alone hold. */
+function DeckLimitPanel({
+  deck,
+  actions,
+  onClose,
+}: {
+  deck: ReviewDeck;
+  actions: ReviewActions;
+  onClose: () => void;
+}) {
+  const own = actions.deckLimits[deck.path];
+  const [values, setValues] = useState({
+    newPerDay: own ? String(own.newPerDay) : "",
+    reviewsPerDay: own ? String(own.reviewsPerDay) : "",
+  });
+  const read = (key: keyof ReviewLimits) => {
+    const value = values[key].trim();
+    return value === "" || !Number.isFinite(Number(value)) ? actions.deviceLimits[key] : Number(value);
+  };
+  const fields = [
+    ["newPerDay", "New stops a day"],
+    ["reviewsPerDay", "Reviews a day"],
+  ] as const;
+  return (
+    <form
+      aria-label={`Daily limit of ${deck.name} deck`}
+      className="flex flex-wrap items-end gap-3 rounded-xl border border-zinc-800 bg-zinc-900/60 p-3 text-xs"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const blank = fields.every(([key]) => values[key].trim() === "");
+        actions.onSetDeckLimit(deck, blank ? null : { newPerDay: read("newPerDay"), reviewsPerDay: read("reviewsPerDay") });
+        onClose();
+      }}
+    >
+      {fields.map(([key, label]) => (
+        <label key={key} className="flex flex-col gap-1 text-zinc-400">
+          {label}
+          <input
+            type="number"
+            min={0}
+            max={9999}
+            value={values[key]}
+            placeholder={String(actions.deviceLimits[key])}
+            onChange={(event) => setValues((previous) => ({ ...previous, [key]: event.target.value }))}
+            className="h-8 w-24 rounded-md border border-zinc-700 bg-zinc-950 px-2 text-zinc-100"
+          />
+        </label>
+      ))}
+      <Button type="submit" size="sm">
+        Save
+      </Button>
+      {own ? (
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          onClick={() => {
+            actions.onSetDeckLimit(deck, null);
+            onClose();
+          }}
+        >
+          Use the device's limits
+        </Button>
+      ) : null}
+      <p className="basis-full text-zinc-500">
+        Counts this deck and the decks in it together, inside the device's {actions.deviceLimits.newPerDay} new and{" "}
+        {actions.deviceLimits.reviewsPerDay} reviews a day.
+      </p>
+    </form>
+  );
+}
 
 /** Quick picks and an exact date-time for when something comes up for review next. */
 export function ReviewTimePanel({
@@ -217,6 +293,8 @@ function DeckSection({
     setOpen(!paused);
   }
   const [settingTime, setSettingTime] = useState(false);
+  const [settingLimit, setSettingLimit] = useState(false);
+  const limit = actions.deckLimits[deck.path];
   const first = paused ? null : firstDueInDeck(deck);
   // Controls inside the summary must not also fold the deck.
   const inSummary =
@@ -243,6 +321,11 @@ function DeckSection({
             {pausedHere ? "Off" : `Off with ${pausedAbove}`}
           </span>
         ) : null}
+        {limit ? (
+          <span className="rounded-full bg-zinc-800 px-2 py-0.5 text-xs text-zinc-300">
+            {limit.newPerDay} new · {limit.reviewsPerDay} reviews a day
+          </span>
+        ) : null}
         <div className="ml-auto flex items-center gap-2">
           <Button
             type="button"
@@ -257,6 +340,20 @@ function DeckSection({
             })}
           >
             <CalendarClock className="h-4 w-4" />
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            aria-label={`Daily limit of ${deck.name} deck`}
+            aria-expanded={settingLimit}
+            title="Set how many new stops and reviews this deck gives a day"
+            onClick={inSummary(() => {
+              setSettingLimit((shown) => !shown);
+              setOpen(true);
+            })}
+          >
+            <Gauge className="h-4 w-4" />
           </Button>
           <button
             type="button"
@@ -307,6 +404,7 @@ function DeckSection({
             onClose={() => setSettingTime(false)}
           />
         ) : null}
+        {settingLimit ? <DeckLimitPanel deck={deck} actions={actions} onClose={() => setSettingLimit(false)} /> : null}
         {deck.decks.map((child) => (
           <DeckSection
             key={child.path}
@@ -358,6 +456,9 @@ export function ReviewPage({ onOpenPalaceWorkspace }: Props) {
   const palaces = usePalaceStore((s) => s.palaces);
   const pausedDecks = usePalaceStore((s) => s.pausedDecks);
   const setDeckPaused = usePalaceStore((s) => s.setDeckPaused);
+  const deckLimits = usePalaceStore((s) => s.deckLimits);
+  const deviceLimits = usePalaceStore((s) => s.reviewLimits);
+  const setDeckLimit = usePalaceStore((s) => s.setDeckLimit);
   const rescheduleStops = usePalaceStore((s) => s.rescheduleStops);
   const holdStops = usePalaceStore((s) => s.holdStops);
   const {
@@ -443,6 +544,16 @@ export function ReviewPage({ onOpenPalaceWorkspace }: Props) {
         paused
           ? `${deck.name} is off: its stops are out of the review queue.`
           : `${deck.name} is back in the review queue.`,
+      );
+    },
+    deckLimits,
+    deviceLimits,
+    onSetDeckLimit: (deck, limits) => {
+      setDeckLimit(deck.path, limits);
+      setNotice(
+        limits
+          ? `${deck.name} gives at most ${limits.newPerDay} new stops and ${limits.reviewsPerDay} reviews a day.`
+          : `${deck.name} follows the device's daily limits.`,
       );
     },
   };
