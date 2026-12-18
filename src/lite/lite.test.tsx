@@ -99,6 +99,42 @@ const snapWith = (node: Partial<PalaceSnapshot["nodes"][number]>): PalaceSnapsho
     loci: [],
   }) as unknown as PalaceSnapshot;
 
+describe("quick add route search", () => {
+  it("narrows the route list to what is typed, and picks the one match", async () => {
+    localStorage.clear(); // An earlier test leaves its route remembered.
+    const repo = getPalaceRepository();
+    for (const [name, routeNames] of [
+      ["Bible search", ["Law", "Prophets"]],
+      ["Capitals search", ["Balkans"]],
+    ] as const) {
+      const palace = await repo.createPalace(name);
+      const snap = (await repo.loadPalace(palace.id))!;
+      await repo.savePalace({
+        ...snap,
+        routes: routeNames.map((routeName, at) => ({ id: `rs-${name}-${at}`, palaceId: palace.id, name: routeName })),
+      });
+    }
+    render(<LiteNotes version={0} />);
+    const find = await screen.findByRole("searchbox", { name: "Find a route" });
+    const picker = screen.getByRole("combobox", { name: "Add to" }) as HTMLSelectElement;
+    const listed = () => [...picker.options].map((option) => option.textContent);
+
+    fireEvent.change(find, { target: { value: "bible" } });
+    expect(listed()).toEqual(["Inbox: a note to place later", "Bible search › Law", "Bible search › Prophets"]);
+    expect(picker.value).toBe("");
+
+    fireEvent.change(find, { target: { value: "proph" } });
+    expect(picker.value).toBe("rs-Bible search-1");
+    expect(screen.getByRole("textbox", { name: "Cue" })).toBeTruthy();
+
+    // The picked route stays in the list when the search no longer matches it.
+    fireEvent.change(find, { target: { value: "balkans" } });
+    expect(picker.value).toBe("rs-Capitals search-0");
+    fireEvent.change(find, { target: { value: "zzz" } });
+    expect(listed()).toEqual(["Inbox: a note to place later", "Capitals search › Balkans"]);
+  });
+});
+
 describe("recall cards", () => {
   it("asks for the stop by its place and answers with the node and its note", () => {
     expect(cardFor(item(), snapWith({}))).toMatchObject({ cue: "Door", answer: "Kettle — boils water" });
@@ -138,6 +174,44 @@ describe("recall on the phone", () => {
     const events = await repo.listAnalyticsEvents();
     expect(events.some((e) => e.eventType === "walk_recall_rated" && e.nodeId === "n9")).toBe(true);
     await waitFor(() => expect(screen.getByRole("button", { name: "Check again" })).toBeTruthy());
+  });
+
+  it("reviews one deck when it is picked, and every deck again when All is", async () => {
+    const repo = getPalaceRepository();
+    for (const [name, atlasPath, id] of [
+      ["Law", "Bible/OT", "law"],
+      ["Capitals", "Geography", "cap"],
+    ] as const) {
+      const palace = await repo.createPalace(name);
+      const snap = (await repo.loadPalace(palace.id))!;
+      await repo.savePalace({
+        ...snap,
+        palace: { ...snap.palace, atlasPath },
+        nodes: [{ id: `n-${id}`, objectId: `o-${id}`, title: name, content: "" } as PalaceSnapshot["nodes"][number]],
+        routes: [{ id: `r-${id}`, palaceId: palace.id, name: `${name} route`, inReview: true }],
+        loci: [{ id: `l-${id}`, routeId: `r-${id}`, nodeId: `n-${id}`, orderIndex: 0, label: "Shelf", nextReviewAt: "2020-01-01T00:00:00.000Z" }],
+      });
+    }
+
+    render(<LiteRecall version={0} />);
+    await screen.findByText(/^1 of 2/);
+    const deck = screen.getByRole("combobox", { name: "Deck" });
+    expect([...deck.querySelectorAll("option")].map((option) => option.textContent?.trim())).toEqual([
+      "All decks · 2",
+      "Bible · 1",
+      "OT · 1",
+      "Geography · 1",
+    ]);
+
+    fireEvent.change(deck, { target: { value: "deck:Bible/OT" } });
+    await screen.findByText(/^1 of 1 · Law/);
+    fireEvent.click(screen.getByRole("button", { name: "Show answer" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Good/ }));
+    await screen.findByText("Done: 1 reviewed. Nothing else is due in OT.");
+
+    // Capitals was left alone, and is asked once every deck is picked again.
+    fireEvent.change(screen.getByRole("combobox", { name: "Deck" }), { target: { value: "" } });
+    await screen.findByText(/^1 of 1 · Capitals/);
   });
 
   it("asks a failed card again in the same session until it is passed", async () => {
@@ -292,6 +366,61 @@ describe("recall on the phone", () => {
     // Leaving the tab before the time is up still deletes it.
     view.unmount();
     await waitFor(async () => expect((await loadInboxNotes()).map((note) => note.title)).toEqual(["Milk"]));
+  });
+
+  it("folds palaces into their atlas groups, closed until a group is tapped", async () => {
+    const repo = getPalaceRepository();
+    await repo.createPalace("Loose");
+    const law = await repo.createPalace("Law");
+    const psalms = await repo.createPalace("Psalms");
+    for (const [palace, atlasPath] of [
+      [law, "Bible/OT"],
+      [psalms, "Bible"],
+    ] as const) {
+      const snap = (await repo.loadPalace(palace.id))!;
+      await repo.savePalace({ ...snap, palace: { ...snap.palace, atlasPath } });
+    }
+    const view = render(<LiteApp />);
+    await screen.findByRole("button", { name: "Delete Loose" });
+    expect(screen.queryByText("Psalms")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: /^Bible/ }));
+    await screen.findByText("Psalms");
+    expect(screen.queryByText("Law")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^OT/ }));
+    await screen.findByText("Law");
+
+    fireEvent.click(screen.getByRole("button", { name: /^Bible/ }));
+    expect(screen.queryByText("Psalms")).toBeNull();
+    expect(screen.queryByText("Law")).toBeNull();
+    view.unmount();
+  });
+
+  it("opens Recall on a folder's deck from Palaces, and on every deck from the Recall tab", async () => {
+    const repo = getPalaceRepository();
+    for (const [name, atlasPath, id] of [
+      ["Law", "Bible/OT", "law"],
+      ["Capitals", "Geography", "cap"],
+    ] as const) {
+      const palace = await repo.createPalace(name);
+      const snap = (await repo.loadPalace(palace.id))!;
+      await repo.savePalace({
+        ...snap,
+        palace: { ...snap.palace, atlasPath },
+        nodes: [{ id: `n-${id}`, objectId: `o-${id}`, title: name, content: "" } as PalaceSnapshot["nodes"][number]],
+        routes: [{ id: `r-${id}`, palaceId: palace.id, name: `${name} route`, inReview: true }],
+        loci: [{ id: `l-${id}`, routeId: `r-${id}`, nodeId: `n-${id}`, orderIndex: 0, label: "Shelf", nextReviewAt: "2020-01-01T00:00:00.000Z" }],
+      });
+    }
+    const view = render(<LiteApp />);
+    fireEvent.click(await screen.findByRole("button", { name: "Recall Bible" }));
+    await screen.findByText(/^1 of 1 · Law/);
+    expect((screen.getByRole("combobox", { name: "Deck" }) as HTMLSelectElement).value).toBe("deck:Bible");
+
+    fireEvent.click(screen.getByRole("button", { name: "Palaces" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Recall" }));
+    await screen.findByText(/^1 of 2/);
+    view.unmount();
   });
 
   it("puts a palace dragged to the left into the Trash", async () => {

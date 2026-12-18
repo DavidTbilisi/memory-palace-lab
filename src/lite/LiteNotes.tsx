@@ -16,6 +16,7 @@ export function LiteNotes({ version }: { version: number }) {
   const [routes, setRoutes] = useState<CaptureRoute[]>([]);
   // The last route used, so a run of cards for one route needs no picking. "" is the Inbox.
   const [routeId, setRouteId] = useState(() => localStorage.getItem(ROUTE_KEY) ?? "");
+  const [search, setSearch] = useState("");
   const [cue, setCue] = useState("");
   const [done, setDone] = useState<string | null>(null);
   const cueRef = useRef<HTMLInputElement>(null);
@@ -52,6 +53,19 @@ export function LiteNotes({ version }: { version: number }) {
     setRouteId(id);
     localStorage.setItem(ROUTE_KEY, id);
   };
+  const matching = (value: string) => {
+    const q = value.trim().toLowerCase();
+    return routes.filter((candidate) => `${candidate.palaceName} › ${candidate.routeName}`.toLowerCase().includes(q));
+  };
+  const matches = matching(search);
+  // The picked route stays listed, so the picker never shows a route it is not set to.
+  const listed = route && !matches.includes(route) ? [route, ...matches] : matches;
+  const searchFor = (value: string) => {
+    setSearch(value);
+    const found = matching(value);
+    // One match is picked straight away: no second tap into the list.
+    if (value.trim() && found.length === 1) pickRoute(found[0]!.routeId);
+  };
 
   const save = async () => {
     setSaving(true);
@@ -77,6 +91,16 @@ export function LiteNotes({ version }: { version: number }) {
   return (
     <div className="flex h-full flex-col overflow-y-auto">
       <div className="flex flex-col gap-2 border-b border-zinc-800 p-3">
+        {routes.length > 0 ? (
+          <input
+            type="search"
+            value={search}
+            onChange={(event) => searchFor(event.target.value)}
+            placeholder={`Find a route (${routes.length})`}
+            aria-label="Find a route"
+            className={FIELD}
+          />
+        ) : null}
         <select
           value={route ? route.routeId : ""}
           onChange={(event) => pickRoute(event.target.value)}
@@ -84,7 +108,7 @@ export function LiteNotes({ version }: { version: number }) {
           className={FIELD}
         >
           <option value="">Inbox: a note to place later</option>
-          {routes.map((candidate) => (
+          {listed.map((candidate) => (
             <option key={candidate.routeId} value={candidate.routeId}>
               {candidate.palaceName} › {candidate.routeName}
             </option>
