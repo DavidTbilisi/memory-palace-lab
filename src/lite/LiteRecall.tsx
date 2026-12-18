@@ -108,7 +108,8 @@ async function loadDue(overLimit: boolean, deckPath: string | null): Promise<Ses
 }
 
 /** Every due stop across the palaces, one card at a time: cue, reveal, rate. */
-export function LiteRecall({ version }: { version: number }) {
+/** `deck` is the atlas path of the deck to start on ("" is Ungrouped), or null for every deck. */
+export function LiteRecall({ version, deck = null }: { version: number; deck?: string | null }) {
   const [session, setSession] = useState<Session | null>(null);
   const [index, setIndex] = useState(0);
   const [revealed, setRevealed] = useState(false);
@@ -123,7 +124,7 @@ export function LiteRecall({ version }: { version: number }) {
   // Set by "Review them anyway": this visit goes past the day's limits.
   const [overLimit, setOverLimit] = useState(false);
   // The atlas path of the deck reviewed ("" is Ungrouped), or null for every deck. Back to all on leaving the tab.
-  const [deckPath, setDeckPath] = useState<string | null>(null);
+  const [deckPath, setDeckPath] = useState<string | null>(deck);
   const sessionId = useMemo(() => crypto.randomUUID(), []);
   // On the clock of event.timeStamp (performance.now), which the clicks below stamp.
   const shownAt = useRef(0);
@@ -264,6 +265,10 @@ export function LiteRecall({ version }: { version: number }) {
             {deck.name} · {deck.dueCount}
           </option>
         ))}
+        {/* A deck opened from Palaces with nothing due still shows as picked. */}
+        {deckPath !== null && !deckOptions.some(({ deck }) => deck.path === deckPath) ? (
+          <option value={`deck:${deckPath}`}>{deckName} · 0</option>
+        ) : null}
       </select>
     ) : null;
   if (!item) {

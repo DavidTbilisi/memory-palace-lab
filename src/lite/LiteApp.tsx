@@ -37,6 +37,8 @@ export function LiteApp() {
   const [version, setVersion] = useState(0);
   // Kept here, not in the list, so folders stay open after a palace is opened and closed.
   const [openFolders, setOpenFolders] = useState<ReadonlySet<string>>(() => new Set());
+  // The deck a folder's Recall button opens Recall on; the Recall tab itself opens every deck.
+  const [recallDeck, setRecallDeck] = useState<string | null>(null);
   const toggleFolder = useCallback((path: string) => {
     setOpenFolders((before) => {
       const after = new Set(before);
@@ -97,13 +99,17 @@ export function LiteApp() {
             palaces={palaces}
             openFolders={openFolders}
             onToggleFolder={toggleFolder}
+            onRecall={(path) => {
+              setRecallDeck(path);
+              setTab("recall");
+            }}
             onOpen={setOpenId}
             onDeleted={() => void getPalaceRepository().listPalaces().then(setPalaces)}
           />
         ) : tab === "notes" ? (
           <LiteNotes version={version} />
         ) : (
-          <LiteRecall version={version} />
+          <LiteRecall version={version} deck={recallDeck} />
         )}
       </main>
 
@@ -113,7 +119,10 @@ export function LiteApp() {
             <button
               key={id}
               type="button"
-              onClick={() => setTab(id)}
+              onClick={() => {
+                setRecallDeck(null);
+                setTab(id);
+              }}
               aria-current={tab === id ? "page" : undefined}
               className={`flex h-14 flex-col items-center justify-center gap-0.5 text-xs ${
                 tab === id ? "text-violet-300" : "text-zinc-500"
@@ -161,12 +170,14 @@ function PalaceList({
   palaces,
   openFolders,
   onToggleFolder,
+  onRecall,
   onOpen,
   onDeleted,
 }: {
   palaces: Palace[] | null;
   openFolders: ReadonlySet<string>;
   onToggleFolder: (path: string) => void;
+  onRecall: (path: string) => void;
   onOpen: (id: string) => void;
   onDeleted: () => void;
 }) {
@@ -201,17 +212,25 @@ function PalaceList({
       .flatMap((child) => {
         const expanded = openFolders.has(child.path);
         return [
-          <li key={`folder:${child.path}`}>
+          <li key={`folder:${child.path}`} className="flex items-center">
             <button
               type="button"
               aria-expanded={expanded}
               onClick={() => onToggleFolder(child.path)}
               style={indent(depth)}
-              className="flex w-full items-center gap-2 py-3 pr-4 text-left text-sm font-medium text-zinc-300 active:bg-zinc-900"
+              className="flex min-w-0 flex-1 items-center gap-2 py-3 pr-2 text-left text-sm font-medium text-zinc-300 active:bg-zinc-900"
             >
               <ChevronRight className={`h-4 w-4 shrink-0 text-zinc-500 transition-transform ${expanded ? "rotate-90" : ""}`} />
               <span className="min-w-0 flex-1 truncate">{child.name}</span>
               <span className="text-xs text-zinc-500">{countPalaces(child)}</span>
+            </button>
+            <button
+              type="button"
+              aria-label={`Recall ${child.name}`}
+              onClick={() => onRecall(child.path)}
+              className="flex h-11 w-11 shrink-0 items-center justify-center text-zinc-400 active:bg-zinc-900"
+            >
+              <Lightbulb className="h-4 w-4" />
             </button>
           </li>,
           ...(expanded ? rows(child, depth + 1) : []),

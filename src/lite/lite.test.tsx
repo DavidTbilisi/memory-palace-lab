@@ -396,6 +396,33 @@ describe("recall on the phone", () => {
     view.unmount();
   });
 
+  it("opens Recall on a folder's deck from Palaces, and on every deck from the Recall tab", async () => {
+    const repo = getPalaceRepository();
+    for (const [name, atlasPath, id] of [
+      ["Law", "Bible/OT", "law"],
+      ["Capitals", "Geography", "cap"],
+    ] as const) {
+      const palace = await repo.createPalace(name);
+      const snap = (await repo.loadPalace(palace.id))!;
+      await repo.savePalace({
+        ...snap,
+        palace: { ...snap.palace, atlasPath },
+        nodes: [{ id: `n-${id}`, objectId: `o-${id}`, title: name, content: "" } as PalaceSnapshot["nodes"][number]],
+        routes: [{ id: `r-${id}`, palaceId: palace.id, name: `${name} route`, inReview: true }],
+        loci: [{ id: `l-${id}`, routeId: `r-${id}`, nodeId: `n-${id}`, orderIndex: 0, label: "Shelf", nextReviewAt: "2020-01-01T00:00:00.000Z" }],
+      });
+    }
+    const view = render(<LiteApp />);
+    fireEvent.click(await screen.findByRole("button", { name: "Recall Bible" }));
+    await screen.findByText(/^1 of 1 · Law/);
+    expect((screen.getByRole("combobox", { name: "Deck" }) as HTMLSelectElement).value).toBe("deck:Bible");
+
+    fireEvent.click(screen.getByRole("button", { name: "Palaces" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Recall" }));
+    await screen.findByText(/^1 of 2/);
+    view.unmount();
+  });
+
   it("puts a palace dragged to the left into the Trash", async () => {
     const repo = getPalaceRepository();
     await repo.createPalace("Old deck");
