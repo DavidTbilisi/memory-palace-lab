@@ -57,4 +57,15 @@ describe("multiple choice", () => {
     // "40" has no note, so it has nothing to show and is left out.
     expect(choices.map((choice) => choice.text).sort()).toEqual(["Pig", "Vacuum & dust", "Velvet"]);
   });
+
+  it("offers meanings when the stop is labelled with its own node's title, so the cue is not an answer", () => {
+    const words = [
+      node("w1", "être", "<p>to be</p><p>Context: Je suis au musée.</p>"),
+      node("w2", "avoir", "<p>to have</p>"),
+      node("w3", "pas", "<p>not (ne … pas)</p>"),
+    ];
+    const stops = words.map((w) => stop(`s${w.id}`, "r", w.id, w.title));
+    const choices = choicesFor({ locusId: "sw1", routeId: "r", slot: null }, stops, words, "x")!;
+    expect(choices.map((choice) => choice.text).sort()).toEqual(["not (ne … pas)", "to be", "to have"]);
+  });
 });

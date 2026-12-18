@@ -62,7 +62,7 @@ import {
   uniqueRouteName,
 } from "../domain/services/routeBuilder";
 import { defaultLocusSchedule, newCardSchedule, reviewStateOf } from "../domain/services/spacedRepetition";
-import type { ReviewLimits } from "../domain/services/dueQueue";
+import type { DeckLimits, ReviewLimits } from "../domain/services/dueQueue";
 import {
   normalizeNedf,
   cardNodeOf,
@@ -106,6 +106,8 @@ import {
   saveAtlasGroups,
   loadPausedDecks,
   savePausedDecks,
+  loadDeckLimits,
+  saveDeckLimits,
   loadSaveStopViews,
   persistSaveStopViews,
 } from "./palaceStoreHelpers";
@@ -303,6 +305,8 @@ export type PalaceStore = {
   atlasGroups: string[];
   /** Review decks (atlas group paths, "" for Ungrouped) whose stops are held out of review. */
   pausedDecks: string[];
+  /** Daily limits of single decks, inside the device's `reviewLimits`. */
+  deckLimits: DeckLimits;
   persistenceState: PalacePersistenceState;
   lastDraftSavedAt: string | null;
   lastCheckpointSavedAt: string | null;
@@ -343,7 +347,8 @@ export type PalaceStore = {
     pending: { palaceId: string; op: string } | null,
   ) => void;
   createPalace: (name: string, atlasPath?: string | null) => Promise<void>;
-  saveCurrent: () => Promise<void>;
+  /** Whether the palace was saved. */
+  saveCurrent: () => Promise<boolean>;
   deletePalace: (id: string) => Promise<void>;
   restorePalace: (id: string) => Promise<void>;
   purgePalace: (id: string) => Promise<void>;
@@ -455,6 +460,8 @@ export type PalaceStore = {
   /** Moves a group, with its palaces and subgroups, under another group ("" for the top level). */
   moveAtlasGroup: (fromPath: string, toParentPath: string) => Promise<void>;
   setDeckPaused: (path: string, paused: boolean) => void;
+  /** Give a deck daily limits of its own, or with null take them away. */
+  setDeckLimit: (path: string, limits: ReviewLimits | null) => void;
   /**
    * Sets when stops in any palace come up for review next: the listed stops,
    * or every stop of a palace given without `locusIds`. The open palace takes
@@ -686,7 +693,8 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
     if (result.surfaceError) get().setLastError(result.surfaceError);
   };
 
-  const appendAnalyticsEvents = async (events: AnalyticsEvent[]) => {
+  /** `mirror` false keeps them off the METER bridge: reviews imported from elsewhere are not today's. */
+  const appendAnalyticsEvents = async (events: AnalyticsEvent[], mirror = true) => {
     if (events.length === 0) return;
     await repo.appendAnalyticsEvents(events);
     set((state) => ({
@@ -694,7 +702,7 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
       analyticsLoaded: true,
     }));
     // Live METER bridge: local persistence first, then mirror; never blocks or throws.
-    void mirrorToMeter(events);
+    if (mirror) void mirrorToMeter(events);
   };
 
   const analyticsEventOf = (input: RecordAnalyticsInput) => {
@@ -1047,6 +1055,7 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
     atlasLevelLabels: loadAtlasLevelLabels(DEFAULT_ATLAS_LEVEL_LABELS),
     atlasGroups: loadAtlasGroups(),
     pausedDecks: loadPausedDecks(),
+    deckLimits: loadDeckLimits(),
     persistenceState: "clean",
     lastDraftSavedAt: null,
     lastCheckpointSavedAt: null,
@@ -1320,7 +1329,7 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
     async saveCurrent() {
       clearDraftTimer();
       const snap = buildCurrentSnapshot();
-      if (!snap) return;
+      if (!snap) return false;
       const savedAt = new Date().toISOString();
       try {
         await repo.savePalace(snap);
@@ -1328,7 +1337,7 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
         // Persistence failed — keep the dirty state visible and tell the user
         // instead of leaving a silent unhandled rejection.
         reportError(`Saving palace "${snap.palace.name}" failed`, error);
-        return;
+        return false;
       }
       clearPalaceDraft(snap.palace.id);
       set((state) => ({
@@ -1352,6 +1361,7 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
           routeCount: snap.routes.length,
         },
       });
+      return true;
     },
 
     async flushDraftSave() {
@@ -1560,6 +1570,40 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
       pushRouteNotice(`Added ${made.length} ${made.length === 1 ? "stop" : "stops"}`);
       // One event for the lot: a deck can hold hundreds of cards.
       void recordAnalytics({ eventType: "locus_added", eventGroup: "graph", routeId, payload: { source: "card_import", count: made.length } });
+
+      // Their reviews elsewhere, as ratings of the new stops, a session a day as they were made.
+      const importId = crypto.randomUUID();
+      const routeName = get().routes.find((route) => route.id === routeId)?.name ?? null;
+      const history = loci.flatMap((locus) =>
+        (cardOf.get(locus.nodeId)?.history ?? []).map(({ at, rating, slot }) =>
+          createAnalyticsEvent({
+            eventType: "walk_recall_rated",
+            eventGroup: "review",
+            sessionId: `import:${importId}:${at.slice(0, 10)}`,
+            palaceId: currentPalace.id,
+            routeId,
+            nodeId: locus.nodeId,
+            createdAt: at,
+            payload: {
+              rating,
+              ratingValue: RECALL_RATING_VALUES[rating],
+              ratedAt: at,
+              locusId: locus.id,
+              routeName,
+              nodeTitle: cardOf.get(locus.nodeId)!.title,
+              slot,
+              source: "anki",
+            },
+          }),
+        ),
+      );
+      if (history.length > 0) {
+        // The events point at the new stops' rows, so the palace is saved first.
+        void get()
+          .saveCurrent()
+          .then((saved) => (saved ? appendAnalyticsEvents(history, false) : undefined))
+          .catch((error) => reportError("The imported review history was not kept", error));
+      }
       return true;
     },
 
@@ -2368,9 +2412,14 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
       const nextPaused = get().pausedDecks.map((deck) =>
         deck && inside(deck) ? repath(deck) : deck,
       );
-      set({ atlasGroups: nextGroups, pausedDecks: nextPaused });
+      // So do a deck's limits.
+      const nextLimits = Object.fromEntries(
+        Object.entries(get().deckLimits).map(([deck, limits]) => [deck && inside(deck) ? repath(deck) : deck, limits]),
+      );
+      set({ atlasGroups: nextGroups, pausedDecks: nextPaused, deckLimits: nextLimits });
       saveAtlasGroups(nextGroups);
       savePausedDecks(nextPaused);
+      saveDeckLimits(nextLimits);
 
       const moves = get().palaces.flatMap((palace) => {
         const path = composeAtlasPath(splitAtlasPath(palace.atlasPath));
@@ -2390,6 +2439,14 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
         : current.filter((entry) => entry !== deck);
       set({ pausedDecks: next });
       savePausedDecks(next);
+    },
+
+    setDeckLimit(path, limits) {
+      const deck = composeAtlasPath(splitAtlasPath(path));
+      const next = Object.fromEntries(Object.entries(get().deckLimits).filter(([entry]) => entry !== deck));
+      if (limits) next[deck] = normalizeReviewLimits(limits);
+      set({ deckLimits: next });
+      saveDeckLimits(next);
     },
 
     async rescheduleStops(targets, nextReviewAt) {

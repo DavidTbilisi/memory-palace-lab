@@ -5,6 +5,7 @@ import { Input } from "./ui/input";
 import { ChoiceButtons, ChoiceResult, useMultipleChoice } from "./MultipleChoice";
 import { CueMedia } from "./CueMedia";
 import { NoteSoundButton } from "./NoteSounds";
+import { MathText } from "./MathText";
 import { TYPED_ANSWER_FIELD, TypedAnswerResult } from "./TypedAnswerResult";
 import { usePalaceStore } from "../store/palaceStore";
 import { routeColorHex } from "../domain/services/routeBuilder";
@@ -525,7 +526,7 @@ export function WalkModeBar({ onHoverHintChange }: Props) {
               )}
               <div className="min-w-0 flex-1">
                 <div id="walk-cue" title={cueText} className="truncate text-sm font-semibold text-violet-100">
-                  {cueText || "No cue"}
+                  <MathText text={cueText || "No cue"} />
                 </div>
                 <div
                   id="walk-answer"
@@ -543,7 +544,7 @@ export function WalkModeBar({ onHoverHintChange }: Props) {
                       {" · "}
                     </>
                   ) : null}
-                  {hiding ? promptText : answerText || "No saved answer on this node yet."}
+                  <MathText text={hiding ? promptText : answerText || "No saved answer on this node yet."} />
                 </div>
               </div>
               {hiding ? null : <NoteSoundButton key={walkStepEnteredAt} html={nodeState.noteHtml} />}

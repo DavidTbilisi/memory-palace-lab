@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ChoiceButtons, ChoiceResult, useMultipleChoice } from "../components/MultipleChoice";
 import { CueMedia } from "../components/CueMedia";
 import { NoteSounds } from "../components/NoteSounds";
+import { MathText } from "../components/MathText";
 import { TYPED_ANSWER_FIELD, TypedAnswerResult } from "../components/TypedAnswerResult";
 import type { Locus, PalaceSnapshot, RecallRating } from "../domain/entities/types";
 import { createAnalyticsEvent } from "../domain/services/analyticsService";
@@ -25,7 +26,7 @@ import { formatGap, isLeech, isLearning, reviewStateOf, startOfTomorrow } from "
 import { typedAnswerFor } from "../domain/services/typedAnswer";
 import { asksForLabel, dueStopName, hiddenStopCue } from "../domain/services/walkReveal";
 import { getPalaceRepository } from "../infrastructure/palaceRepositoryProvider";
-import { loadFsrs, loadPausedDecks, loadReviewLimits, RECALL_RATING_VALUES } from "../store/palaceStoreHelpers";
+import { loadDeckLimits, loadFsrs, loadPausedDecks, loadReviewLimits, RECALL_RATING_VALUES } from "../store/palaceStoreHelpers";
 import { Loading } from "./Loading";
 import { OccludedPicture } from "./OccludedPicture";
 
@@ -81,7 +82,7 @@ async function loadDue(overLimit: boolean): Promise<Session> {
   const loaded = await Promise.all(palaces.map((palace) => repo.loadPalace(palace.id)));
   const snapshots = new Map<string, PalaceSnapshot>();
   for (const snap of loaded) if (snap) snapshots.set(snap.palace.id, snap);
-  const queue = buildDueQueue([...snapshots.values()], undefined, overLimit ? undefined : loadReviewLimits());
+  const queue = buildDueQueue([...snapshots.values()], undefined, overLimit ? undefined : loadReviewLimits(), loadDeckLimits());
   return { snapshots, items: queue.items, heldBack: heldBackNote(queue) };
 }
 
@@ -345,12 +346,14 @@ export function LiteRecall({ version }: { version: number }) {
       <p className="text-xl font-medium text-zinc-100">
         {item.routeName} · {dueStopName(item.locusLabel, item.slot, item.stopNumber)}
       </p>
-      <p className="text-2xl leading-snug text-zinc-100">{card.cue || hiddenStopCue(item.locusLabel)}</p>
+      <p className="text-2xl leading-snug text-zinc-100"><MathText text={card.cue || hiddenStopCue(item.locusLabel)} /></p>
       {/* Asked with the label: with the answer when the card asks the other way round. */}
       {item.slot === "reverse" && !revealed ? null : (
         <CueMedia key={`cue:${index}:${item.locusId}:${item.slot}`} html={stop?.cueMedia} />
       )}
-      <p className="text-base text-zinc-300">{card.prompt}</p>
+      <p className="text-base text-zinc-300">
+        <MathText text={card.prompt} />
+      </p>
       {picture?.src ? (
         <OccludedPicture
           part={picture}
@@ -371,7 +374,9 @@ export function LiteRecall({ version }: { version: number }) {
               <TypedAnswerResult typed={typed} expected={typedTarget} slot={item.slot} />
             </p>
           ) : null}
-          <p className="rounded-md border border-zinc-800 bg-zinc-900 p-4 text-xl leading-relaxed text-zinc-100">{card.answer}</p>
+          <p className="rounded-md border border-zinc-800 bg-zinc-900 p-4 text-xl leading-relaxed text-zinc-100">
+            <MathText text={card.answer} />
+          </p>
           <NoteSounds html={node?.content} className="w-full shrink-0" />
           <div className="mt-auto grid grid-cols-4 gap-2">
             {RATINGS.map(({ rating, label, tone }) => (

@@ -13,6 +13,7 @@ import { useDueQueue } from "./hooks/useDueQueue";
 import { ReviewTimePanel } from "./ReviewPage";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
+import { MathText } from "./MathText";
 
 const PAGE_SIZE = 200;
 const SELECT = "h-9 rounded-md border border-zinc-700 bg-zinc-900 px-3 text-xs text-zinc-100";
@@ -191,7 +192,9 @@ export function CardBrowserPage() {
                     }}
                   />
                 </td>
-                <td className="max-w-64 truncate px-3 py-1.5 text-zinc-300">{row.cue || `Stop ${row.stopNumber}`}</td>
+                <td className="max-w-64 truncate px-3 py-1.5 text-zinc-300">
+                  <MathText text={row.cue || `Stop ${row.stopNumber}`} />
+                </td>
                 <td className="max-w-72 px-3 py-1.5">
                   <button
                     type="button"
@@ -199,7 +202,7 @@ export function CardBrowserPage() {
                     onClick={() => void openStop(row)}
                     className="block max-w-full truncate text-left text-zinc-100 underline-offset-2 hover:underline"
                   >
-                    {row.answer}
+                    <MathText text={row.answer} />
                   </button>
                 </td>
                 <td className="max-w-56 truncate px-3 py-1.5 text-xs text-zinc-400">
