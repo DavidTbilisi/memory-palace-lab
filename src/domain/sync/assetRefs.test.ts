@@ -81,6 +81,11 @@ describe("localPathOf", () => {
   it("decodes a percent-encoded path", () => {
     expect(localPathOf("http://asset.localhost/home/a%20b/c.png")).toBe("/home/a b/c.png");
   });
+
+  it("reads a Windows asset url as a Windows path, without the url's leading slash", () => {
+    // convertFileSrc on Windows encodes the whole path, drive letter and backslashes included.
+    expect(localPathOf("http://asset.localhost/C%3A%5CUsers%5Ca%5Cb.png")).toBe("C:\\Users\\a\\b.png");
+  });
 });
 
 describe("collectLocalAssets", () => {
