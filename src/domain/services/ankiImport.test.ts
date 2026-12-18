@@ -9,7 +9,7 @@ const known = (changes: Partial<AnkiCard> = {}) => card({ type: 2, queue: 2, due
 const stopOf = (fields: string[], cards: AnkiCard[]) => ankiDeckRows({ createdAt: CREATED, notes: [{ fields, cards }] }, NOW).rows[0]!.stop!;
 
 describe("ankiDeckRows", () => {
-  it("puts a note's pictures and sounds after its text, and counts those the file does not hold", () => {
+  it("asks with the question side's pictures and sounds, puts the answer side's after the note, and counts those the file does not hold", () => {
     const deck = {
       createdAt: CREATED,
       media: { "red dot.png": "data:image/png;base64,AA", "a&b.mp3": "data:audio/mpeg;base64,BB" },
@@ -17,16 +17,22 @@ describe("ankiDeckRows", () => {
         { fields: ['Flag <img src="red dot.png">', "Georgia [sound:a&amp;b.mp3]<br>In the Caucasus"], cards: [card()] },
         { fields: ["Flag", "France <img class=x src='fr.png'> [sound:fr.mp3]"], cards: [card()] },
         { fields: ['<img src="red dot.png">', "Again"], cards: [card()] },
+        { fields: ['Only an answer <img src="red dot.png">'], cards: [card()] },
       ],
     };
     const { rows, mediaLeftOut } = ankiDeckRows(deck, NOW);
     expect(rows[0]).toMatchObject({
       cue: "Flag",
       title: "Georgia",
-      content: '<p>In the Caucasus</p><p><img src="data:image/png;base64,AA"></p><p><audio controls src="data:audio/mpeg;base64,BB"></audio></p>',
+      content: '<p>In the Caucasus</p><p><audio controls src="data:audio/mpeg;base64,BB"></audio></p>',
+      stop: { cueMedia: '<p><img src="data:image/png;base64,AA"></p>' },
     });
     expect(rows[1]!.content).toBe("");
-    expect(rows[2]!.content).toBe('<p><img src="data:image/png;base64,AA"></p>');
+    expect(rows[1]!.stop).not.toHaveProperty("cueMedia");
+    expect(rows[2]).toMatchObject({ content: "", stop: { cueMedia: '<p><img src="data:image/png;base64,AA"></p>' } });
+    // A note of one field is all answer.
+    expect(rows[3]).toMatchObject({ content: '<p><img src="data:image/png;base64,AA"></p>' });
+    expect(rows[3]!.stop).not.toHaveProperty("cueMedia");
     expect(mediaLeftOut).toBe(2);
   });
 
@@ -70,6 +76,20 @@ describe("ankiDeckRows", () => {
     expect(stop.bothWays).toBeUndefined();
     expect(Object.keys(stop.slotSchedules!)).toEqual(["cloze2"]);
     expect(stop.slotSchedules!.cloze2).toMatchObject({ interval: 20 });
+  });
+
+  it("brings each card's reviews as the stop's history, by slot, oldest first", () => {
+    const at = (day: number) => Date.parse(`2026-11-0${day}T08:00:00.000Z`);
+    const row = (fields: string[], cards: AnkiCard[]) => ankiDeckRows({ createdAt: CREATED, notes: [{ fields, cards }] }, NOW).rows[0]!;
+    const both = row(["a", "b"], [known({ reviews: [[at(1), 3], [at(5), 1]] }), known({ ord: 1, reviews: [[at(2), 4], [at(3), 0]] })]);
+    expect(both.history).toEqual([
+      { at: "2026-11-01T08:00:00.000Z", rating: "good", slot: null },
+      { at: "2026-11-02T08:00:00.000Z", rating: "easy", slot: "reverse" },
+      { at: "2026-11-05T08:00:00.000Z", rating: "again", slot: null },
+    ]);
+    const cloze = row(["{{c1::Yerevan}} is in {{c2::Armenia}}", ""], [card(), known({ ord: 1, reviews: [[at(4), 2]] })]);
+    expect(cloze.history).toEqual([{ at: "2026-11-04T08:00:00.000Z", rating: "hard", slot: "cloze2" }]);
+    expect(row(["a", "b"], [known()])).not.toHaveProperty("history");
   });
 
   it("keeps a suspended note suspended", () => {

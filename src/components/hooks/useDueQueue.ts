@@ -67,6 +67,7 @@ export function useDueQueue(): DueQueueState {
   const dailyReviewGoal = usePalaceStore((s) => s.dailyReviewGoal);
   const persistenceState = usePalaceStore((s) => s.persistenceState);
   const pausedDecks = usePalaceStore((s) => s.pausedDecks);
+  const deckLimits = usePalaceStore((s) => s.deckLimits);
 
   const [otherSnapshots, setOtherSnapshots] = useState<DueQueueSnapshot[]>([]);
   const [loading, setLoading] = useState(false);
@@ -152,10 +153,18 @@ export function useDueQueue(): DueQueueState {
       isDeckPaused(pathById.get(snapshot.palace.id) ?? snapshot.palace.atlasPath, pausedDecks);
     const held = snapshots.filter(paused);
     return {
-      queue: buildDueQueue(snapshots.filter((snapshot) => !paused(snapshot)), undefined, reviewLimits),
+      queue: buildDueQueue(
+        // Paths come from the palace list here too, so a deck's limit follows a moved palace.
+        snapshots
+          .filter((snapshot) => !paused(snapshot))
+          .map((snapshot) => ({ ...snapshot, palace: { ...snapshot.palace, atlasPath: pathById.get(snapshot.palace.id) ?? snapshot.palace.atlasPath } })),
+        undefined,
+        reviewLimits,
+        deckLimits,
+      ),
       pausedItems: held.length > 0 ? buildDueQueue(held).items : [],
     };
-  }, [palaces, pausedDecks, reviewLimits, snapshots]);
+  }, [deckLimits, palaces, pausedDecks, reviewLimits, snapshots]);
 
   const reviewedToday = useMemo(() => countReviewedToday(analyticsEvents), [analyticsEvents]);
   const streak = useMemo(() => computeDailyStreak(analyticsEvents), [analyticsEvents]);

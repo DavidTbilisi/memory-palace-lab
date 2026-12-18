@@ -1,4 +1,5 @@
 import type { CardKey, Locus, MemoryEdge, MemoryNode, MemoryRoute, Palace } from "../entities/types";
+import { composeAtlasPath, splitAtlasPath } from "./atlasHierarchy";
 import { cardNodeOf, dueStopCards, stopCards, type CardNode, type StopCard } from "./nedf";
 import { isLearning, startOfToday } from "./spacedRepetition";
 
@@ -49,6 +50,18 @@ export type DueKind = "new" | "learning" | "review";
 export type ReviewLimits = { newPerDay: number; reviewsPerDay: number };
 
 export const DEFAULT_REVIEW_LIMITS: ReviewLimits = { newPerDay: 20, reviewsPerDay: 200 };
+
+/**
+ * Limits of single decks, by atlas path ("" is Ungrouped). A deck's limit holds for it and every
+ * deck under it together, inside the device's limits.
+ */
+export type DeckLimits = Readonly<Record<string, ReviewLimits>>;
+
+/** The decks whose limits hold for a palace at this atlas path: its own and those above it. */
+function limitingDecks(atlasPath: string | null | undefined, deckLimits: DeckLimits): string[] {
+  const path = composeAtlasPath(splitAtlasPath(atlasPath));
+  return Object.keys(deckLimits).filter((deck) => (deck === "" ? path === "" : path === deck || path.startsWith(`${deck}/`)));
+}
 
 /** What the day's limits left out, in words; null when they held nothing back. */
 export function heldBackNote(queue: Pick<DueQueue, "heldNew" | "heldReviews">): string | null {
@@ -160,11 +173,16 @@ export function buildDueQueue(
   snapshots: readonly DueQueueSnapshot[],
   nowIso = new Date().toISOString(),
   limits?: ReviewLimits,
+  deckLimits: DeckLimits = {},
 ): DueQueue {
   const all: GlobalDueItem[] = [];
   const countByPalace = new Map<string, number>();
   const countByRoute = new Map<string, number>();
   const cards: StopCard[] = [];
+  // What is left today of each limit an item must fit: the device's, then its decks'.
+  type Allowance = { newLeft: number; reviewsLeft: number };
+  const decksLeft = new Map<string, Allowance>();
+  const allowancesByPalace = new Map<string, Allowance[]>();
 
   for (const snapshot of snapshots) {
     const routeById = new Map(snapshot.routes.map((route) => [route.id, route]));
@@ -178,7 +196,23 @@ export function buildDueQueue(
         .sort((a, b) => a.orderIndex - b.orderIndex)
         .forEach((locus, index) => stopNumberById.set(locus.id, index));
     }
-    cards.push(...loci.flatMap((locus) => stopCards(locus, cardsOf(locus.nodeId), nowIso)));
+    const palaceCards = loci.flatMap((locus) => stopCards(locus, cardsOf(locus.nodeId), nowIso));
+    cards.push(...palaceCards);
+    if (limits) {
+      const decks = limitingDecks(snapshot.palace.atlasPath, deckLimits);
+      const palaceDone = doneToday(palaceCards, nowIso);
+      allowancesByPalace.set(
+        snapshot.palace.id,
+        decks.map((deck) => {
+          const limit = deckLimits[deck]!;
+          const left = decksLeft.get(deck) ?? { newLeft: limit.newPerDay, reviewsLeft: limit.reviewsPerDay };
+          left.newLeft -= palaceDone.fresh;
+          left.reviewsLeft -= palaceDone.reviews;
+          decksLeft.set(deck, left);
+          return left;
+        }),
+      );
+    }
     for (const locus of loci) {
       const due = dueStopCards(locus, cardsOf(locus.nodeId), nowIso);
       if (due.length === 0) continue;
@@ -205,20 +239,22 @@ export function buildDueQueue(
 
   all.sort(compareDueItems);
   const done = limits ? doneToday(cards, nowIso) : { fresh: 0, reviews: 0 };
-  let newLeft = limits ? Math.max(0, limits.newPerDay - done.fresh) : Infinity;
-  let reviewsLeft = limits ? Math.max(0, limits.reviewsPerDay - done.reviews) : Infinity;
+  const device: Allowance = limits
+    ? { newLeft: limits.newPerDay - done.fresh, reviewsLeft: limits.reviewsPerDay - done.reviews }
+    : { newLeft: Infinity, reviewsLeft: Infinity };
   let heldNew = 0;
   let heldReviews = 0;
   // Most overdue first, so what a limit holds back is what has waited least.
   const items = all.filter((item) => {
     if (item.kind === "learning") return true;
-    if (item.kind === "new") {
-      if (newLeft > 0) return (newLeft -= 1) >= 0;
-      heldNew += 1;
-      return false;
+    const key = item.kind === "new" ? "newLeft" : "reviewsLeft";
+    const allowances = [device, ...(allowancesByPalace.get(item.palaceId) ?? [])];
+    if (allowances.every((allowance) => allowance[key] > 0)) {
+      for (const allowance of allowances) allowance[key] -= 1;
+      return true;
     }
-    if (reviewsLeft > 0) return (reviewsLeft -= 1) >= 0;
-    heldReviews += 1;
+    if (item.kind === "new") heldNew += 1;
+    else heldReviews += 1;
     return false;
   });
   for (const item of items) {

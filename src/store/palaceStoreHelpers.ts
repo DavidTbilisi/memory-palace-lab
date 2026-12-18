@@ -1,5 +1,5 @@
 import type { Locus, RecallRating } from "../domain/entities/types";
-import { DEFAULT_REVIEW_LIMITS, type ReviewLimits } from "../domain/services/dueQueue";
+import { DEFAULT_REVIEW_LIMITS, type DeckLimits, type ReviewLimits } from "../domain/services/dueQueue";
 import { normalizeLocusSchedule } from "../domain/services/spacedRepetition";
 
 export const DRAFT_SAVE_DELAY_MS = 900;
@@ -149,6 +149,31 @@ export function loadPausedDecks(): string[] {
 
 export function savePausedDecks(decks: readonly string[]) {
   saveStringList(PAUSED_DECKS_STORAGE_KEY, decks);
+}
+
+export const DECK_LIMITS_STORAGE_KEY = "mp-deck-limits";
+
+/** Read the daily limits set on single decks ("" is Ungrouped). Kept per device, like the device's own. */
+export function loadDeckLimits(): DeckLimits {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw: unknown = JSON.parse(window.localStorage.getItem(DECK_LIMITS_STORAGE_KEY) ?? "null");
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+    return Object.fromEntries(
+      Object.entries(raw as Record<string, Partial<ReviewLimits>>).map(([deck, limits]) => [deck, normalizeReviewLimits(limits)]),
+    );
+  } catch {
+    return {};
+  }
+}
+
+export function saveDeckLimits(limits: DeckLimits) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(DECK_LIMITS_STORAGE_KEY, JSON.stringify(limits));
+  } catch {
+    // Storage unavailable; the in-memory value still applies for this session.
+  }
 }
 
 /** Whether Route mode saves the current view with each stop. On unless the user turned it off. */

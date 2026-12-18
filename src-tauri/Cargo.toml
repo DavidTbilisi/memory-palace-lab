@@ -44,6 +44,8 @@ zip = { version = "4", default-features = false, features = ["deflate-flate2-zli
 ruzstd = "0.8"
 # A deck's pictures and sounds go to the page as data: URLs.
 base64 = "0.22"
+# Anki checks a note for duplicates by the SHA-1 of its first field.
+sha1_smol = "1"
 
 # Desktop only: the Android app updates through ApkUpdaterPlugin.kt, and cannot relaunch itself.
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
