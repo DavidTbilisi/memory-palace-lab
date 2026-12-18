@@ -45,16 +45,19 @@ function shuffled<T>(items: readonly T[], random: () => number): T[] {
 }
 
 /**
+ * What a choice says: the node's title, or the note's first phrase when the cue gives the title away:
+ * a number in a number palace (its image), or a stop labelled with its own node's title (its meaning).
+ */
+function textOf(node: MemoryNode | undefined, meaning: boolean): string {
+  const title = node?.title.trim() ?? "";
+  return meaning || /^\d+$/.test(title) ? firstPhraseOf(node?.content ?? "") : title;
+}
+
+/**
  * Up to 4 answers to pick from: the right one and others from the same route, then the rest of the
  * palace. Only a plain stop (pick the node) and a reverse card (pick the cue) have them; other cards,
  * or a palace with nothing else to offer, get null.
  */
-/** A number names a place in a number palace and the cue gives it away: its image is the note's first phrase. */
-function textOf(node: MemoryNode | undefined): string {
-  const title = node?.title.trim() ?? "";
-  return /^\d+$/.test(title) ? firstPhraseOf(node!.content) : title;
-}
-
 export function choicesFor(
   asked: { locusId: string; routeId: string; slot: CardKey | null | undefined },
   loci: readonly Locus[],
@@ -62,14 +65,17 @@ export function choicesFor(
   seed: string,
 ): Choice[] | null {
   if (asked.slot && asked.slot !== "reverse") return null;
-  const choiceOf = (locus: Locus): Choice => {
-    const node = nodes.find((candidate) => candidate.id === locus.nodeId);
-    return asked.slot === "reverse"
-      ? { locusId: locus.id, text: locus.label?.trim() ?? "", image: null }
-      : { locusId: locus.id, text: textOf(node), image: pictureOf(node) };
-  };
   const askedLocus = loci.find((locus) => locus.id === asked.locusId);
   if (!askedLocus) return null;
+  const nodeOf = (locus: Locus) => nodes.find((candidate) => candidate.id === locus.nodeId);
+  const cue = askedLocus.label?.trim().toLowerCase();
+  const cueIsTitle = !!cue && cue === nodeOf(askedLocus)?.title.trim().toLowerCase();
+  const choiceOf = (locus: Locus): Choice => {
+    const node = nodeOf(locus);
+    return asked.slot === "reverse"
+      ? { locusId: locus.id, text: locus.label?.trim() ?? "", image: null }
+      : { locusId: locus.id, text: textOf(node, cueIsTitle), image: pictureOf(node) };
+  };
   const right = choiceOf(askedLocus);
   // Two buttons with the same words would both be right; a picture tells apart only wordless ones.
   const keyOf = (choice: Choice) => choice.text.toLowerCase() || `picture:${choice.image}`;
