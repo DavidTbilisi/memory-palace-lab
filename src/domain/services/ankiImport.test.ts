@@ -72,6 +72,20 @@ describe("ankiDeckRows", () => {
     expect(stop.slotSchedules!.cloze2).toMatchObject({ interval: 20 });
   });
 
+  it("brings each card's reviews as the stop's history, by slot, oldest first", () => {
+    const at = (day: number) => Date.parse(`2026-11-0${day}T08:00:00.000Z`);
+    const row = (fields: string[], cards: AnkiCard[]) => ankiDeckRows({ createdAt: CREATED, notes: [{ fields, cards }] }, NOW).rows[0]!;
+    const both = row(["a", "b"], [known({ reviews: [[at(1), 3], [at(5), 1]] }), known({ ord: 1, reviews: [[at(2), 4], [at(3), 0]] })]);
+    expect(both.history).toEqual([
+      { at: "2026-11-01T08:00:00.000Z", rating: "good", slot: null },
+      { at: "2026-11-02T08:00:00.000Z", rating: "easy", slot: "reverse" },
+      { at: "2026-11-05T08:00:00.000Z", rating: "again", slot: null },
+    ]);
+    const cloze = row(["{{c1::Yerevan}} is in {{c2::Armenia}}", ""], [card(), known({ ord: 1, reviews: [[at(4), 2]] })]);
+    expect(cloze.history).toEqual([{ at: "2026-11-04T08:00:00.000Z", rating: "hard", slot: "cloze2" }]);
+    expect(row(["a", "b"], [known()])).not.toHaveProperty("history");
+  });
+
   it("keeps a suspended note suspended", () => {
     expect(stopOf(["a", "b"], [card({ queue: -1 })])).toEqual({ suspended: true });
   });

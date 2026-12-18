@@ -50,6 +50,8 @@ pub struct AnkiCardDto {
     pub reps: i64,
     pub lapses: i64,
     pub data: String,
+    /// The card's reviews, oldest first, as `[time in ms, ease 1–4]`. Rescheduling by hand is not one.
+    pub reviews: Vec<(i64, i64)>,
 }
 
 #[tauri::command(async)]
@@ -219,10 +221,19 @@ fn proto_fields(bytes: &[u8]) -> Option<Vec<(u64, Proto<'_>)>> {
 
 fn read_notes(path: &Path) -> rusqlite::Result<AnkiDeckDto> {
     let db = Connection::open(path)?;
+    // Types 0–3 are reviews (learning, review, relearning, in a filtered deck); later ones are
+    // reschedules, with an ease of 0.
+    let mut reviews: HashMap<i64, Vec<(i64, i64)>> = HashMap::new();
+    let mut query = db.prepare("SELECT cid, id, ease FROM revlog WHERE type BETWEEN 0 AND 3 AND ease BETWEEN 1 AND 4 ORDER BY id")?;
+    let mut rows = query.query([])?;
+    while let Some(row) = rows.next()? {
+        reviews.entry(row.get(0)?).or_default().push((row.get(1)?, row.get(2)?));
+    }
+
     let mut cards: HashMap<i64, Vec<AnkiCardDto>> = HashMap::new();
     // A card lent to a filtered deck keeps its real due date in odue.
     let mut query = db.prepare(
-        "SELECT nid, ord, type, queue, CASE WHEN odid <> 0 THEN odue ELSE due END, ivl, factor, reps, lapses, data
+        "SELECT nid, ord, type, queue, CASE WHEN odid <> 0 THEN odue ELSE due END, ivl, factor, reps, lapses, data, id
          FROM cards ORDER BY nid, ord",
     )?;
     let mut rows = query.query([])?;
@@ -237,6 +248,7 @@ fn read_notes(path: &Path) -> rusqlite::Result<AnkiDeckDto> {
             reps: row.get(7)?,
             lapses: row.get(8)?,
             data: row.get(9)?,
+            reviews: reviews.remove(&row.get::<_, i64>(10)?).unwrap_or_default(),
         });
     }
 
@@ -294,11 +306,25 @@ mod tests {
                     reps: 7,
                     lapses: 1,
                     data: r#"{"s":33.5,"d":6.25}"#.into(),
+                    reviews: vec![],
                 }]
             );
             assert_eq!(deck.notes[1].cards.len(), 2);
             assert_eq!(deck.notes[3].cards[0].queue, -1);
         }
+    }
+
+    /// The legacy deck above with reviews added to its `revlog`, as Anki keeps them.
+    #[test]
+    fn reads_each_cards_reviews_without_manual_reschedules() {
+        let deck = read_deck(include_bytes!("../fixtures/anki-revlog-legacy.apkg")).unwrap();
+        assert_eq!(
+            deck.notes[0].cards[0].reviews,
+            [(1_796_500_000_000, 3), (1_796_600_000_000, 1), (1_796_600_600_000, 3), (1_796_700_000_000, 4)]
+        );
+        assert_eq!(deck.notes[1].cards[0].reviews, [(1_796_500_000_001, 2)]);
+        assert!(deck.notes[1].cards[1].reviews.is_empty());
+        assert_eq!(deck.notes[2].cards[1].reviews, [(1_796_550_000_000, 3)]);
     }
 
     #[test]
