@@ -26,6 +26,7 @@ import {
   exportPalaceBackup,
   importPalaceBackup,
 } from "../infrastructure/palaceBackup";
+import { exportAnkiDeck } from "../infrastructure/ankiDeck";
 import {
   DEFAULT_IDLE_DELAY_MS,
   areTipsDisabled,
@@ -209,6 +210,19 @@ export function SettingsPage() {
       setDataMessage(
         `Backup failed: ${error instanceof Error ? error.message : String(error)}`,
       );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const runAnkiExport = async () => {
+    setBusy(true);
+    setDataMessage(null);
+    try {
+      const notes = await exportAnkiDeck();
+      setDataMessage(`Anki deck downloaded: ${notes} notes. Open it in Anki with File → Import.`);
+    } catch (error) {
+      setDataMessage(`Anki export failed: ${error instanceof Error ? error.message : String(error)}`);
     } finally {
       setBusy(false);
     }
@@ -466,7 +480,7 @@ export function SettingsPage() {
         <Section
           icon={Database}
           title="Data"
-          blurb="Backup every palace and after-action review to one JSON file, or restore from one."
+          blurb="Backup every palace and after-action review to one JSON file, or restore from one. Or take every reviewed route to Anki, with its schedule."
         >
           <div className="flex flex-wrap items-center gap-2">
             <Button
@@ -486,6 +500,17 @@ export function SettingsPage() {
             >
               Restore from backup
             </Button>
+            {IS_TAURI_RUNTIME ? (
+              <Button
+                size="sm"
+                variant="outline"
+                type="button"
+                disabled={busy || palaces.length === 0}
+                onClick={() => void runAnkiExport()}
+              >
+                Export as Anki deck
+              </Button>
+            ) : null}
             <input
               ref={fileRef}
               type="file"
