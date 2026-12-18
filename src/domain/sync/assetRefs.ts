@@ -47,7 +47,10 @@ export function localPathOf(value: string): string | null {
   // Slice off the origin only, keeping the leading slash — the remainder is the absolute
   // path, and dropping that slash turns it into a relative one that resolves nowhere.
   for (const origin of ["asset://localhost", "http://asset.localhost", "https://asset.localhost"]) {
-    if (value.startsWith(`${origin}/`)) return safeDecode(value.slice(origin.length));
+    if (!value.startsWith(`${origin}/`)) continue;
+    const path = safeDecode(value.slice(origin.length));
+    // On Windows the whole path is one encoded segment, so "/C:\..." loses its slash.
+    return /^\/[a-zA-Z]:[\\/]/.test(path) ? path.slice(1) : path;
   }
   // Anything else on the network is already portable and none of our business.
   if (/^https?:\/\//.test(value)) return null;
