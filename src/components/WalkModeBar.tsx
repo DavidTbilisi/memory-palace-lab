@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { ChoiceButtons, ChoiceResult, useMultipleChoice } from "./MultipleChoice";
+import { CueMedia } from "./CueMedia";
 import { NoteSoundButton } from "./NoteSounds";
 import { MathText } from "./MathText";
 import { TYPED_ANSWER_FIELD, TypedAnswerResult } from "./TypedAnswerResult";
@@ -519,6 +520,10 @@ export function WalkModeBar({ onHoverHintChange }: Props) {
             </div>
 
             <div className="flex min-w-0 items-start gap-2 overflow-hidden">
+              {/* Asked with the label: with the answer when the card asks the other way round. */}
+              {walkSlot === "reverse" && hiding ? null : (
+                <CueMedia compact key={`cue:${walkStepEnteredAt}`} html={currentLocus?.cueMedia} />
+              )}
               <div className="min-w-0 flex-1">
                 <div id="walk-cue" title={cueText} className="truncate text-sm font-semibold text-violet-100">
                   <MathText text={cueText || "No cue"} />
