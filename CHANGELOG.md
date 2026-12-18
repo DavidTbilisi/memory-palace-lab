@@ -1,5 +1,29 @@
 # Changelog
 
+## v0.34.0 — 2026-12-18
+
+### Bring your Anki history, and take your decks back to Anki
+
+- **An Anki deck file now brings each card's review history.** Old reviews show up in Insights, dated when they happened. The palace is saved as soon as the import brings history.
+- **Settings → Data → Export as Anki deck** saves every reviewed route as an `.apkg` file that Anki can open. Each card keeps its schedule and stays suspended if it was. Pictures and sounds go with it. Review history and NEDF or timeline cards are not exported.
+- **Pictures and sounds on the question side of an Anki card are now asked with the question,** on the desktop walk and in the phone's Recall. On a reverse card they show with the answer.
+
+### Formulas and daily limits
+
+- **Formulas on cards are rendered.** Anki's `\( … \)` and `\[ … \]` marks show as math on the phone's Recall, the desktop walk and the card browser. A formula that can't be read shows as written.
+- **Set daily limits for a single deck.** On the Review page, the gauge button on a deck's row sets its new and review cards a day. A parent deck's limit covers its subdecks. The phone applies these limits, but they can only be set on the desktop, and they don't sync.
+
+### Phone
+
+- **Palaces fold into their groups,** so a deck is easier to find.
+- **Recall has a deck picker,** and a group's deck can be started straight from Palaces.
+- **The Add tab has a search box** to find a route by typing.
+
+### Fixes
+
+- **Pictures added on Windows now reach your other devices.** Update the Windows app and sync once to upload the pictures it held back.
+- **Multiple choice no longer shows the question as one of the answers.** When a stop is named after its own word, the buttons show the meanings instead.
+
 ## v0.33.0 — 2026-12-06
 
 ### Multiple choice, a lighter review
