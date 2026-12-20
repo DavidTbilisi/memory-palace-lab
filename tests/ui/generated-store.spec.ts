@@ -126,8 +126,15 @@ test("a table of support images grows one number at a time, and rewriting a numb
   await editSelectedNode(page, { title: "Sodium" });
   await expect(panel.getByTestId("store-fill")).toHaveText("1 of 100 numbers · 1 of 9 cells filled");
 
+  // Reopened, the dialog is blank from its first frame: a late reset would wipe what is typed into it.
+  const firstValue = await panel.getByRole("button", { name: "Add number" }).evaluate(async (button: HTMLButtonElement) => {
+    button.click();
+    await Promise.resolve();
+    return document.querySelector<HTMLInputElement>('[role="dialog"] input[aria-label="Number"]')?.value;
+  });
+  expect(firstValue).toBe("");
+
   // Editing the number loads what it holds, and asks before touching the filled cell.
-  await panel.getByRole("button", { name: "Add number" }).click();
   await dialog.getByLabel("Number", { exact: true }).fill("47");
   await expect(dialog.getByLabel("Number image")).toHaveValue("hedgehog");
   await expect(dialog.getByLabel("Cell 47.3")).toHaveValue("Sodium");

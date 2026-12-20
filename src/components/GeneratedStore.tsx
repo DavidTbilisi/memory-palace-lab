@@ -156,7 +156,7 @@ function TablePanel() {
       <p className="text-[10px] leading-4 text-zinc-500">
         Type a number the table already holds to edit it. Cells are found by address, such as 47.3.
       </p>
-      <AddNumberDialog open={adding} onClose={() => setAdding(false)} />
+      {adding ? <AddNumberDialog onClose={() => setAdding(false)} /> : null}
     </section>
   );
 }

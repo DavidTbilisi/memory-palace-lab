@@ -18,9 +18,10 @@ function toDraft(input: NumberClusterInput | null): Draft {
 
 /**
  * One number of the table of support images: its image, three images that come to mind one from
- * the next, and three parts of each. The nine parts become cells N.1 to N.9.
+ * the next, and three parts of each. The nine parts become cells N.1 to N.9. Mount it only while
+ * it is open, so it always starts blank.
  */
-export function AddNumberDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function AddNumberDialog({ onClose }: { onClose: () => void }) {
   const editorRef = usePalaceStore((s) => s.editorRef);
   const setFocusNodeId = usePalaceStore((s) => s.setFocusNodeId);
   const [numberText, setNumberText] = useState("");
@@ -32,7 +33,7 @@ export function AddNumberDialog({ open, onClose }: { open: boolean; onClose: () 
 
   // Typing a number the table already holds loads what it says, so the dialog edits it.
   useEffect(() => {
-    if (!open || number === null || !editorRef) {
+    if (number === null || !editorRef) {
       setExisting(false);
       return;
     }
@@ -40,16 +41,7 @@ export function AddNumberDialog({ open, onClose }: { open: boolean; onClose: () 
     setExisting(cluster !== null);
     setDraft(toDraft(cluster));
     setConfirming(0);
-  }, [open, number, editorRef]);
-
-  useEffect(() => {
-    if (!open) return;
-    setNumberText("");
-    setDraft(EMPTY);
-    setConfirming(0);
-  }, [open]);
-
-  if (!open) return null;
+  }, [number, editorRef]);
 
   const input = (): NumberClusterInput | null =>
     number === null
