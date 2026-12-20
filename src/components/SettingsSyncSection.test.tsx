@@ -41,6 +41,12 @@ function fakeGoogle(configured = true) {
   });
 }
 
+// The real 600,000 rounds can outlast waitFor on a busy machine; vaultCrypto.test.ts covers them.
+const deriveKey = crypto.subtle.deriveKey.bind(crypto.subtle);
+vi.spyOn(crypto.subtle, "deriveKey").mockImplementation((algorithm, ...rest) =>
+  deriveKey({ ...(algorithm as Pbkdf2Params), iterations: 1 }, ...rest),
+);
+
 let remote: MemoryVaultRemote;
 
 describe("SettingsSyncSection", () => {
