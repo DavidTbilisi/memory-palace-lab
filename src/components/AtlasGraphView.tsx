@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Maximize } from "lucide-react";
+import { startReviewAt } from "../app/reviewNavigation";
 import type { Palace } from "../domain/entities/types";
 import { splitAtlasPath } from "../domain/services/atlasHierarchy";
 import {
@@ -17,8 +18,10 @@ import {
   type Camera,
   type Vec3,
 } from "../domain/services/atlasNetwork";
+import { buildMemoryStrengthDashboard, formatDashboardUrgency, urgencyFromScore } from "../domain/services/memoryStrengthService";
 import { getPalaceRepository } from "../infrastructure/palaceRepositoryProvider";
 import { usePalaceStore } from "../store/palaceStore";
+import { useDueQueue } from "./hooks/useDueQueue";
 import { Button } from "./ui/button";
 
 type Props = {
@@ -57,6 +60,8 @@ function nodeColor(atlasPath: string): string {
   return "#0ea5e9"; // sky-500
 }
 
+const isWeak = (strength: number) => ["weak", "critical"].includes(urgencyFromScore(strength));
+
 const shorten = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 
 /** Right/down/forward per key, by position on the keyboard so every layout works. */
@@ -92,6 +97,15 @@ const showAll = (nodes: AtlasNetworkNode[], view: { w: number; h: number }) =>
 export function AtlasGraphView({ dimensions, palaces, currentPalaceId, onOpenPalace }: Props) {
   const flat = dimensions === 2;
   const currentNodes = usePalaceStore((s) => s.nodes);
+  const analyticsEvents = usePalaceStore((s) => s.analyticsEvents);
+  const { queue, snapshots } = useDueQueue();
+  /** Recall strength per palace, 0 to 100. A palace with no rating yet has none: it is unknown, not weak. */
+  const strengths = useMemo(() => {
+    const { palaceHealth } = buildMemoryStrengthDashboard({ snapshots, analyticsEvents });
+    return new Map(
+      palaceHealth.flatMap((p) => (p.healthScore !== null && p.reviewCount > 0 ? [[p.palaceId, p.healthScore]] : [])),
+    );
+  }, [snapshots, analyticsEvents]);
   const [network, setNetwork] = useState<AtlasNetwork | null>(null);
   const [selectedId, setSelectedId] = useState("");
   const [camera, setCameraState] = useState<Camera>({ x: 0, y: 0, z: -FOCAL, yaw: 0, pitch: 0 });
@@ -341,6 +355,13 @@ export function AtlasGraphView({ dimensions, palaces, currentPalaceId, onOpenPal
   }, [network, camera, view]);
 
   const selected = network?.nodes.find((n) => n.id === selectedId);
+  const selectedStrength = strengths.get(selectedId);
+  // The queue runs most overdue first.
+  const nextDue = queue.items.find((item) => item.palaceId === selectedId);
+  const legend = [
+    queue.items.length > 0 && "Glowing: reviews due",
+    [...strengths.values()].some(isWeak) && "Faded: weak recall",
+  ].filter(Boolean);
   const options = useMemo(
     () => [...(network?.nodes ?? [])].sort((a, b) => a.label.localeCompare(b.label)),
     [network],
@@ -375,6 +396,10 @@ export function AtlasGraphView({ dimensions, palaces, currentPalaceId, onOpenPal
             <marker id="atlas-arrow" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
               <polygon points="0 0, 8 3, 0 6" fill="#a1a1aa" />
             </marker>
+            <radialGradient id="atlas-due">
+              <stop offset="45%" stopColor="#fbbf24" stopOpacity={0.6} />
+              <stop offset="100%" stopColor="#fbbf24" stopOpacity={0} />
+            </radialGradient>
           </defs>
           {scene.lines.map(({ edge, ...line }) => (
             <line
@@ -391,8 +416,10 @@ export function AtlasGraphView({ dimensions, palaces, currentPalaceId, onOpenPal
               key={node.id}
               node={node}
               transform={`translate(${spot.x},${spot.y}) scale(${spot.scale})`}
-              // Distance fades nodes in 3D, down to a level where they can still be seen.
-              opacity={flat ? 1 : Math.min(1, Math.max(0.35, spot.scale * 1.6))}
+              // Distance fades nodes in 3D, down to a level where they can still be seen; less when reviews wait there.
+              opacity={flat ? 1 : Math.min(1, Math.max(queue.countByPalace.has(node.id) ? 0.75 : 0.35, spot.scale * 1.6))}
+              due={queue.countByPalace.get(node.id) ?? 0}
+              weak={isWeak(strengths.get(node.id) ?? 100)}
               labelScale={Math.max(1, 0.85 / spot.scale)}
               legible={spot.scale > 0.25}
               current={node.id === currentPalaceId}
@@ -440,15 +467,24 @@ export function AtlasGraphView({ dimensions, palaces, currentPalaceId, onOpenPal
                     {selected.atlasPath && `${selected.atlasPath} · `}
                     {selected.count} {selected.kind === "place" ? "palace" : "node"}
                     {selected.count === 1 ? "" : "s"}
+                    {nextDue && ` · ${queue.countByPalace.get(selectedId)} due`}
+                    {selectedStrength !== undefined &&
+                      ` · strength ${selectedStrength} (${formatDashboardUrgency(urgencyFromScore(selectedStrength)).toLowerCase()})`}
                   </p>
                 </div>
+                {nextDue && (
+                  <Button size="sm" onClick={() => void startReviewAt(nextDue)}>
+                    Review now
+                  </Button>
+                )}
                 {selected.kind !== "place" && (
-                  <Button size="sm" onClick={() => onOpenPalace(selected.id)}>
+                  <Button size="sm" variant={nextDue ? "secondary" : "default"} onClick={() => onOpenPalace(selected.id)}>
                     {selected.kind === "store" ? "Open store" : "Open palace"}
                   </Button>
                 )}
               </div>
             )}
+            {legend.length > 0 && <p className="text-xs text-zinc-400">{legend.join(" · ")}</p>}
             <p id="atlas-network-hint" className="text-xs text-zinc-500">
               {hint}
             </p>
@@ -466,12 +502,26 @@ type NetworkNodeProps = {
   labelScale: number;
   /** Whether a palace's name is big enough on screen to read. */
   legible: boolean;
+  /** Stops waiting for review. */
+  due: number;
+  weak: boolean;
   current: boolean;
   selected: boolean;
   onChoose: () => void;
 };
 
-function NetworkNode({ node, transform, opacity, labelScale, legible, current, selected, onChoose }: NetworkNodeProps) {
+function NetworkNode({
+  node,
+  transform,
+  opacity,
+  labelScale,
+  legible,
+  due,
+  weak,
+  current,
+  selected,
+  onChoose,
+}: NetworkNodeProps) {
   const r = nodeRadius(node);
   const color = nodeColor(node.atlasPath);
   const square = node.kind === "store";
@@ -484,23 +534,24 @@ function NetworkNode({ node, transform, opacity, labelScale, legible, current, s
       transform={transform}
       opacity={opacity}
       role="button"
-      aria-label={`Choose ${node.kind} ${node.label}`}
+      aria-label={`Choose ${node.kind} ${node.label}${due ? `, ${due} due` : ""}${weak ? ", weak recall" : ""}`}
       className="cursor-pointer select-none"
       onClick={onChoose}
     >
       <title>{node.atlasPath && node.kind !== "place" ? `${node.label} (${node.atlasPath})` : node.label}</title>
+      {due > 0 && <circle data-testid="atlas-due" r={r * 2} fill="url(#atlas-due)" pointerEvents="none" />}
       {/* An opaque base, so lines and nodes behind do not show through. */}
       {square ? (
         <>
           <rect x={-r} y={-r} width={r * 2} height={r * 2} rx={6} fill="#0f0f12" />
           {ring && <rect x={-r - 5} y={-r - 5} width={(r + 5) * 2} height={(r + 5) * 2} rx={8} fill="none" stroke={ring} strokeWidth={2} />}
-          <rect data-testid="atlas-store" x={-r} y={-r} width={r * 2} height={r * 2} rx={6} fill={color} fillOpacity={0.18} stroke={color} strokeWidth={1.5} strokeDasharray="4 2" />
+          <rect data-testid="atlas-store" x={-r} y={-r} width={r * 2} height={r * 2} rx={6} fill={color} fillOpacity={weak ? 0.04 : 0.18} stroke={color} strokeOpacity={weak ? 0.35 : 1} strokeWidth={1.5} strokeDasharray="4 2" />
         </>
       ) : (
         <>
           <circle r={r} fill="#0f0f12" />
           {ring && <circle r={r + 5} fill="none" stroke={ring} strokeWidth={2} />}
-          <circle r={r} fill={color} fillOpacity={node.kind === "place" ? 0.75 : 0.18} stroke={color} strokeWidth={1.5} />
+          <circle r={r} fill={color} fillOpacity={node.kind === "place" ? 0.75 : weak ? 0.04 : 0.18} stroke={color} strokeOpacity={weak ? 0.35 : 1} strokeWidth={1.5} />
         </>
       )}
       {node.kind === "place" ? (
@@ -510,13 +561,21 @@ function NetworkNode({ node, transform, opacity, labelScale, legible, current, s
         </text>
       ) : legible && (
         <>
-          <text {...text} fontSize={11 * nameScale} fill="#e4e4e7" fontWeight={current ? 700 : 400}>
+          <text {...text} fontSize={11 * nameScale} fill={weak ? "#a1a1aa" : "#e4e4e7"} fontWeight={current ? 700 : 400}>
             {shorten(node.label, 12)}
           </text>
           {node.count > 0 && (
             <text {...text} y={14 * nameScale} fontSize={8 * nameScale} fill={color}>
               {node.count}
             </text>
+          )}
+          {due > 0 && (
+            <g transform={`translate(${r * 0.75},${-r * 0.75}) scale(${nameScale})`} pointerEvents="none">
+              <circle r={9} fill="#fbbf24" />
+              <text {...text} fontSize={9} fontWeight={700} fill="#18181b">
+                {due > 99 ? "99+" : due}
+              </text>
+            </g>
           )}
         </>
       )}
