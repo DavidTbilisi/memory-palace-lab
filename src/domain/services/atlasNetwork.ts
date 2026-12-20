@@ -234,6 +234,11 @@ export function moveCamera(camera: Camera, { x, y, z }: Vec3): Camera {
   };
 }
 
+/** How far to back out halfway to a camera-space point, so a flight sideways shows what it crosses. */
+export function backOut({ x, y, z }: Vec3): number {
+  return Math.max(0, Math.hypot(x, y) - z) / 2;
+}
+
 export type ScreenPoint = { x: number; y: number; scale: number };
 
 /** Where a camera-space point lands, measured from the middle of the view; null behind the camera. */

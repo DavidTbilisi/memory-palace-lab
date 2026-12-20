@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { AtlasGraphView } from "./AtlasGraphView";
+import { useReviewFlight } from "./AtlasReviewFlight";
 import { ChevronDown, ChevronRight, MapPin } from "lucide-react";
 import { usePalaceStore } from "../store/palaceStore";
 import { splitAtlasPath } from "../domain/services/atlasHierarchy";
@@ -22,6 +23,8 @@ export function AtlasEditorPage({ onOpenPalace }: Props) {
   const currentPalace = usePalaceStore((s) => s.currentPalace);
   const [expandedPaths, setExpandedPaths] = useState<Set<string>>(new Set());
   const [viewMode, setViewMode] = useState<"outline" | "2d" | "3d">("3d");
+  // Kept here, so switching between 2D and 3D does not end it.
+  const flight = useReviewFlight();
 
   const atlasTree = useMemo(() => {
     const nodeMap = new Map<string, AtlasNode>();
@@ -211,6 +214,7 @@ export function AtlasEditorPage({ onOpenPalace }: Props) {
             palaces={palaces}
             currentPalaceId={currentPalace?.id ?? null}
             onOpenPalace={onOpenPalace}
+            flight={flight}
           />
         </div>
       )}

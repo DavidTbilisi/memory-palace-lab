@@ -8,7 +8,8 @@ import { captureToInbox } from "./inboxCapture";
 import { LiteApp } from "./LiteApp";
 import { LiteNotes } from "./LiteNotes";
 import { LitePalaceView } from "./LitePalaceView";
-import { cardFor, LiteRecall } from "./LiteRecall";
+import { cardFor } from "../components/recallCard";
+import { LiteRecall } from "./LiteRecall";
 
 // The picture needs a real canvas; the stop list under it is what is tested here.
 vi.mock("../canvas/MemoryPalaceCanvas", () => ({ MemoryPalaceCanvas: () => null }));
