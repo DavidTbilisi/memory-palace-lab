@@ -62,7 +62,7 @@ import {
   uniqueRouteName,
 } from "../domain/services/routeBuilder";
 import { defaultLocusSchedule, newCardSchedule, reviewStateOf } from "../domain/services/spacedRepetition";
-import type { DeckLimits, ReviewLimits } from "../domain/services/dueQueue";
+import type { DeckLimits, GlobalDueItem, ReviewLimits } from "../domain/services/dueQueue";
 import {
   normalizeNedf,
   cardNodeOf,
@@ -480,6 +480,17 @@ export type PalaceStore = {
     targets: { palaceId: string; locusIds?: string[] }[],
     hold: Pick<Locus, "suspended" | "buriedUntil">,
   ) => Promise<void>;
+  /**
+   * Rates one due card in any palace, without opening it or starting a walk. Gives the stop
+   * before and after, to undo with; null when it could not be saved.
+   */
+  rateDueStop: (
+    item: GlobalDueItem,
+    rating: RecallRating,
+    visit: { sessionId: string; timeToRevealMs: number; timeFromRevealToRatingMs: number },
+  ) => Promise<{ before: Locus; after: Locus } | null>;
+  /** Takes back a `rateDueStop`; false when it could not be saved. */
+  undoDueRating: (item: GlobalDueItem, before: Locus, rating: RecallRating, sessionId: string) => Promise<boolean>;
   dismissWalkSummary: () => void;
   revealWalkAnswer: () => void;
   rateWalkRecall: (rating: RecallRating) => void;
@@ -767,12 +778,14 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
    * Change stops in any palace: the listed stops, or every stop of a palace given without
    * `locusIds`. The open palace takes it like a recall rating (in memory, then a draft);
    * others are rewritten on disk, and in their saved draft if they have one.
+   * False when a palace could not be saved; the learner has been told.
    */
   const editStops = async (
     targets: { palaceId: string; locusIds?: string[] }[],
     change: (locus: Locus) => Locus,
     failure: string,
-  ) => {
+  ): Promise<boolean> => {
+    let saved = true;
     // null: every stop of the palace.
     const idsByPalace = new Map<string, Set<string> | null>();
     for (const { palaceId, locusIds } of targets) {
@@ -802,6 +815,7 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
         await repo.savePalace({ ...snap, loci: apply(snap.loci, ids) });
       } catch (error) {
         reportError(failure, error);
+        saved = false;
         continue;
       }
       const draft = loadPalaceDraft(palaceId);
@@ -812,6 +826,7 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
         );
       }
     }
+    return saved;
   };
 
   const resolveNodeTitleForAnalytics = (nodeId: string | null) => {
@@ -2475,6 +2490,62 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
 
     async holdStops(targets, hold) {
       await editStops(targets, (locus) => ({ ...locus, ...hold }), "Changing the stop failed");
+    },
+
+    async rateDueStop({ palaceId, routeId, routeName, nodeId, nodeTitle, locusId, slot }, rating, { sessionId, ...timing }) {
+      const ratedAt = new Date().toISOString();
+      const fsrs = loadFsrs();
+      let rated: { before: Locus; after: Locus } | null = null;
+      const saved = await editStops(
+        [{ palaceId, locusIds: [locusId] }],
+        (before) => {
+          const after = rateStopCard(before, slot, rating, ratedAt, fsrs);
+          rated ??= { before, after };
+          return after;
+        },
+        "Saving the rating failed",
+      );
+      if (!saved || !rated) return null;
+      void recordAnalytics({
+        eventType: "walk_recall_rated",
+        eventGroup: "review",
+        sessionId,
+        palaceId,
+        routeId,
+        nodeId,
+        payload: {
+          rating,
+          ratingValue: RECALL_RATING_VALUES[rating],
+          ratedAt,
+          locusId,
+          routeName,
+          nodeTitle,
+          slot,
+          ...timing,
+          energy: currentEnergy(get().walkEnergy, ratedAt),
+        },
+      });
+      return rated;
+    },
+
+    async undoDueRating({ palaceId, routeId, routeName, nodeId, locusId, slot }, before, rating, sessionId) {
+      const saved = await editStops(
+        [{ palaceId, locusIds: [locusId] }],
+        // Only the schedule goes back: a label or view edited since the rating is kept.
+        (locus) => ({ ...locus, ...reviewStateOf(before) }),
+        "Taking the rating back failed",
+      );
+      if (!saved) return false;
+      void recordAnalytics({
+        eventType: "walk_rating_undone",
+        eventGroup: "review",
+        sessionId,
+        palaceId,
+        routeId,
+        nodeId,
+        payload: { rating, locusId, routeName, slot },
+      });
+      return true;
     },
 
     dismissWalkSummary() {

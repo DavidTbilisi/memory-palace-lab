@@ -149,3 +149,27 @@ test("a palace shows its memory nodes up close, and one can be chosen and opened
   await page.getByRole("button", { name: "Open node" }).click();
   await expect(page.locator("#mp-title")).toHaveValue("Paris");
 });
+
+test("the review flight visits each due card, hides it until Reveal, and saves the ratings", async ({ page }) => {
+  await openAtlasWithCards(page);
+  await page.getByRole("button", { name: "Fly my reviews (2)" }).click();
+  const flight = page.getByRole("region", { name: "Review flight" });
+  const asked = page.locator("[data-testid=atlas-cover][data-asked]");
+  for (const [cue, answer] of [
+    ["Capital of Georgia", "Tbilisi"],
+    ["Capital of France", "Paris"],
+  ] as const) {
+    await expect(page.getByTestId("flight-cue")).toHaveText(cue);
+    // The camera arrives in front of the covered node, and nothing on the map names it.
+    await expect.poll(async () => Math.round((await asked.locator("rect").boundingBox())?.width ?? 0)).toBeGreaterThan(200);
+    await expect(page.getByTestId("atlas-inside")).not.toContainText(answer);
+    await page.keyboard.press("Space");
+    await expect(page.getByTestId("flight-answer")).toContainText(answer);
+    await expect(page.getByRole("button", { name: `Choose node ${answer}` })).toBeVisible();
+    await page.keyboard.press("4");
+  }
+  await expect(flight).toContainText("Done: 2 cards reviewed");
+  await flight.getByRole("button", { name: "Close" }).click();
+  await expect(page.getByTestId("atlas-due")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Fly my reviews/ })).toHaveCount(0);
+});

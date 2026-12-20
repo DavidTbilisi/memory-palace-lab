@@ -2,9 +2,10 @@
  * Review-page controls on the store: setting when stops come up next (in the
  * open palace or any other) and switching review decks off.
  */
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Locus } from "../domain/entities/types";
 import { loadPalaceDraft, savePalaceDraft } from "../infrastructure/draft/palaceDraftStore";
+import { buildDueQueue } from "../domain/services/dueQueue";
 import { getPalaceRepository } from "../infrastructure/palaceRepositoryProvider";
 import { usePalaceStore } from "./palaceStore";
 import { loadPausedDecks } from "./palaceStoreHelpers";
@@ -46,6 +47,41 @@ describe("palaceStore review decks", () => {
 
   afterEach(() => {
     window.localStorage.clear();
+  });
+
+  it("rates a due card of a closed palace on disk and in its draft, logs it, and takes it back", async () => {
+    const closed = await seedPalace("Closed");
+    const snap = (await getPalaceRepository().loadPalace(closed))!;
+    savePalaceDraft(snap);
+    const item = buildDueQueue([snap]).items.find(({ locusId }) => locusId === `${closed}-a`)!;
+    await seedPalace("Open");
+    const visit = { sessionId: "flight", timeToRevealMs: 900, timeFromRevealToRatingMs: 100 };
+
+    const rated = (await store().rateDueStop(item, "good", visit))!;
+    const loci = await diskLoci(closed);
+    expect(Date.parse(loci[0]!.nextReviewAt!)).toBeGreaterThan(Date.now());
+    expect(loci[1]!.nextReviewAt).toBe(OLD);
+    expect(loadPalaceDraft(closed)!.snapshot.loci[0]!.nextReviewAt).toBe(loci[0]!.nextReviewAt);
+    const logged = () => store().analyticsEvents.filter((event) => event.sessionId === "flight");
+    await vi.waitFor(() => expect(logged().map((event) => event.eventType)).toEqual(["walk_recall_rated"]));
+    expect(logged()[0]).toMatchObject({ palaceId: closed, nodeId: "n-a" });
+    expect(JSON.parse(logged()[0]!.payloadJson)).toMatchObject({ rating: "good", locusId: item.locusId, timeToRevealMs: 900 });
+
+    expect(await store().undoDueRating(item, rated.before, "good", "flight")).toBe(true);
+    expect((await diskLoci(closed))[0]!.nextReviewAt).toBe(OLD);
+    expect(loadPalaceDraft(closed)!.snapshot.loci[0]!.nextReviewAt).toBe(OLD);
+  });
+
+  it("says so when a rating could not be saved, instead of moving on", async () => {
+    const closed = await seedPalace("Closed");
+    const item = buildDueQueue([(await getPalaceRepository().loadPalace(closed))!]).items[0]!;
+    await seedPalace("Open");
+    const save = vi.spyOn(getPalaceRepository(), "savePalace").mockRejectedValueOnce(new Error("disk full"));
+    const visit = { sessionId: "failed-flight", timeToRevealMs: 0, timeFromRevealToRatingMs: 0 };
+    expect(await store().rateDueStop(item, "good", visit)).toBeNull();
+    save.mockRestore();
+    expect(store().lastError?.message).toContain("disk full");
+    expect(store().analyticsEvents.some((event) => event.sessionId === "failed-flight")).toBe(false);
   });
 
   it("sets the listed stops of a closed palace on disk and in its draft", async () => {

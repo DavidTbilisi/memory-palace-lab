@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { AtlasEditorPage } from "./AtlasEditorPage";
 import { startReviewAt } from "../app/reviewNavigation";
@@ -12,7 +12,7 @@ vi.mock("../store/palaceStore");
 vi.mock("../app/reviewNavigation");
 
 const review = vi.hoisted(() => ({ snapshots: [] as unknown[], queue: {} as unknown }));
-vi.mock("./hooks/useDueQueue", () => ({ useDueQueue: () => review }));
+vi.mock("./hooks/useDueQueue", () => ({ useDueQueue: () => review, invalidateDueQueueCache: () => {} }));
 
 /** A palace with one stop per review time, all on one route. */
 function reviewed(id: string, nextReviewAts: string[]) {
@@ -51,12 +51,14 @@ function renderOutline() {
 }
 
 describe("AtlasEditorPage - Atlas Hierarchy Editor (#12)", () => {
+  let state: object;
+
   beforeEach(() => {
     vi.clearAllMocks();
     window.localStorage.clear();
     setReview([]);
     // One object for every call: the network reloads when the palaces change.
-    const state = {
+    state = {
       palaces: [
         { id: "p1", name: "Memory Master", atlasPath: "Earth/Europe/Spain" },
         { id: "p2", name: "Learning Palace", atlasPath: "Earth/Europe" },
@@ -166,6 +168,78 @@ describe("AtlasEditorPage - Atlas Hierarchy Editor (#12)", () => {
       expect(links("[data-chosen]").map((line) => line.getAttribute("data-atlas-link"))).toEqual(["cast", "confusion"]);
       expect(screen.getByRole("button", { name: "Choose node Node a, linked" })).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Choose node Node c, mixed up" })).toBeInTheDocument();
+    } finally {
+      load.mockRestore();
+      vi.stubGlobal("matchMedia", undefined);
+    }
+  });
+
+  it("flies through the due reviews a palace at a time, hiding each node until Reveal", async () => {
+    const rateDueStop = vi.fn(async (item: { locusId: string }, rating: string) => ({
+      before: { id: item.locusId },
+      // Again leaves the card on a learning step.
+      after: rating === "again" ? { id: item.locusId, step: 0, nextReviewAt: "2999-01-01T00:00:00.000Z" } : { id: item.locusId },
+    }));
+    const undoDueRating = vi.fn(async () => true);
+    vi.mocked(usePalaceStore).mockImplementation((selector) => selector({ ...state, rateDueStop, undoDueRating } as unknown as PalaceStore));
+    const due = (day: number) => `2026-02-0${day}T00:00:00.000Z`;
+    const withNodes = (id: string, days: number[]) => {
+      const snapshot = reviewed(id, days.map(due));
+      return { ...snapshot, nodes: days.map((_, i) => ({ id: `${id}-node${i}`, objectId: `${id}-o${i}`, title: `Secret ${id} ${i}`, content: "" })) } as unknown as DueQueueSnapshot;
+    };
+    // By date alone the flight would go p2, p3, p2.
+    const snapshots = [withNodes("p2", [1, 3]), withNodes("p3", [2])];
+    setReview(snapshots);
+    const load = vi.spyOn(getPalaceRepository(), "loadPalace").mockImplementation(
+      async (id) => {
+        const nodes = snapshots.find(({ palace }) => palace.id === id)?.nodes;
+        return (nodes
+          ? {
+              nodes,
+              canvasObjects: nodes.map((n, i) => ({ id: n.objectId, x: i * 300, y: 0, width: 180, height: 100 })),
+              edges: nodes[1] ? [{ id: "e", sourceNodeId: nodes[0]!.id, targetNodeId: nodes[1].id }] : [],
+            }
+          : null) as never;
+      },
+    );
+    vi.stubGlobal("matchMedia", () => ({ matches: true })); // reduced motion: arrive at once
+    try {
+      const { container } = render(<AtlasEditorPage onOpenPalace={vi.fn()} />);
+      fireEvent.click(await screen.findByRole("button", { name: "Fly my reviews (3)" }));
+      const flight = screen.getByRole("region", { name: "Review flight" });
+      expect(flight).toHaveTextContent("1 of 3 · p2");
+      expect(screen.getAllByTestId("atlas-cover").map((cover) => cover.getAttribute("data-asked"))).toEqual(["true", null]);
+      expect(container.innerHTML).not.toContain("Secret");
+      expect(container.querySelector("[data-atlas-link]")).toBeNull();
+      fireEvent.keyDown(window, { key: "3" }); // no rating before the answer is seen
+      expect(rateDueStop).not.toHaveBeenCalled();
+
+      fireEvent.keyDown(window, { key: " " });
+      expect(screen.getByTestId("flight-answer")).toHaveTextContent("Secret p2 0");
+      expect(screen.getByRole("button", { name: "Choose node Secret p2 0" })).toBeInTheDocument();
+      expect(container.innerHTML).not.toContain("Secret p2 1");
+      fireEvent.keyDown(window, { key: "1" });
+      fireEvent.keyDown(window, { key: "1" }); // a double press rates once
+      await waitFor(() => expect(flight).toHaveTextContent("2 of 4 · p2"));
+      expect(rateDueStop).toHaveBeenCalledTimes(1);
+
+      // Switching the view keeps the flight; undo goes back to the rated card.
+      fireEvent.click(screen.getByRole("button", { name: "2D" }));
+      expect(await screen.findByRole("region", { name: "Review flight" })).toHaveTextContent("2 of 4 · p2");
+      fireEvent.keyDown(window, { key: "u" });
+      await waitFor(() => expect(screen.getByRole("region", { name: "Review flight" })).toHaveTextContent("1 of 3 · p2"));
+      fireEvent.keyDown(window, { key: "1" });
+      for (const place of ["2 of 4 · p2", "3 of 4 · p3", "4 of 4 · p2"]) {
+        await waitFor(() => expect(screen.getByRole("region", { name: "Review flight" })).toHaveTextContent(place));
+        // The last is the missed card, asked again: its node is hidden again too.
+        expect(screen.getByTestId("flight-answer")).not.toHaveTextContent("Secret");
+        if (place.startsWith("4")) expect(container.innerHTML).not.toContain("Secret p2 0");
+        fireEvent.keyDown(window, { key: " " });
+        fireEvent.keyDown(window, { key: "3" });
+      }
+      await waitFor(() => expect(screen.getByRole("region", { name: "Review flight" })).toHaveTextContent("Done: 4 cards reviewed"));
+      fireEvent.click(screen.getByRole("button", { name: "Close" }));
+      expect(screen.queryByRole("region", { name: "Review flight" })).not.toBeInTheDocument();
     } finally {
       load.mockRestore();
       vi.stubGlobal("matchMedia", undefined);

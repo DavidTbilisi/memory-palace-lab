@@ -3,22 +3,12 @@ import { ChoiceButtons, ChoiceResult, useMultipleChoice } from "../components/Mu
 import { CueMedia } from "../components/CueMedia";
 import { NoteSounds } from "../components/NoteSounds";
 import { MathText } from "../components/MathText";
+import { cardFor } from "../components/recallCard";
 import { TYPED_ANSWER_FIELD, TypedAnswerResult } from "../components/TypedAnswerResult";
 import type { Locus, PalaceSnapshot, RecallRating } from "../domain/entities/types";
 import { createAnalyticsEvent } from "../domain/services/analyticsService";
-import { clozeCardText, isClozeCard } from "../domain/services/cloze";
-import { confusionNeighbours } from "../domain/services/confusion";
 import { buildDueQueue, heldBackNote, type GlobalDueItem } from "../domain/services/dueQueue";
-import {
-  isSlotFilled,
-  isTimelineCard,
-  nedfCardText,
-  normalizeNedf,
-  rateStopCard,
-  reverseCardText,
-  timelineCardText,
-  type NedfCardText,
-} from "../domain/services/nedf";
+import { rateStopCard } from "../domain/services/nedf";
 import { choicesFor, type Choice } from "../domain/services/multipleChoice";
 import { savedPicturePart } from "../domain/services/picturePart";
 import { groupDueItemsByDeck, isDeckPaused, palacesInDeck, type ReviewDeck } from "../domain/services/reviewDecks";
@@ -36,40 +26,6 @@ const RATINGS: { rating: RecallRating; label: string; tone: string }[] = [
   { rating: "good", label: "Good", tone: "bg-emerald-900/60 text-emerald-100" },
   { rating: "easy", label: "Easy", tone: "bg-sky-900/60 text-sky-100" },
 ];
-
-function textOf(html: string): string {
-  return new DOMParser().parseFromString(html, "text/html").body.textContent?.trim() ?? "";
-}
-
-/** What a due stop asks and answers: the same card text the desktop walk shows, from the saved rows. */
-export function cardFor(item: GlobalDueItem, snap: PalaceSnapshot): NedfCardText {
-  const titleOf = (id: string) => snap.nodes.find((node) => node.id === id)?.title ?? "";
-  const node = snap.nodes.find((candidate) => candidate.id === item.nodeId);
-  const title = node?.title || "Untitled node";
-  const nedf = normalizeNedf(node?.nedf);
-  const timeline =
-    node?.storeRole === "event" && node.address ? { date: node.address, dateImage: null } : null;
-  const neighbour = confusionNeighbours(snap.edges, item.nodeId)
-    .map(titleOf)
-    .filter(Boolean)
-    .sort((a, b) => a.localeCompare(b))[0];
-  const content = textOf(node?.content ?? "");
-  if (isClozeCard(item.slot)) return clozeCardText(item.slot, title, content);
-  if (item.slot === "reverse") return reverseCardText(title, item.locusLabel, content);
-  const card = isTimelineCard(item.slot)
-    ? timeline
-      ? timelineCardText(item.slot, { title, ...timeline })
-      : null
-    : item.slot && isSlotFilled(nedf, item.slot)
-      ? nedfCardText(item.slot, nedf!, title, neighbour)
-      : null;
-  if (card) return card;
-  return {
-    cue: hiddenStopCue(item.locusLabel),
-    prompt: "Recall what is stored here and what it means, then reveal.",
-    answer: [title, content].filter(Boolean).join(" — "),
-  };
-}
 
 /**
  * `heldBack` says what the day's limits left out of `items`, when they left anything.

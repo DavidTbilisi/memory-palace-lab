@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { CanvasObject, MemoryNode, Palace } from "../entities/types";
 import {
   atlasCards,
+  backOut,
   buildAtlasNetwork,
   fitCamera,
   layoutAtlasNetwork,
@@ -115,6 +116,8 @@ describe("camera", () => {
   });
 
   it("hides points behind it and cuts lines that pass it", () => {
+    expect(backOut({ x: 100, y: 0, z: 900 })).toBe(0); // straight ahead: no detour
+    expect(backOut({ x: 900, y: 0, z: 100 })).toBe(400); // across the map, however far
     expect(project({ x: 0, y: 0, z: -5 })).toBeNull();
     expect(projectLine({ x: 0, y: 0, z: -5 }, { x: 0, y: 0, z: -9 })).toBeNull();
     const line = projectLine({ x: 0, y: 0, z: -100 }, { x: 60, y: 0, z: 600 })!;

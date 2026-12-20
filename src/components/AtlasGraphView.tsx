@@ -1,11 +1,12 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Maximize } from "lucide-react";
+import { Maximize, Plane } from "lucide-react";
 import { startReviewAt } from "../app/reviewNavigation";
 import type { MemoryEdge, Palace } from "../domain/entities/types";
 import { splitAtlasPath } from "../domain/services/atlasHierarchy";
 import {
   FOCAL,
   atlasCards,
+  backOut,
   buildAtlasNetwork,
   fitCamera,
   layoutAtlasNetwork,
@@ -27,6 +28,7 @@ import { buildMemoryStrengthDashboard, formatDashboardUrgency, urgencyFromScore 
 import { getPalaceRepository } from "../infrastructure/palaceRepositoryProvider";
 import { usePalaceStore } from "../store/palaceStore";
 import { openOnNode } from "../system/interventions";
+import { ReviewFlightPanel, flightHiddenNodeIds, type ReviewFlight } from "./AtlasReviewFlight";
 import { useDueQueue } from "./hooks/useDueQueue";
 import { Button } from "./ui/button";
 
@@ -36,6 +38,7 @@ type Props = {
   palaces: Palace[];
   currentPalaceId: string | null;
   onOpenPalace: (palaceId: string) => void;
+  flight: ReviewFlight;
 };
 
 const repo = getPalaceRepository();
@@ -118,7 +121,7 @@ function pace(camera: Camera, nodes: AtlasNetworkNode[]): number {
 const showAll = (nodes: AtlasNetworkNode[], view: { w: number; h: number }) =>
   fitCamera(nodes, { w: view.w, h: Math.max(100, view.h - 100) });
 
-export function AtlasGraphView({ dimensions, palaces, currentPalaceId, onOpenPalace }: Props) {
+export function AtlasGraphView({ dimensions, palaces, currentPalaceId, onOpenPalace, flight }: Props) {
   const flat = dimensions === 2;
   const currentNodes = usePalaceStore((s) => s.nodes);
   const analyticsEvents = usePalaceStore((s) => s.analyticsEvents);
@@ -143,7 +146,7 @@ export function AtlasGraphView({ dimensions, palaces, currentPalaceId, onOpenPal
   const nodesRef = useRef<AtlasNetworkNode[]>([]);
   const fittedRef = useRef(false);
   const keysRef = useRef(new Set<string>());
-  const flightRef = useRef<{ from: Camera; to: Camera; start: number } | null>(null);
+  const flightRef = useRef<{ from: Camera; to: Camera; start: number; lift: number } | null>(null);
   const frameRef = useRef(0);
   const pressRef = useRef<{ x: number; y: number; nodeId: string | null; moved: boolean } | null>(null);
 
@@ -166,10 +169,11 @@ export function AtlasGraphView({ dimensions, palaces, currentPalaceId, onOpenPal
       const flight = flightRef.current;
       const keys = keysRef.current;
       if (flight) {
-        const t = Math.min(1, Math.max(0, now - flight.start) / FLIGHT_MS);
+        const t = Math.min(1, Math.max(0, now - flight.start) / (flight.lift ? 2 * FLIGHT_MS : FLIGHT_MS));
         const ease = t * t * (3 - 2 * t);
         const mix = (key: keyof Camera) => flight.from[key] + (flight.to[key] - flight.from[key]) * ease;
-        setCamera({ x: mix("x"), y: mix("y"), z: mix("z"), yaw: mix("yaw"), pitch: mix("pitch") });
+        const on = { x: mix("x"), y: mix("y"), z: mix("z"), yaw: mix("yaw"), pitch: mix("pitch") };
+        setCamera(moveCamera(on, { x: 0, y: 0, z: -flight.lift * Math.sin(Math.PI * ease) }));
         if (t === 1) flightRef.current = null;
       } else if (keys.size > 0) {
         // The farther out the map is zoomed, the faster it pans, so it moves evenly on screen.
@@ -204,14 +208,15 @@ export function AtlasGraphView({ dimensions, palaces, currentPalaceId, onOpenPal
     [],
   );
 
+  /** `lift` is how far to back out halfway, so a flight between palaces shows the map it crosses. */
   const flyTo = useCallback(
-    (to: Camera) => {
+    (to: Camera, lift = 0) => {
       if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
         flightRef.current = null;
         setCamera(to);
         return;
       }
-      flightRef.current = { from: cameraRef.current, to, start: performance.now() };
+      flightRef.current = { from: cameraRef.current, to, start: performance.now(), lift };
       animate();
     },
     [animate, setCamera],
@@ -270,9 +275,9 @@ export function AtlasGraphView({ dimensions, palaces, currentPalaceId, onOpenPal
   }, [network]);
 
   /** Flies to a spot on a node, measured from its middle, and stops `distance` in front of it. */
-  const flyInFrontOf = (node: AtlasNetworkNode, distance: number, spot = { x: 0, y: 0 }) => {
+  const flyInFrontOf = (node: AtlasNetworkNode, distance: number, spot = { x: 0, y: 0 }, lift = 0) => {
     const { yaw, pitch } = cameraRef.current;
-    flyTo(moveCamera({ x: node.x, y: node.y, z: node.z, yaw, pitch }, { ...spot, z: -distance }));
+    flyTo(moveCamera({ x: node.x, y: node.y, z: node.z, yaw, pitch }, { ...spot, z: -distance }), lift);
   };
 
   const choose = (id: string) => {
@@ -293,6 +298,25 @@ export function AtlasGraphView({ dimensions, palaces, currentPalaceId, onOpenPal
     setSelectedCardId(card.id);
     flyInFrontOf(node, Math.max(MAP_NEAREST, (FOCAL * card.w) / CARD_PX), card);
   };
+
+  const { stop, revealed, finished } = flight;
+  const hidden = useMemo(() => flightHiddenNodeIds(flight, snapshots), [flight, snapshots]);
+  // Each stop is flown to once, and again on Reveal, in case the learner looked around meanwhile.
+  const flownRef = useRef("");
+  useEffect(() => {
+    const leg = finished ? "finished" : stop ? `${flight.step}:${revealed}` : "";
+    if (!network || leg === flownRef.current) return;
+    flownRef.current = leg;
+    if (finished) flyTo(showAll(network.nodes, view));
+    const node = stop && network.nodes.find((n) => n.id === stop.palaceId);
+    if (!node) return;
+    const ahead = toCameraSpace(cameraRef.current, node);
+    // Between two cards of one palace the camera stays inside it.
+    const lift = Math.hypot(ahead.x, ahead.y, ahead.z) < nodeRadius(node) * 3 ? 0 : backOut(ahead);
+    const card = insides.get(node.id)?.cards.find(({ id }) => id === stop.nodeId);
+    if (card) flyInFrontOf(node, Math.max(MAP_NEAREST, (FOCAL * card.w) / CARD_PX), card, lift);
+    else goInside(node);
+  });
 
   const onPointerDown = (e: React.PointerEvent) => {
     if (e.button !== 0) return;
@@ -436,7 +460,9 @@ export function AtlasGraphView({ dimensions, palaces, currentPalaceId, onOpenPal
     [network],
   );
   const empty = !network ? "Loading atlas…" : network.nodes.length === 0 ? "No palaces yet. Create one to build your atlas." : null;
-  const hint = flat
+  const hint = flight.active
+    ? "Space reveals · 1 2 3 4 rate · U takes a rating back · Esc ends the flight"
+    : flat
     ? "Drag to move · scroll to zoom · drag a node to place it · zoom into a palace to see inside"
     : "Drag to look around · scroll or W A S D to fly · Q E down and up · fly up to a palace to see inside";
 
@@ -502,6 +528,7 @@ export function AtlasGraphView({ dimensions, palaces, currentPalaceId, onOpenPal
                   current={node.id === currentPalaceId}
                   selected={node.id === selectedId}
                   onChoose={() => {
+                    if (flight.active) return; // the flight decides where to go next
                     if (!open) return choose(node.id);
                     // Already inside: flying to the palace would throw the learner back out.
                     setSelectedId(node.id);
@@ -513,8 +540,9 @@ export function AtlasGraphView({ dimensions, palaces, currentPalaceId, onOpenPal
                     inside={inside}
                     spot={spot}
                     view={view}
-                    selectedId={selectedCardId}
-                    onChoose={(card) => chooseCard(node, card)}
+                    selectedId={flight.active ? (stop?.palaceId === node.id ? stop.nodeId : "") : selectedCardId}
+                    hidden={hidden}
+                    onChoose={(card) => !flight.active && chooseCard(node, card)}
                   />
                 )}
               </Fragment>
@@ -529,7 +557,7 @@ export function AtlasGraphView({ dimensions, palaces, currentPalaceId, onOpenPal
         </div>
       ) : (
         <>
-          <div className="absolute left-3 top-3 flex items-center gap-2">
+          <div className={`absolute left-3 top-3 flex flex-wrap items-center gap-2 ${flight.active ? "hidden" : ""}`}>
             <select
               aria-label="Fly to"
               value={selectedId}
@@ -547,9 +575,16 @@ export function AtlasGraphView({ dimensions, palaces, currentPalaceId, onOpenPal
               <Maximize className="mr-1 h-3.5 w-3.5" />
               Show all
             </Button>
+            {queue.items.length > 0 && (
+              <Button size="sm" onClick={() => flight.start(queue.items)}>
+                <Plane className="mr-1 h-3.5 w-3.5" />
+                Fly my reviews ({queue.items.length})
+              </Button>
+            )}
           </div>
           <div className="pointer-events-none absolute inset-x-3 bottom-3 flex flex-col items-start gap-2">
-            {selected && (
+            {flight.active && <ReviewFlightPanel flight={flight} snapshots={snapshots} />}
+            {selected && !flight.active && (
               <div
                 role="status"
                 className="pointer-events-auto flex max-w-full flex-wrap items-center gap-x-4 gap-y-2 rounded-md border border-zinc-700 bg-zinc-900/95 px-3 py-2"
@@ -608,10 +643,10 @@ export function AtlasGraphView({ dimensions, palaces, currentPalaceId, onOpenPal
                 )}
               </div>
             )}
-            {legend.length > 0 && <p className="text-xs text-zinc-400">{legend.join(" · ")}</p>}
-            <p id="atlas-network-hint" className="text-xs text-zinc-500">
-              {hint}
-            </p>
+            <div className="w-fit rounded bg-zinc-950/80 px-1.5 py-0.5 text-xs text-zinc-400">
+              {legend.length > 0 && <p>{legend.join(" · ")}</p>}
+              <p id="atlas-network-hint">{hint}</p>
+            </div>
           </div>
         </>
       )}
@@ -624,11 +659,13 @@ type PalaceInsideProps = {
   spot: ScreenPoint;
   view: { w: number; h: number };
   selectedId: string;
+  /** Memory nodes a review has yet to reveal: drawn as covers that name nothing. */
+  hidden: ReadonlySet<string>;
   onChoose: (card: AtlasCard) => void;
 };
 
 /** A palace's memory nodes and links, laid out as on its own canvas. Drawn in pixels, so text stays sharp. */
-function PalaceInside({ inside, spot, view, selectedId, onChoose }: PalaceInsideProps) {
+function PalaceInside({ inside, spot, view, selectedId, hidden, onChoose }: PalaceInsideProps) {
   const boxes = new Map(
     inside.cards.map((card) => [
       card.id,
@@ -638,7 +675,9 @@ function PalaceInside({ inside, spot, view, selectedId, onChoose }: PalaceInside
   const visible = [...boxes.values()].filter(
     ({ x, y, w, h }) => Math.abs(x) < (view.w + w) / 2 && Math.abs(y) < (view.h + h) / 2,
   );
-  const lines = inside.links
+  // A link would name a hidden node through its neighbour.
+  const links = inside.links.filter((link) => !hidden.has(link.sourceNodeId) && !hidden.has(link.targetNodeId));
+  const lines = links
     .flatMap((link) => {
       const from = boxes.get(link.sourceNodeId);
       const to = boxes.get(link.targetNodeId);
@@ -659,7 +698,7 @@ function PalaceInside({ inside, spot, view, selectedId, onChoose }: PalaceInside
     .sort((a, b) => Number(a.chosen) - Number(b.chosen) || Number(a.confusion) - Number(b.confusion));
   /** How the chosen node's neighbours are linked to it. */
   const neighbours = new Map<string, "linked" | "mixed up">();
-  for (const link of inside.links) {
+  for (const link of links) {
     if (link.sourceNodeId !== selectedId && link.targetNodeId !== selectedId) continue;
     const other = link.sourceNodeId === selectedId ? link.targetNodeId : link.sourceNodeId;
     if (isConfusionEdge(link)) neighbours.set(other, "mixed up");
@@ -685,6 +724,28 @@ function PalaceInside({ inside, spot, view, selectedId, onChoose }: PalaceInside
       {visible.map(({ card, x, y, w, h }) => {
         const font = Math.min(15, w / 9);
         const neighbour = card.id === selectedId ? undefined : neighbours.get(card.id);
+        if (hidden.has(card.id)) {
+          const asked = card.id === selectedId;
+          return (
+            <g key={card.id} data-testid="atlas-cover" data-asked={asked || undefined}>
+              <rect
+                x={x - w / 2}
+                y={y - h / 2}
+                width={w}
+                height={h}
+                rx={Math.min(8, h / 6)}
+                fill="#18181b"
+                stroke={asked ? "#8b5cf6" : "#3f3f46"}
+                strokeWidth={asked ? 2 : 1}
+              />
+              {w >= READABLE_PX && (
+                <text x={x} y={y} fontSize={font} fill={asked ? "#c4b5fd" : "#52525b"} textAnchor="middle" dominantBaseline="middle">
+                  {asked ? "Recall?" : "?"}
+                </text>
+              )}
+            </g>
+          );
+        }
         return (
           <g
             key={card.id}

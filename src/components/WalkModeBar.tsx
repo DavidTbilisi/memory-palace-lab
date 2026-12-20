@@ -90,13 +90,13 @@ function resolveCurrentNodeReviewState(
   };
 }
 
-function RecallRatingButtons({
+export function RecallRatingButtons({
+  onRate,
   onHoverHintChange,
 }: {
+  onRate: (rating: RecallRating) => void;
   onHoverHintChange?: (hint: string | null) => void;
 }) {
-  const rateWalkRecall = usePalaceStore((s) => s.rateWalkRecall);
-
   return (
     <div className="flex items-center justify-end gap-1">
       <Button
@@ -104,7 +104,7 @@ function RecallRatingButtons({
         variant="outline"
         type="button"
         className="border-rose-800/70 bg-rose-950/30 text-rose-100 hover:bg-rose-900/40"
-        onClick={() => rateWalkRecall("again")}
+        onClick={() => onRate("again")}
         onMouseEnter={() => onHoverHintChange?.("Rate recall as Again. This marks a miss; the stop is due again in 10 minutes.")}
         onMouseLeave={() => onHoverHintChange?.(null)}
       >
@@ -115,7 +115,7 @@ function RecallRatingButtons({
         variant="outline"
         type="button"
         className="border-amber-800/70 bg-amber-950/30 text-amber-100 hover:bg-amber-900/40"
-        onClick={() => rateWalkRecall("hard")}
+        onClick={() => onRate("hard")}
         onMouseEnter={() => onHoverHintChange?.("Rate recall as Hard. You got there, but with friction.")}
         onMouseLeave={() => onHoverHintChange?.(null)}
       >
@@ -126,7 +126,7 @@ function RecallRatingButtons({
         variant="outline"
         type="button"
         className="border-emerald-800/70 bg-emerald-950/30 text-emerald-100 hover:bg-emerald-900/40"
-        onClick={() => rateWalkRecall("good")}
+        onClick={() => onRate("good")}
         onMouseEnter={() => onHoverHintChange?.("Rate recall as Good. Stable retrieval with acceptable effort.")}
         onMouseLeave={() => onHoverHintChange?.(null)}
       >
@@ -137,7 +137,7 @@ function RecallRatingButtons({
         variant="outline"
         type="button"
         className="border-cyan-800/70 bg-cyan-950/30 text-cyan-100 hover:bg-cyan-900/40"
-        onClick={() => rateWalkRecall("easy")}
+        onClick={() => onRate("easy")}
         onMouseEnter={() => onHoverHintChange?.("Rate recall as Easy. Fast, clean retrieval with low effort.")}
         onMouseLeave={() => onHoverHintChange?.(null)}
       >
@@ -599,7 +599,7 @@ export function WalkModeBar({ onHoverHintChange }: Props) {
                   </Button>
                 </form>
               ) : (
-                <RecallRatingButtons onHoverHintChange={onHoverHintChange} />
+                <RecallRatingButtons onRate={rateWalkRecall} onHoverHintChange={onHoverHintChange} />
               )}
             </div>
 
