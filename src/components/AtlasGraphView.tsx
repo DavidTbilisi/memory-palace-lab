@@ -1,37 +1,39 @@
-import { useEffect, useRef, useState } from "react";
-import { parseStore } from "../domain/services/generatedStore";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Maximize } from "lucide-react";
+import type { Palace } from "../domain/entities/types";
+import { splitAtlasPath } from "../domain/services/atlasHierarchy";
+import {
+  FOCAL,
+  buildAtlasNetwork,
+  fitCamera,
+  layoutAtlasNetwork,
+  moveCamera,
+  nodeRadius,
+  project,
+  projectLine,
+  toCameraSpace,
+  type AtlasNetwork,
+  type AtlasNetworkNode,
+  type Camera,
+  type Vec3,
+} from "../domain/services/atlasNetwork";
 import { getPalaceRepository } from "../infrastructure/palaceRepositoryProvider";
 import { usePalaceStore } from "../store/palaceStore";
-import { splitAtlasPath } from "../domain/services/atlasHierarchy";
-import type { Palace } from "../domain/entities/types";
+import { Button } from "./ui/button";
 
 type Props = {
+  /** 2 draws a flat map to pan and zoom; 3 a space to fly through. */
+  dimensions: 2 | 3;
   palaces: Palace[];
   currentPalaceId: string | null;
   onOpenPalace: (palaceId: string) => void;
-};
-
-type GNode = {
-  id: string;
-  label: string;
-  atlasPath: string | null;
-  nodeCount: number;
-  /** A generated store: found by address, drawn square so it is not taken for a walked palace. */
-  store: boolean;
-  x: number;
-  y: number;
-};
-
-type GEdge = {
-  from: string;
-  to: string;
-  portalTitle: string;
 };
 
 const repo = getPalaceRepository();
 
 const POSITIONS_KEY = "mp-atlas-graph-positions";
 
+/** Where the learner dragged nodes on the 2D map. */
 function loadSavedPositions(): Record<string, { x: number; y: number }> {
   try {
     const raw = window.localStorage.getItem(POSITIONS_KEY);
@@ -41,348 +43,483 @@ function loadSavedPositions(): Record<string, { x: number; y: number }> {
   }
 }
 
-function savePositions(nodes: GNode[]) {
+function savePositions(nodes: AtlasNetworkNode[]) {
   const out: Record<string, { x: number; y: number }> = {};
   for (const n of nodes) out[n.id] = { x: n.x, y: n.y };
   window.localStorage.setItem(POSITIONS_KEY, JSON.stringify(out));
 }
 
-const NODE_R = 36;
-const REPULSION = 4000;
-const SPRING = 0.04;
-const GRAVITY = 0.008;
-const DAMPING = 0.82;
-const ITERATIONS = 250;
-
-function nodeColor(atlasPath: string | null): string {
+function nodeColor(atlasPath: string): string {
   const depth = splitAtlasPath(atlasPath).length;
-  if (depth === 0) return "#52525b"; // zinc-600
-  if (depth === 1) return "#7c3aed"; // violet-600
-  if (depth === 2) return "#2563eb"; // blue-600
-  return "#0284c7"; // sky-600
+  if (depth === 0) return "#a1a1aa"; // zinc-400
+  if (depth === 1) return "#8b5cf6"; // violet-500
+  if (depth === 2) return "#3b82f6"; // blue-500
+  return "#0ea5e9"; // sky-500
 }
 
-function computeLayout(
-  nodes: GNode[],
-  edges: GEdge[],
-  cx: number,
-  cy: number,
-): GNode[] {
-  if (nodes.length === 0) return nodes;
+const shorten = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 
-  const spread = Math.min(cx, cy) * 0.6;
-  const result = nodes.map((n, i) => {
-    const angle = (2 * Math.PI * i) / nodes.length;
-    return { ...n, x: cx + spread * Math.cos(angle), y: cy + spread * Math.sin(angle), vx: 0, vy: 0 };
-  }) as (GNode & { vx: number; vy: number })[];
+/** Right/down/forward per key, by position on the keyboard so every layout works. */
+const FLY_KEYS: Record<string, Vec3> = {
+  KeyW: { x: 0, y: 0, z: 1 },
+  KeyS: { x: 0, y: 0, z: -1 },
+  KeyA: { x: -1, y: 0, z: 0 },
+  KeyD: { x: 1, y: 0, z: 0 },
+  KeyQ: { x: 0, y: 1, z: 0 },
+  KeyE: { x: 0, y: -1, z: 0 },
+};
+const PAN_KEYS: Record<string, Vec3> = {
+  KeyW: { x: 0, y: -1, z: 0 },
+  KeyS: { x: 0, y: 1, z: 0 },
+  KeyA: { x: -1, y: 0, z: 0 },
+  KeyD: { x: 1, y: 0, z: 0 },
+  KeyQ: { x: 0, y: 0, z: -1 },
+  KeyE: { x: 0, y: 0, z: 1 },
+};
+const ARROWS: Record<string, string> = { ArrowUp: "KeyW", ArrowDown: "KeyS", ArrowLeft: "KeyA", ArrowRight: "KeyD" };
 
-  const idxById = new Map(result.map((n, i) => [n.id, i]));
+const FLY_SPEED = 500; // world units a second; Shift triples it
+const FLIGHT_MS = 700;
+const ARRIVE_AT = 380; // how far in front of a chosen node the camera stops
+const CLICK_SLOP = 4; // px a press may wander and still be a click
+const MAP_NEAREST = 150;
+const MAP_FARTHEST = 12_000;
 
-  for (let iter = 0; iter < ITERATIONS; iter++) {
-    // Repulsion
-    for (let a = 0; a < result.length; a++) {
-      for (let b = a + 1; b < result.length; b++) {
-        const na = result[a], nb = result[b];
-        const dx = na.x - nb.x;
-        const dy = na.y - nb.y;
-        const dist = Math.max(Math.hypot(dx, dy), 1);
-        const force = REPULSION / (dist * dist);
-        const fx = (dx / dist) * force;
-        const fy = (dy / dist) * force;
-        na.vx += fx; na.vy += fy;
-        nb.vx -= fx; nb.vy -= fy;
+/** Everything in view, clear of the controls along the top and the hint along the bottom. */
+const showAll = (nodes: AtlasNetworkNode[], view: { w: number; h: number }) =>
+  fitCamera(nodes, { w: view.w, h: Math.max(100, view.h - 100) });
+
+export function AtlasGraphView({ dimensions, palaces, currentPalaceId, onOpenPalace }: Props) {
+  const flat = dimensions === 2;
+  const currentNodes = usePalaceStore((s) => s.nodes);
+  const [network, setNetwork] = useState<AtlasNetwork | null>(null);
+  const [selectedId, setSelectedId] = useState("");
+  const [camera, setCameraState] = useState<Camera>({ x: 0, y: 0, z: -FOCAL, yaw: 0, pitch: 0 });
+  const [view, setView] = useState({ w: 800, h: 600 });
+  const [dragging, setDragging] = useState(false);
+
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const cameraRef = useRef(camera);
+  const fittedRef = useRef(false);
+  const keysRef = useRef(new Set<string>());
+  const flightRef = useRef<{ from: Camera; to: Camera; start: number } | null>(null);
+  const frameRef = useRef(0);
+  const pressRef = useRef<{ x: number; y: number; nodeId: string | null; moved: boolean } | null>(null);
+
+  const setCamera = useCallback(
+    (next: Camera) => {
+      const z = flat ? Math.min(-MAP_NEAREST, Math.max(-MAP_FARTHEST, next.z)) : next.z;
+      cameraRef.current = { ...next, z };
+      setCameraState(cameraRef.current);
+    },
+    [flat],
+  );
+
+  /** Runs frames while keys are held or a flight is under way, then stops. */
+  const animate = useCallback(() => {
+    if (frameRef.current) return;
+    let last = performance.now();
+    const frame = (now: number) => {
+      const seconds = Math.min(0.1, Math.max(0, now - last) / 1000);
+      last = now;
+      const flight = flightRef.current;
+      const keys = keysRef.current;
+      if (flight) {
+        const t = Math.min(1, Math.max(0, now - flight.start) / FLIGHT_MS);
+        const ease = t * t * (3 - 2 * t);
+        const mix = (key: keyof Camera) => flight.from[key] + (flight.to[key] - flight.from[key]) * ease;
+        setCamera({ x: mix("x"), y: mix("y"), z: mix("z"), yaw: mix("yaw"), pitch: mix("pitch") });
+        if (t === 1) flightRef.current = null;
+      } else if (keys.size > 0) {
+        // The farther out the map is zoomed, the faster it pans, so it moves evenly on screen.
+        const speed =
+          FLY_SPEED * seconds * (keys.has("Shift") ? 3 : 1) * (flat ? -cameraRef.current.z / FOCAL : 1);
+        const offset = { x: 0, y: 0, z: 0 };
+        for (const key of keys) {
+          const move = (flat ? PAN_KEYS : FLY_KEYS)[key];
+          if (!move) continue;
+          offset.x += move.x * speed;
+          offset.y += move.y * speed;
+          offset.z += move.z * speed;
+        }
+        setCamera(moveCamera(cameraRef.current, offset));
+      } else {
+        frameRef.current = 0;
+        return;
       }
-    }
+      frameRef.current = requestAnimationFrame(frame);
+    };
+    frameRef.current = requestAnimationFrame(frame);
+  }, [flat, setCamera]);
 
-    // Spring attraction
-    for (const e of edges) {
-      const ai = idxById.get(e.from);
-      const bi = idxById.get(e.to);
-      if (ai == null || bi == null) continue;
-      const na = result[ai], nb = result[bi];
-      const dx = nb.x - na.x;
-      const dy = nb.y - na.y;
-      na.vx += dx * SPRING; na.vy += dy * SPRING;
-      nb.vx -= dx * SPRING; nb.vy -= dy * SPRING;
-    }
+  useEffect(
+    () => () => {
+      cancelAnimationFrame(frameRef.current);
+      frameRef.current = 0;
+    },
+    [],
+  );
 
-    // Center gravity + integrate
-    for (const n of result) {
-      n.vx += (cx - n.x) * GRAVITY;
-      n.vy += (cy - n.y) * GRAVITY;
-      n.x += n.vx; n.y += n.vy;
-      n.vx *= DAMPING; n.vy *= DAMPING;
-    }
-  }
+  const flyTo = useCallback(
+    (to: Camera) => {
+      if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+        flightRef.current = null;
+        setCamera(to);
+        return;
+      }
+      flightRef.current = { from: cameraRef.current, to, start: performance.now() };
+      animate();
+    },
+    [animate, setCamera],
+  );
 
-  return result;
-}
-
-export function AtlasGraphView({ palaces, currentPalaceId, onOpenPalace }: Props) {
-  const nodes = usePalaceStore((s) => s.nodes);
-  const [gNodes, setGNodes] = useState<GNode[]>([]);
-  const [gEdges, setGEdges] = useState<GEdge[]>([]);
-  const [loading, setLoading] = useState(true);
-  const svgRef = useRef<SVGSVGElement>(null);
-  const [dims, setDims] = useState({ w: 800, h: 600 });
-
-  const dragRef = useRef<{ id: string; ox: number; oy: number } | null>(null);
-  const didMoveRef = useRef(false);
-  const [draggingId, setDraggingId] = useState<string | null>(null);
-
-  // Observe container size
   useEffect(() => {
-    const svg = svgRef.current;
-    if (!svg) return;
-    const ro = new ResizeObserver(() => {
-      const rect = svg.getBoundingClientRect();
-      if (rect.width > 0 && rect.height > 0) {
-        setDims({ w: rect.width, h: rect.height });
-      }
+    const viewport = viewportRef.current;
+    if (!viewport) return;
+    const observer = new ResizeObserver(() => {
+      const { width, height } = viewport.getBoundingClientRect();
+      if (width > 0 && height > 0) setView({ w: width, h: height });
     });
-    ro.observe(svg);
-    return () => ro.disconnect();
+    observer.observe(viewport);
+    return () => observer.disconnect();
   }, []);
 
-  // Load all palace snapshots to find portal edges
+  // Portals live in the palaces' own nodes, so every palace is read.
   useEffect(() => {
-    if (palaces.length === 0) {
-      setGNodes([]);
-      setGEdges([]);
-      setLoading(false);
+    let stale = false;
+    void Promise.all(
+      palaces.map(async (palace) => {
+        // A palace that cannot be read still belongs on the map, without its portals.
+        const snapshot = await repo.loadPalace(palace.id).catch(() => null);
+        return { palace, nodes: snapshot?.nodes ?? [] };
+      }),
+    ).then((entries) => {
+      if (stale) return;
+      const built = buildAtlasNetwork(entries);
+      const nodes = layoutAtlasNetwork(built, dimensions, flat ? loadSavedPositions() : {});
+      setNetwork({ nodes, edges: built.edges });
+      if (fittedRef.current || nodes.length === 0) return;
+      fittedRef.current = true;
+      const box = viewportRef.current?.getBoundingClientRect();
+      setCamera(showAll(nodes, box?.width && box.height ? { w: box.width, h: box.height } : { w: 800, h: 600 }));
+    });
+    return () => {
+      stale = true;
+    };
+  }, [palaces, currentNodes, dimensions, flat, setCamera]);
+
+  const choose = (id: string) => {
+    setSelectedId(id);
+    const node = network?.nodes.find((n) => n.id === id);
+    if (!node) return;
+    const { yaw, pitch } = cameraRef.current;
+    flyTo(moveCamera({ x: node.x, y: node.y, z: node.z, yaw, pitch }, { x: 0, y: 0, z: -ARRIVE_AT }));
+  };
+
+  const onPointerDown = (e: React.PointerEvent) => {
+    if (e.button !== 0) return;
+    const target = (e.target as Element).closest("[data-atlas-node]");
+    pressRef.current = {
+      x: e.clientX,
+      y: e.clientY,
+      nodeId: target?.getAttribute("data-atlas-node") ?? null,
+      moved: false,
+    };
+  };
+
+  const onPointerMove = (e: React.PointerEvent) => {
+    const press = pressRef.current;
+    if (!press) return;
+    const dx = e.clientX - press.x;
+    const dy = e.clientY - press.y;
+    if (!press.moved) {
+      if (Math.hypot(dx, dy) < CLICK_SLOP) return;
+      press.moved = true;
+      flightRef.current = null;
+      setDragging(true);
+      // Only once it is a drag: capturing sooner would send a plain click to the viewport, not the node.
+      e.currentTarget.setPointerCapture(e.pointerId);
+    }
+    press.x = e.clientX;
+    press.y = e.clientY;
+    const now = cameraRef.current;
+    if (!flat) {
+      const pitch = Math.min(1.5, Math.max(-1.5, now.pitch - dy / FOCAL));
+      setCamera({ ...now, yaw: now.yaw - dx / FOCAL, pitch });
       return;
     }
-
-    setLoading(true);
-    void (async () => {
-      const rawNodes: GNode[] = [];
-      const rawEdges: GEdge[] = [];
-      const palaceIds = new Set(palaces.map((p) => p.id));
-
-      await Promise.all(
-        palaces.map(async (palace) => {
-          const snap = await repo.loadPalace(palace.id);
-          const nodeCount = snap?.nodes.length ?? 0;
-          rawNodes.push({
-            id: palace.id,
-            label: palace.alias ?? palace.name,
-            atlasPath: palace.atlasPath ?? null,
-            nodeCount,
-            store: parseStore(palace.storeJson) !== null,
-            x: 0,
-            y: 0,
-          });
-          if (snap) {
-            for (const node of snap.nodes) {
-              if (
-                node.kind === "portal" &&
-                node.portal?.targetPalaceId &&
-                palaceIds.has(node.portal.targetPalaceId)
-              ) {
-                rawEdges.push({
-                  from: palace.id,
-                  to: node.portal.targetPalaceId,
-                  portalTitle: node.title,
-                });
-              }
-            }
-          }
-        }),
+    const perPixel = -now.z / FOCAL;
+    const { nodeId } = press;
+    if (nodeId) {
+      setNetwork(
+        (prev) =>
+          prev && {
+            ...prev,
+            nodes: prev.nodes.map((n) =>
+              n.id === nodeId ? { ...n, x: n.x + dx * perPixel, y: n.y + dy * perPixel } : n,
+            ),
+          },
       );
-
-      const cx = dims.w / 2;
-      const cy = dims.h / 2;
-      const saved = loadSavedPositions();
-      const positioned = rawNodes.map((n) =>
-        saved[n.id] ? { ...n, x: saved[n.id].x, y: saved[n.id].y } : n,
-      );
-      const needsLayout = positioned.some((n) => n.x === 0 && n.y === 0);
-      setGNodes(needsLayout ? computeLayout(positioned, rawEdges, cx, cy) : positioned);
-      setGEdges(rawEdges);
-      setLoading(false);
-    })();
-  }, [palaces, nodes, dims.w, dims.h]);
-
-  const toSVGPoint = (e: React.MouseEvent): { x: number; y: number } => {
-    const svg = svgRef.current;
-    if (!svg) return { x: e.clientX, y: e.clientY };
-    const pt = svg.createSVGPoint();
-    pt.x = e.clientX;
-    pt.y = e.clientY;
-    return pt.matrixTransform(svg.getScreenCTM()!.inverse());
+    } else setCamera(moveCamera(now, { x: -dx * perPixel, y: -dy * perPixel, z: 0 }));
   };
 
-  const onNodeMouseDown = (e: React.MouseEvent, id: string) => {
-    e.stopPropagation();
-    const { x, y } = toSVGPoint(e);
-    const node = gNodes.find((n) => n.id === id);
-    if (!node) return;
-    dragRef.current = { id, ox: x - node.x, oy: y - node.y };
-    didMoveRef.current = false;
-    setDraggingId(id);
+  const onPointerEnd = () => {
+    const press = pressRef.current;
+    pressRef.current = null;
+    setDragging(false);
+    if (flat && press?.moved && press.nodeId && network) savePositions(network.nodes);
   };
 
-  const onSVGMouseMove = (e: React.MouseEvent) => {
-    if (!dragRef.current) return;
-    didMoveRef.current = true;
-    const { x, y } = toSVGPoint(e);
-    const { id, ox, oy } = dragRef.current;
-    setGNodes((prev) =>
-      prev.map((n) => (n.id === id ? { ...n, x: x - ox, y: y - oy } : n)),
+  const onWheel = (e: React.WheelEvent) => {
+    flightRef.current = null;
+    const box = e.currentTarget.getBoundingClientRect();
+    const delta = -e.deltaY * (e.deltaMode === 1 ? 16 : 1);
+    const now = cameraRef.current;
+    // Towards the pointer, so what is under it stays there.
+    const ray = {
+      x: (e.clientX - box.left - box.width / 2) / FOCAL,
+      y: (e.clientY - box.top - box.height / 2) / FOCAL,
+      z: 1,
+    };
+    let distance = delta;
+    if (flat) {
+      const z = Math.min(-MAP_NEAREST, Math.max(-MAP_FARTHEST, now.z * Math.exp(-delta / 600)));
+      distance = z - now.z;
+    }
+    setCamera(moveCamera(now, { x: ray.x * distance, y: ray.y * distance, z: distance }));
+  };
+
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === "Shift") {
+      keysRef.current.add("Shift");
+      return;
+    }
+    const key = ARROWS[e.code] ?? e.code;
+    if (!FLY_KEYS[key]) return;
+    e.preventDefault();
+    flightRef.current = null;
+    keysRef.current.add(key);
+    animate();
+  };
+
+  const onKeyUp = (e: React.KeyboardEvent) => {
+    keysRef.current.delete(e.key === "Shift" ? "Shift" : (ARROWS[e.code] ?? e.code));
+  };
+
+  /** Nodes and lines on screen. */
+  const scene = useMemo(() => {
+    const placed = new Map(
+      (network?.nodes ?? []).map((node) => [node.id, { node, at: toCameraSpace(camera, node) }]),
     );
-  };
+    const lines = (network?.edges ?? []).flatMap((edge) => {
+      const from = placed.get(edge.from);
+      const to = placed.get(edge.to);
+      const line = from && to && projectLine(from.at, to.at);
+      if (!line) return [];
+      const [a, b] = line;
+      const length = Math.hypot(b.x - a.x, b.y - a.y);
+      // Stop at the rim of the target, so an arrowhead is not under it.
+      const rim = to.at.z > 0 ? (nodeRadius(to.node) + 3) * b.scale : 0;
+      if (length <= rim) return [];
+      const keep = 1 - rim / length;
+      const x2 = a.x + (b.x - a.x) * keep;
+      const y2 = a.y + (b.y - a.y) * keep;
+      return [{ edge, x1: a.x, y1: a.y, x2, y2 }];
+    });
+    const shapes = [...placed.values()]
+      .flatMap(({ node, at }) => {
+        const spot = project(at);
+        const reach = spot && nodeRadius(node) * spot.scale + 60;
+        if (!spot || !reach || Math.abs(spot.x) > view.w / 2 + reach || Math.abs(spot.y) > view.h / 2 + reach) {
+          return [];
+        }
+        return [{ node, spot }];
+      })
+      .sort((a, b) => a.spot.scale - b.spot.scale);
+    return { lines, shapes };
+  }, [network, camera, view]);
 
-  const onSVGMouseUp = () => {
-    if (dragRef.current) savePositions(gNodes);
-    dragRef.current = null;
-    setDraggingId(null);
-  };
-
-  if (loading) {
-    return (
-      <div className="flex flex-1 items-center justify-center text-sm text-zinc-500">
-        Loading atlas…
-      </div>
-    );
-  }
-
-  if (gNodes.length === 0) {
-    return (
-      <div className="flex flex-1 items-center justify-center text-sm text-zinc-500">
-        No palaces yet. Create one to build your atlas.
-      </div>
-    );
-  }
-
-  const MARKER_ID = "atlas-arrow";
+  const selected = network?.nodes.find((n) => n.id === selectedId);
+  const options = useMemo(
+    () => [...(network?.nodes ?? [])].sort((a, b) => a.label.localeCompare(b.label)),
+    [network],
+  );
+  const empty = !network ? "Loading atlas…" : network.nodes.length === 0 ? "No palaces yet. Create one to build your atlas." : null;
+  const hint = flat
+    ? "Drag to move · scroll to zoom · drag a node to place it · click a node to choose it"
+    : "Drag to look around · scroll or W A S D to fly · Q E down and up · click a node to fly to it";
 
   return (
-    <svg
-      ref={svgRef}
-      className="flex-1 w-full h-full"
-      viewBox={`0 0 ${dims.w} ${dims.h}`}
-      style={{ background: "transparent" }}
-      onMouseMove={onSVGMouseMove}
-      onMouseUp={onSVGMouseUp}
-      onMouseLeave={onSVGMouseUp}
-    >
-      <defs>
-        <marker
-          id={MARKER_ID}
-          markerWidth="8"
-          markerHeight="6"
-          refX="8"
-          refY="3"
-          orient="auto"
-        >
-          <polygon points="0 0, 8 3, 0 6" fill="#52525b" />
-        </marker>
-      </defs>
+    <div className="relative min-h-0 min-w-0 flex-1">
+      <div
+        ref={viewportRef}
+        role="group"
+        aria-label={flat ? "Atlas network, 2D map" : "Atlas network, 3D space"}
+        aria-describedby="atlas-network-hint"
+        tabIndex={0}
+        className={`absolute inset-0 touch-none overflow-hidden rounded-md outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-violet-500/60 ${
+          dragging ? "cursor-grabbing" : "cursor-grab"
+        }`}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerEnd}
+        onPointerCancel={onPointerEnd}
+        onWheel={onWheel}
+        onKeyDown={onKeyDown}
+        onKeyUp={onKeyUp}
+        onBlur={() => keysRef.current.clear()}
+      >
+        <svg className="h-full w-full" viewBox={`${-view.w / 2} ${-view.h / 2} ${view.w} ${view.h}`}>
+          <defs>
+            <marker id="atlas-arrow" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+              <polygon points="0 0, 8 3, 0 6" fill="#a1a1aa" />
+            </marker>
+          </defs>
+          {scene.lines.map(({ edge, ...line }) => (
+            <line
+              key={`${edge.kind}:${edge.from}:${edge.to}`}
+              {...line}
+              stroke={edge.kind === "portal" ? "#a1a1aa" : "#3f3f46"}
+              strokeWidth={1.5}
+              strokeDasharray={edge.kind === "portal" ? "5 4" : undefined}
+              markerEnd={edge.kind === "portal" ? "url(#atlas-arrow)" : undefined}
+            />
+          ))}
+          {scene.shapes.map(({ node, spot }) => (
+            <NetworkNode
+              key={node.id}
+              node={node}
+              transform={`translate(${spot.x},${spot.y}) scale(${spot.scale})`}
+              // Distance fades nodes in 3D, down to a level where they can still be seen.
+              opacity={flat ? 1 : Math.min(1, Math.max(0.35, spot.scale * 1.6))}
+              labelScale={Math.max(1, 0.85 / spot.scale)}
+              legible={spot.scale > 0.25}
+              current={node.id === currentPalaceId}
+              selected={node.id === selectedId}
+              onChoose={() => choose(node.id)}
+            />
+          ))}
+        </svg>
+      </div>
 
-      {/* Edges */}
-      {gEdges.map((e, i) => {
-        const from = gNodes.find((n) => n.id === e.from);
-        const to = gNodes.find((n) => n.id === e.to);
-        if (!from || !to) return null;
-
-        const dx = to.x - from.x;
-        const dy = to.y - from.y;
-        const dist = Math.max(Math.hypot(dx, dy), 1);
-        // Shorten line so arrowhead sits on the circle edge
-        const sx = from.x + (dx / dist) * NODE_R;
-        const sy = from.y + (dy / dist) * NODE_R;
-        const ex = to.x - (dx / dist) * (NODE_R + 4);
-        const ey = to.y - (dy / dist) * (NODE_R + 4);
-
-        return (
-          <line
-            key={i}
-            x1={sx} y1={sy}
-            x2={ex} y2={ey}
-            stroke="#3f3f46"
-            strokeWidth={1.5}
-            markerEnd={`url(#${MARKER_ID})`}
-          />
-        );
-      })}
-
-      {/* Nodes */}
-      {gNodes.map((n) => {
-        const isCurrent = n.id === currentPalaceId;
-        const color = nodeColor(n.atlasPath);
-        const depth = splitAtlasPath(n.atlasPath).length;
-        const label = n.label.length > 14 ? n.label.slice(0, 13) + "…" : n.label;
-        const sublabel = depth > 0 ? splitAtlasPath(n.atlasPath).slice(-1)[0] : null;
-        const showSub = sublabel && sublabel !== n.label;
-
-        return (
-          <g
-            key={n.id}
-            transform={`translate(${n.x},${n.y})`}
-            onMouseDown={(e) => onNodeMouseDown(e, n.id)}
-            onClick={() => { if (!didMoveRef.current) onOpenPalace(n.id); }}
-            style={{ cursor: draggingId === n.id ? "grabbing" : "grab" }}
-            role="button"
-            aria-label={`Open ${n.store ? "store" : "palace"} ${n.label}`}
-          >
-            {/* Outer ring for current palace */}
-            {isCurrent &&
-              (n.store ? (
-                <rect x={-NODE_R - 5} y={-NODE_R - 5} width={(NODE_R + 5) * 2} height={(NODE_R + 5) * 2} rx={8} fill="none" stroke="#7c3aed" strokeWidth={2} opacity={0.7} />
-              ) : (
-                <circle r={NODE_R + 5} fill="none" stroke="#7c3aed" strokeWidth={2} opacity={0.7} />
-              ))}
-            {n.store ? (
-              <rect data-testid="atlas-store" x={-NODE_R} y={-NODE_R} width={NODE_R * 2} height={NODE_R * 2} rx={6} fill={color} fillOpacity={0.18} stroke={color} strokeWidth={isCurrent ? 2 : 1.5} strokeDasharray="4 2" />
-            ) : (
-              <circle r={NODE_R} fill={color} fillOpacity={0.18} stroke={color} strokeWidth={isCurrent ? 2 : 1.5} />
-            )}
-
-            {/* Palace name */}
-            <text
-              textAnchor="middle"
-              dominantBaseline="middle"
-              y={showSub ? -7 : 0}
-              fontSize={11}
-              fill="#e4e4e7"
-              fontWeight={isCurrent ? 700 : 400}
-              style={{ pointerEvents: "none", userSelect: "none" }}
+      {empty ? (
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm text-zinc-500">
+          {empty}
+        </div>
+      ) : (
+        <>
+          <div className="absolute left-3 top-3 flex items-center gap-2">
+            <select
+              aria-label="Fly to"
+              value={selectedId}
+              onChange={(e) => choose(e.target.value)}
+              className="h-8 w-48 rounded-md border border-zinc-700 bg-zinc-900 px-2 text-xs text-zinc-200"
             >
-              {label}
-            </text>
-
-            {/* Atlas path last segment as subtitle */}
-            {showSub && (
-              <text
-                textAnchor="middle"
-                dominantBaseline="middle"
-                y={8}
-                fontSize={9}
-                fill="#71717a"
-                style={{ pointerEvents: "none", userSelect: "none" }}
+              <option value="">Fly to…</option>
+              {options.map((node) => (
+                <option key={node.id} value={node.id}>
+                  {node.kind === "place" ? `${node.label} (place)` : node.label}
+                </option>
+              ))}
+            </select>
+            <Button size="sm" variant="secondary" onClick={() => flyTo(showAll(network!.nodes, view))}>
+              <Maximize className="mr-1 h-3.5 w-3.5" />
+              Show all
+            </Button>
+          </div>
+          <div className="pointer-events-none absolute inset-x-3 bottom-3 flex flex-col items-start gap-2">
+            {selected && (
+              <div
+                role="status"
+                className="pointer-events-auto flex max-w-full items-center gap-4 rounded-md border border-zinc-700 bg-zinc-900/95 px-3 py-2"
               >
-                {sublabel!.length > 16 ? sublabel!.slice(0, 15) + "…" : sublabel}
-              </text>
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-zinc-100">{selected.label}</p>
+                  <p className="truncate text-xs text-zinc-400">
+                    {selected.atlasPath && `${selected.atlasPath} · `}
+                    {selected.count} {selected.kind === "place" ? "palace" : "node"}
+                    {selected.count === 1 ? "" : "s"}
+                  </p>
+                </div>
+                {selected.kind !== "place" && (
+                  <Button size="sm" onClick={() => onOpenPalace(selected.id)}>
+                    {selected.kind === "store" ? "Open store" : "Open palace"}
+                  </Button>
+                )}
+              </div>
             )}
+            <p id="atlas-network-hint" className="text-xs text-zinc-500">
+              {hint}
+            </p>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
 
-            {/* Node count badge */}
-            {n.nodeCount > 0 && (
-              <g transform={`translate(${NODE_R - 6}, ${-NODE_R + 6})`}>
-                <circle r={9} fill="#18181b" stroke={color} strokeWidth={1} />
-                <text
-                  textAnchor="middle"
-                  dominantBaseline="middle"
-                  fontSize={8}
-                  fill={color}
-                  style={{ pointerEvents: "none", userSelect: "none" }}
-                >
-                  {n.nodeCount > 99 ? "99+" : n.nodeCount}
-                </text>
-              </g>
-            )}
-          </g>
-        );
-      })}
-    </svg>
+type NetworkNodeProps = {
+  node: AtlasNetworkNode;
+  transform: string;
+  opacity: number;
+  labelScale: number;
+  /** Whether a palace's name is big enough on screen to read. */
+  legible: boolean;
+  current: boolean;
+  selected: boolean;
+  onChoose: () => void;
+};
+
+function NetworkNode({ node, transform, opacity, labelScale, legible, current, selected, onChoose }: NetworkNodeProps) {
+  const r = nodeRadius(node);
+  const color = nodeColor(node.atlasPath);
+  const square = node.kind === "store";
+  const ring = selected ? "#f4f4f5" : current ? "#8b5cf6" : null;
+  const nameScale = Math.min(1.6, labelScale); // any larger and a name outgrows its palace
+  const text = { textAnchor: "middle", dominantBaseline: "middle", pointerEvents: "none" } as const;
+  return (
+    <g
+      data-atlas-node={node.id}
+      transform={transform}
+      opacity={opacity}
+      role="button"
+      aria-label={`Choose ${node.kind} ${node.label}`}
+      className="cursor-pointer select-none"
+      onClick={onChoose}
+    >
+      <title>{node.atlasPath && node.kind !== "place" ? `${node.label} (${node.atlasPath})` : node.label}</title>
+      {/* An opaque base, so lines and nodes behind do not show through. */}
+      {square ? (
+        <>
+          <rect x={-r} y={-r} width={r * 2} height={r * 2} rx={6} fill="#0f0f12" />
+          {ring && <rect x={-r - 5} y={-r - 5} width={(r + 5) * 2} height={(r + 5) * 2} rx={8} fill="none" stroke={ring} strokeWidth={2} />}
+          <rect data-testid="atlas-store" x={-r} y={-r} width={r * 2} height={r * 2} rx={6} fill={color} fillOpacity={0.18} stroke={color} strokeWidth={1.5} strokeDasharray="4 2" />
+        </>
+      ) : (
+        <>
+          <circle r={r} fill="#0f0f12" />
+          {ring && <circle r={r + 5} fill="none" stroke={ring} strokeWidth={2} />}
+          <circle r={r} fill={color} fillOpacity={node.kind === "place" ? 0.75 : 0.18} stroke={color} strokeWidth={1.5} />
+        </>
+      )}
+      {node.kind === "place" ? (
+        // Places are the landmarks, so their names stay readable from far away.
+        <text {...text} y={r + 12 * labelScale} fontSize={15 * labelScale} fontWeight={600} fill="#d4d4d8">
+          {shorten(node.label, 22)}
+        </text>
+      ) : legible && (
+        <>
+          <text {...text} fontSize={11 * nameScale} fill="#e4e4e7" fontWeight={current ? 700 : 400}>
+            {shorten(node.label, 12)}
+          </text>
+          {node.count > 0 && (
+            <text {...text} y={14 * nameScale} fontSize={8 * nameScale} fill={color}>
+              {node.count}
+            </text>
+          )}
+        </>
+      )}
+    </g>
   );
 }

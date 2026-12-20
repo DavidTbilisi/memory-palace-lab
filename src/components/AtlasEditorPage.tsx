@@ -21,7 +21,7 @@ export function AtlasEditorPage({ onOpenPalace }: Props) {
   const palaces = usePalaceStore((s) => s.palaces);
   const currentPalace = usePalaceStore((s) => s.currentPalace);
   const [expandedPaths, setExpandedPaths] = useState<Set<string>>(new Set());
-  const [viewMode, setViewMode] = useState<"outline" | "graph">("outline");
+  const [viewMode, setViewMode] = useState<"outline" | "2d" | "3d">("3d");
 
   const atlasTree = useMemo(() => {
     const nodeMap = new Map<string, AtlasNode>();
@@ -152,7 +152,7 @@ export function AtlasEditorPage({ onOpenPalace }: Props) {
   };
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+    <div className="flex h-full min-h-0 flex-col overflow-hidden">
       <div className="border-b border-zinc-800 px-4 py-3 shrink-0">
         <div className="flex items-center justify-between gap-4">
           <div>
@@ -162,20 +162,30 @@ export function AtlasEditorPage({ onOpenPalace }: Props) {
             </p>
           </div>
 
-          <div className="flex gap-2">
+          <div className="mr-8 flex gap-2">
             <Button
               size="sm"
               variant={viewMode === "outline" ? "default" : "secondary"}
+              aria-pressed={viewMode === "outline"}
               onClick={() => setViewMode("outline")}
             >
               Outline
             </Button>
             <Button
               size="sm"
-              variant={viewMode === "graph" ? "default" : "secondary"}
-              onClick={() => setViewMode("graph")}
+              variant={viewMode === "2d" ? "default" : "secondary"}
+              aria-pressed={viewMode === "2d"}
+              onClick={() => setViewMode("2d")}
             >
-              Graph
+              2D
+            </Button>
+            <Button
+              size="sm"
+              variant={viewMode === "3d" ? "default" : "secondary"}
+              aria-pressed={viewMode === "3d"}
+              onClick={() => setViewMode("3d")}
+            >
+              3D
             </Button>
           </div>
         </div>
@@ -196,6 +206,8 @@ export function AtlasEditorPage({ onOpenPalace }: Props) {
       ) : (
         <div data-graph-view className="flex-1 min-h-0 flex m-3 rounded-md overflow-hidden bg-zinc-900/20">
           <AtlasGraphView
+            key={viewMode}
+            dimensions={viewMode === "2d" ? 2 : 3}
             palaces={palaces}
             currentPalaceId={currentPalace?.id ?? null}
             onOpenPalace={onOpenPalace}
