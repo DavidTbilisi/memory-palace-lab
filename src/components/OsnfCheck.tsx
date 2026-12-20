@@ -84,7 +84,7 @@ export function OsnfStatus({ nodeId }: { nodeId: string }) {
           className="mt-1.5"
           disabled={missing.length > 0 || !palaceId || !analyticsLoaded}
           onClick={() =>
-            void recordAnalyticsEvent({ eventType: "osnf_check_started", eventGroup: "review", palaceId, routeId: null, nodeId })
+            void recordAnalyticsEvent({ eventType: "osnf_check_started", eventGroup: "review", palaceId, routeId: null, payload: { nodeId } })
           }
         >
           {state ? "Check again in 24 hours" : "Check me in 24 hours"}
@@ -140,8 +140,7 @@ export function OsnfChecks() {
       eventGroup: "review",
       palaceId: item.palaceId,
       routeId: null,
-      nodeId: item.node.id,
-      payload: { title, missed, recalled: OSNF_AXES.length - missed.length },
+      payload: { nodeId: item.node.id, title, missed, recalled: OSNF_AXES.length - missed.length },
     });
   };
 

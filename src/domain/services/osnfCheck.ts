@@ -66,12 +66,18 @@ export function osnfKey(palaceId: string | null | undefined, nodeId: string): st
   return `${palaceId ?? ""}:${nodeId}`;
 }
 
-/** Where each started check stands, by `osnfKey`. The latest event decides; events may come in any order. */
+/**
+ * Where each started check stands, by `osnfKey`. The latest event decides; events may come in any order.
+ * The node id is in the payload: the desktop database refuses an event whose `nodeId` is not saved yet,
+ * and clears that column on every save.
+ */
 export function osnfStates(events: readonly AnalyticsEvent[], nowIso = new Date().toISOString()): Map<string, OsnfState> {
   const latest = new Map<string, AnalyticsEvent>();
   for (const event of events) {
-    if ((event.eventType !== "osnf_check_started" && event.eventType !== "osnf_checked") || !event.nodeId) continue;
-    const key = osnfKey(event.palaceId, event.nodeId);
+    if (event.eventType !== "osnf_check_started" && event.eventType !== "osnf_checked") continue;
+    const { nodeId } = parseAnalyticsPayload(event);
+    if (typeof nodeId !== "string") continue;
+    const key = osnfKey(event.palaceId, nodeId);
     const known = latest.get(key);
     if (!known || Date.parse(event.createdAt) > Date.parse(known.createdAt)) latest.set(key, event);
   }

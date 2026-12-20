@@ -16,7 +16,7 @@ const node = (id: string, over: Partial<MemoryNode> = {}): MemoryNode => ({
   id, objectId: `o-${id}`, title: id, content: "", kind: "memory", portal: null, ...over,
 } as MemoryNode);
 const event = (eventType: AnalyticsEventType, nodeId: string, hours: number, payload = {}, palaceId = "p"): AnalyticsEvent =>
-  createAnalyticsEvent({ eventType, eventGroup: "review", palaceId, nodeId, createdAt: hoursAgo(hours), payload });
+  createAnalyticsEvent({ eventType, eventGroup: "review", palaceId, createdAt: hoursAgo(hours), payload: { nodeId, ...payload } });
 const palace = (id: string, nodes: MemoryNode[]) => ({ palace: { id, name: id, createdAt: NOW }, nodes });
 
 describe("osnfMissing", () => {
