@@ -22,6 +22,7 @@ import { startOfTomorrow } from "../domain/services/spacedRepetition";
 import { dueStopName } from "../domain/services/walkReveal";
 import { Button } from "./ui/button";
 import { TopIntervention } from "./Interventions";
+import { OsnfChecks } from "./OsnfCheck";
 
 type Props = {
   onOpenPalaceWorkspace: () => void;
@@ -615,6 +616,7 @@ export function ReviewPage({ onOpenPalaceWorkspace }: Props) {
 
       <div className="min-h-0 flex-1 overflow-y-auto p-5">
         <TopIntervention />
+        <OsnfChecks />
         <div className="mt-4 grid gap-4 lg:grid-cols-4">
           <StatCard
             label="Total Due"

@@ -302,7 +302,11 @@ export type AnalyticsEventType =
   /** Why a walk was closed before its last stop: bored, tired, interrupted or done (backlog 21). */
   | "walk_quit_explained"
   /** A route redrawn from memory and marked stop by stop: right, missing or wrong (backlog 22). */
-  | "redraw_scored";
+  | "redraw_scored"
+  /** An OSNF check asked for on a node: its five questions come due 24 hours later (backlog 26). */
+  | "osnf_check_started"
+  /** The five questions answered: which were missed (backlog 26). */
+  | "osnf_checked";
 
 export type RecallRating = "again" | "hard" | "good" | "easy";
 

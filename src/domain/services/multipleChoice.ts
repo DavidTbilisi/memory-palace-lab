@@ -4,7 +4,7 @@ import type { CardKey, Locus, MemoryNode } from "../entities/types";
 export type Choice = { locusId: string; text: string; image: string | null };
 
 /** The node's picture: the first one in its note (a deck's pictures land there), else its image URL. */
-function pictureOf(node: MemoryNode | undefined): string | null {
+export function pictureOf(node: Pick<MemoryNode, "content" | "imageUrl"> | undefined): string | null {
   const match = node?.content.match(/<img\b[^>]*?\ssrc=(?:"([^"]+)"|'([^']+)')/i);
   return match?.[1] ?? match?.[2] ?? node?.imageUrl ?? null;
 }

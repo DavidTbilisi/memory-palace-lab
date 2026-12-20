@@ -50,6 +50,11 @@ export function formatEventDetail(event: AnalyticsEvent): string {
     const stops = typeof payload.stops === "number" ? payload.stops : 0;
     return `redrawn: ${right} of ${stops} right`;
   }
+  if (event.eventType === "osnf_check_started") return "five questions in 24 hours";
+  if (event.eventType === "osnf_checked") {
+    const recalled = typeof payload.recalled === "number" ? payload.recalled : 0;
+    return `${typeof payload.title === "string" ? payload.title : "memory node"}: ${recalled} of 5 recalled`;
+  }
   if (event.eventType === "walk_answer_revealed") {
     return typeof payload.timeToRevealMs === "number" ? `${payload.timeToRevealMs} ms to reveal` : "answer revealed";
   }

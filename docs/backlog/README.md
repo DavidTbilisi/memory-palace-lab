@@ -146,3 +146,7 @@ Distinguishers, and hotspots on the Strength tab.
     Why: David wants one app instead of this one plus Anki. Every card stays a stop on a route;
     what is copied is the review loop around it. Delivered so far: quick add, learning
     steps, importing a deck into a route, typed answers, cloze and reverse cards, Anki deck files, FSRS, hidden parts of a picture, a card browser, sounds, and the pictures and sounds of a deck file. One item at a time, each its own commit.
+
+26. [OSNF Check](./26-osnf-check.feature)
+    Why: a review rates a card, but nothing asked whether the whole encoding held. The check lists
+    what a node lacks, then asks five questions a day later, and each miss points to its own fix.
