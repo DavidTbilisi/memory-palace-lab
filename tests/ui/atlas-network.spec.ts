@@ -169,7 +169,24 @@ test("the review flight visits each due card, hides it until Reveal, and saves t
     await page.keyboard.press("4");
   }
   await expect(flight).toContainText("Done: 2 cards reviewed");
+  await expect(flight.getByRole("img", { name: "All cards: 2 Easy" })).toBeVisible();
   await flight.getByRole("button", { name: "Close" }).click();
   await expect(page.getByTestId("atlas-due")).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^Fly my reviews/ })).toHaveCount(0);
+});
+
+test("an emoji picked for a palace shows in the sidebar and on the map, and survives a reload", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("textbox", { name: "Name", exact: true }).fill("Cells");
+  await page.getByRole("button", { name: "Create palace" }).click();
+  await expect(page.getByRole("heading", { name: "Cells" })).toBeVisible();
+  await page.getByText("Current palace", { exact: true }).click();
+  await page.getByRole("button", { name: "Use 🧬" }).click();
+  await page.getByRole("button", { name: "Save details" }).click();
+  await expect(page.getByRole("button", { name: "🧬 Cells" })).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByRole("button", { name: "🧬 Cells" })).toBeVisible();
+  await page.getByRole("button", { name: "Atlas map" }).first().click();
+  await expect(page.getByRole("button", { name: "Choose palace Cells" })).toContainText("🧬");
 });

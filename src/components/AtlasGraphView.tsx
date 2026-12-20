@@ -103,6 +103,7 @@ const MAP_NEAREST = 2;
 const MAP_FARTHEST = 12_000;
 const OPEN_SCALE = 2.5; // how large a palace must be drawn for its memory nodes to show
 const READABLE_PX = 54; // narrower memory nodes show no name, and an arrowhead would fill the gap between them
+const GLYPH_PX = 14; // the narrowest memory node whose concept glyph can be made out
 const CARD_PX = 220; // how wide a chosen memory node is drawn
 
 /** What is inside a palace: its memory nodes, and which of them are linked. */
@@ -245,6 +246,7 @@ export function AtlasGraphView({ dimensions, palaces, currentPalaceId, onOpenPal
           nodes: snapshot?.nodes ?? [],
           canvasObjects: snapshot?.canvasObjects ?? [],
           links: snapshot?.edges ?? [],
+          editorSnapshot: snapshot?.palace?.editorSnapshot,
         };
       }),
     ).then((entries) => {
@@ -254,9 +256,9 @@ export function AtlasGraphView({ dimensions, palaces, currentPalaceId, onOpenPal
       setNetwork({ nodes, edges: built.edges });
       setInsides(
         new Map(
-          entries.map(({ palace, nodes: inside, canvasObjects, links }) => [
+          entries.map(({ palace, nodes: inside, canvasObjects, links, editorSnapshot }) => [
             palace.id,
-            { cards: atlasCards(inside, canvasObjects), links },
+            { cards: atlasCards(inside, canvasObjects, editorSnapshot), links },
           ]),
         ),
       );
@@ -672,9 +674,13 @@ function PalaceInside({ inside, spot, view, selectedId, hidden, onChoose }: Pala
       { card, x: spot.x + card.x * spot.scale, y: spot.y + card.y * spot.scale, w: card.w * spot.scale, h: card.h * spot.scale },
     ]),
   );
-  const visible = [...boxes.values()].filter(
-    ({ x, y, w, h }) => Math.abs(x) < (view.w + w) / 2 && Math.abs(y) < (view.h + h) / 2,
-  );
+  const visible = [...boxes.values()]
+    .filter(({ x, y, w, h }) => Math.abs(x) < (view.w + w) / 2 && Math.abs(y) < (view.h + h) / 2)
+    // Small over large, so the boxes that lie on a picture are not under it.
+    .sort((a, b) => b.w * b.h - a.w * a.h);
+  // A picture would show what is under a covered box that lies on it.
+  const showsHidden = (on: { x: number; y: number; w: number; h: number }) =>
+    visible.some(({ card, x, y }) => hidden.has(card.id) && Math.abs(x - on.x) <= on.w / 2 && Math.abs(y - on.y) <= on.h / 2);
   // A link would name a hidden node through its neighbour.
   const links = inside.links.filter((link) => !hidden.has(link.sourceNodeId) && !hidden.has(link.targetNodeId));
   const lines = links
@@ -746,6 +752,10 @@ function PalaceInside({ inside, spot, view, selectedId, hidden, onChoose }: Pala
             </g>
           );
         }
+        const picture = w >= READABLE_PX && card.picture && !showsHidden({ x, y, w, h }) ? card.picture : null;
+        // The picture or glyph takes the top of the box and the name the rest; too small for a name, a glyph stands alone.
+        const named = w >= READABLE_PX;
+        const raised = named && (picture !== null || card.glyph !== null);
         return (
           <g
             key={card.id}
@@ -765,8 +775,31 @@ function PalaceInside({ inside, spot, view, selectedId, hidden, onChoose }: Pala
               stroke={neighbour === "mixed up" ? CONFUSION_COLOR : neighbour || card.id === selectedId ? CHOSEN_COLOR : "#71717a"}
               strokeWidth={card.id === selectedId ? 2 : 1}
             />
-            {w >= READABLE_PX && (
-              <text x={x} y={y} fontSize={font} fill="#e4e4e7" textAnchor="middle" dominantBaseline="middle" pointerEvents="none">
+            {picture ? (
+              <image
+                href={picture}
+                x={x - w * 0.46}
+                y={y - h * 0.46}
+                width={w * 0.92}
+                height={h * 0.68}
+                preserveAspectRatio="xMidYMid meet"
+                pointerEvents="none"
+              />
+            ) : card.glyph && w >= GLYPH_PX ? (
+              <text
+                x={x}
+                y={raised ? y - h * 0.12 : y}
+                fontSize={Math.min(w, h) * (raised ? 0.45 : 0.7)}
+                fill="#e4e4e7"
+                textAnchor="middle"
+                dominantBaseline="central"
+                pointerEvents="none"
+              >
+                {card.glyph}
+              </text>
+            ) : null}
+            {named && (
+              <text x={x} y={raised ? y + h * 0.36 : y} fontSize={raised ? Math.min(font, h * 0.2) : font} fill="#e4e4e7" textAnchor="middle" dominantBaseline="middle" pointerEvents="none">
                 {shorten(card.title, Math.floor((w * 0.92) / (font * 0.58)))}
               </text>
             )}
@@ -818,6 +851,7 @@ function NetworkNode({
   // Up close, outlines and the due badge keep their size instead of growing with the palace.
   const steady = open ? ({ vectorEffect: "non-scaling-stroke" } as const) : {};
   const text = { textAnchor: "middle", dominantBaseline: "middle", pointerEvents: "none" } as const;
+  const emoji = node.emoji && !open ? node.emoji : null;
   return (
     <g
       data-atlas-node={node.id}
@@ -844,6 +878,11 @@ function NetworkNode({
           <circle r={r} fill={color} fillOpacity={node.kind === "place" ? 0.75 : weak ? 0.04 : 0.18} stroke={color} strokeOpacity={weak ? 0.35 : 1} strokeWidth={1.5} {...steady} />
         </>
       )}
+      {emoji && (
+        <text {...text} dominantBaseline="central" y={legible ? -14 : 0} fontSize={legible ? 22 : 36}>
+          {emoji}
+        </text>
+      )}
       {node.kind === "place" ? (
         // Places are the landmarks, so their names stay readable from far away.
         <text {...text} y={r + 12 * labelScale} fontSize={15 * labelScale} fontWeight={600} fill="#d4d4d8">
@@ -853,14 +892,15 @@ function NetworkNode({
         <>
           <text
             {...text}
-            y={open ? -r - 14 / scale : 0}
+            y={open ? -r - 14 / scale : emoji ? 8 : 0}
             fontSize={open ? 16 / scale : 11 * nameScale}
             fill={weak ? "#a1a1aa" : "#e4e4e7"} fontWeight={current ? 700 : 400}
           >
+            {open && node.emoji ? `${node.emoji} ` : ""}
             {shorten(node.label, 12)}
           </text>
           {node.count > 0 && !open && (
-            <text {...text} y={14 * nameScale} fontSize={8 * nameScale} fill={color}>
+            <text {...text} y={(emoji ? 8 : 0) + 14 * nameScale} fontSize={8 * nameScale} fill={color}>
               {node.count}
             </text>
           )}

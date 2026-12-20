@@ -219,15 +219,16 @@ describe("palaceDb", () => {
     const snap = makeSnapshot(palace.id, palace);
     const storeJson = '{"kind":"four-level-block","theme":"Chemistry","generatedAt":"","routeId":null}';
     const nodes = snap.nodes.map((node, i) => (i === 0 ? { ...node, address: "2.3.4", storeRole: "cell" as const } : node));
-    saveSnapshot(db, { ...snap, palace: { ...snap.palace, storeJson }, nodes });
+    saveSnapshot(db, { ...snap, palace: { ...snap.palace, storeJson, emoji: "🧪" }, nodes });
 
     const loaded = loadPalace(db, palace.id)!;
     expect(loaded.palace.storeJson).toBe(storeJson);
     expect(loaded.nodes.find((node) => node.id === nodes[0]!.id)).toMatchObject({ address: "2.3.4", storeRole: "cell" });
     expect(listPalaces(db).find((p) => p.id === palace.id)!.storeJson).toBe(storeJson);
-    // A plain save of what was loaded keeps it: an MCP edit must not drop the marker.
+    expect(listPalaces(db).find((p) => p.id === palace.id)!.emoji).toBe("🧪");
+    // A plain save of what was loaded keeps both: an MCP edit must not drop the marker or the emoji.
     saveSnapshot(db, loaded);
-    expect(loadPalace(db, palace.id)!.palace.storeJson).toBe(storeJson);
+    expect(loadPalace(db, palace.id)!.palace).toMatchObject({ storeJson, emoji: "🧪" });
   });
 
   it("keeps a confusion link's kind through save and load, and leaves an ordinary edge without one", () => {

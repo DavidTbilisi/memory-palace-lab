@@ -40,7 +40,8 @@ CREATE TABLE IF NOT EXISTS palaces (
     purge_at TEXT,
     rev INTEGER NOT NULL DEFAULT 0,
     updated_at TEXT,
-    store_json TEXT
+    store_json TEXT,
+    emoji TEXT
 );
 
 CREATE TABLE IF NOT EXISTS sync_state (
@@ -170,6 +171,8 @@ const COLUMN_UPGRADES = [
   "ALTER TABLE palaces ADD COLUMN updated_at TEXT",
   // Generated loci stores; src-tauri/src/db.rs adds the same column.
   "ALTER TABLE palaces ADD COLUMN store_json TEXT",
+  // A palace's emoji; src-tauri/src/db.rs adds the same column.
+  "ALTER TABLE palaces ADD COLUMN emoji TEXT",
   // Confusion links; src-tauri/src/db.rs adds the same column.
   "ALTER TABLE edges ADD COLUMN kind TEXT NOT NULL DEFAULT ''",
   `CREATE TABLE IF NOT EXISTS sync_state (
@@ -236,6 +239,7 @@ function palaceFromRow(row: Row): Palace {
     rev: typeof row.rev === "number" ? row.rev : 0,
     updatedAt: optStr(row, "updated_at"),
     storeJson: optStr(row, "store_json"),
+    emoji: optStr(row, "emoji"),
   };
 }
 
@@ -283,7 +287,7 @@ export function listPalaces(db: DatabaseSync): Palace[] {
   purgeExpiredPalaces(db);
   const rows = db
     .prepare(
-      `SELECT id, name, created_at, alias, atlas_path, deleted_at, purge_at, rev, updated_at, store_json
+      `SELECT id, name, created_at, alias, atlas_path, deleted_at, purge_at, rev, updated_at, store_json, emoji
        FROM palaces
        WHERE deleted_at IS NULL
        ORDER BY COALESCE(atlas_path, ''), created_at DESC`,
@@ -296,7 +300,7 @@ export function listTrashedPalaces(db: DatabaseSync): Palace[] {
   purgeExpiredPalaces(db);
   const rows = db
     .prepare(
-      `SELECT id, name, created_at, alias, atlas_path, deleted_at, purge_at, rev, updated_at, store_json
+      `SELECT id, name, created_at, alias, atlas_path, deleted_at, purge_at, rev, updated_at, store_json, emoji
        FROM palaces
        WHERE deleted_at IS NOT NULL
        ORDER BY purge_at ASC, created_at DESC`,
@@ -327,6 +331,7 @@ export function createPalace(
     rev: 1,
     updatedAt: createdAt,
     storeJson: null,
+    emoji: null,
   };
 }
 
@@ -334,7 +339,7 @@ export function loadPalace(db: DatabaseSync, palaceId: string): PalaceSnapshot |
   purgeExpiredPalaces(db);
   const palaceRow = db
     .prepare(
-      `SELECT id, name, created_at, alias, atlas_path, editor_snapshot, deleted_at, purge_at, rev, updated_at, store_json
+      `SELECT id, name, created_at, alias, atlas_path, editor_snapshot, deleted_at, purge_at, rev, updated_at, store_json, emoji
        FROM palaces WHERE id = ? AND deleted_at IS NULL`,
     )
     .get(palaceId) as Row | undefined;
@@ -456,8 +461,8 @@ export function saveSnapshot(db: DatabaseSync, snap: PalaceSnapshot): void {
   // the stored row, never from the caller, so a snapshot cannot forge a revision.
   const now = new Date().toISOString();
   db.prepare(
-    `INSERT INTO palaces (id, name, created_at, alias, atlas_path, editor_snapshot, deleted_at, purge_at, rev, updated_at, store_json)
-     VALUES (?, ?, ?, ?, ?, ?, NULL, NULL, 1, ?, ?)
+    `INSERT INTO palaces (id, name, created_at, alias, atlas_path, editor_snapshot, deleted_at, purge_at, rev, updated_at, store_json, emoji)
+     VALUES (?, ?, ?, ?, ?, ?, NULL, NULL, 1, ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET
          name = excluded.name,
          alias = excluded.alias,
@@ -465,7 +470,8 @@ export function saveSnapshot(db: DatabaseSync, snap: PalaceSnapshot): void {
          editor_snapshot = excluded.editor_snapshot,
          rev = palaces.rev + 1,
          updated_at = excluded.updated_at,
-         store_json = excluded.store_json`,
+         store_json = excluded.store_json,
+         emoji = excluded.emoji`,
   ).run(
     palaceId,
     snap.palace.name,
@@ -475,6 +481,7 @@ export function saveSnapshot(db: DatabaseSync, snap: PalaceSnapshot): void {
     snap.palace.editorSnapshot ?? null,
     now,
     snap.palace.storeJson ?? null,
+    snap.palace.emoji ?? null,
   );
 
   db.prepare("DELETE FROM loci WHERE route_id IN (SELECT id FROM routes WHERE palace_id = ?)").run(
@@ -630,7 +637,7 @@ export function appendAnalyticsEvents(db: DatabaseSync, events: AnalyticsEvent[]
 export function resolvePalace(db: DatabaseSync, ref: string): Palace {
   const byId = db
     .prepare(
-      `SELECT id, name, created_at, alias, atlas_path, deleted_at, purge_at, rev, updated_at, store_json
+      `SELECT id, name, created_at, alias, atlas_path, deleted_at, purge_at, rev, updated_at, store_json, emoji
        FROM palaces WHERE id = ? AND deleted_at IS NULL`,
     )
     .get(ref) as Row | undefined;
@@ -638,7 +645,7 @@ export function resolvePalace(db: DatabaseSync, ref: string): Palace {
 
   const matches = db
     .prepare(
-      `SELECT id, name, created_at, alias, atlas_path, deleted_at, purge_at, rev, updated_at, store_json
+      `SELECT id, name, created_at, alias, atlas_path, deleted_at, purge_at, rev, updated_at, store_json, emoji
        FROM palaces
        WHERE deleted_at IS NULL AND (name = ? COLLATE NOCASE OR alias = ? COLLATE NOCASE)`,
     )

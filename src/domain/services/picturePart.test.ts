@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { picturePart, savedPicturePart } from "./picturePart";
+import { picturePart, savedPicturePart, savedPictures } from "./picturePart";
 
 const geo = (nodeId: string, x: number, y: number, more: object = {}) => ({
   id: `shape:${nodeId}`, typeName: "shape", type: "geo", parentId: "page:1", x, y, rotation: 0,
@@ -48,4 +48,15 @@ describe("picturePart", () => {
     expect(savedPicturePart('{"image"', "n")).toBeNull();
     expect(savedPicturePart(null, "n")).toBeNull();
   });
+});
+
+it("finds the picture of each picture node on a saved canvas", () => {
+  const store = {
+    a: { id: "asset:a", typeName: "asset", type: "image", props: { src: "data:image/png;base64,AA" } },
+    b: { id: "shape:b", typeName: "shape", type: "image", props: { assetId: "asset:a" }, meta: { mpNodeId: "cell" } },
+    c: { id: "shape:c", typeName: "shape", type: "image", props: { assetId: "asset:a" }, meta: {} },
+    d: { id: "shape:d", typeName: "shape", type: "geo", props: {}, meta: { mpNodeId: "box" } },
+  };
+  expect([...savedPictures(JSON.stringify({ document: { store } }))]).toEqual([["cell", "data:image/png;base64,AA"]]);
+  expect(savedPictures("{").size).toBe(0);
 });

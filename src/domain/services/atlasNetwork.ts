@@ -1,6 +1,8 @@
 import type { CanvasObject, MemoryNode, Palace } from "../entities/types";
 import { composeAtlasPath, splitAtlasPath } from "./atlasHierarchy";
 import { parseStore } from "./generatedStore";
+import { pictureOf } from "./multipleChoice";
+import { savedPictures } from "./picturePart";
 
 export type Vec3 = { x: number; y: number; z: number };
 
@@ -12,6 +14,8 @@ export type AtlasNetworkNode = Vec3 & {
   atlasPath: string;
   /** Memory nodes in a palace, or palaces anywhere inside a place. */
   count: number;
+  /** A palace's own, when one was picked. */
+  emoji?: string | null;
 };
 
 export type AtlasNetworkEdge = { from: string; to: string; kind: "inside" | "portal" };
@@ -53,6 +57,7 @@ export function buildAtlasNetwork(entries: { palace: Palace; nodes: MemoryNode[]
       kind: parseStore(palace.storeJson) ? "store" : "palace",
       atlasPath: composeAtlasPath(segments),
       count: memoryNodes.length,
+      emoji: palace.emoji,
     });
     const targets = new Set(
       memoryNodes.flatMap((n) => (n.kind === "portal" && n.portal?.targetPalaceId ? [n.portal.targetPalaceId] : [])),
@@ -65,13 +70,23 @@ export function buildAtlasNetwork(entries: { palace: Palace; nodes: MemoryNode[]
 }
 
 /** A memory node as drawn inside its palace's circle: middle and size, measured from the palace's middle. */
-export type AtlasCard = { id: string; title: string; x: number; y: number; w: number; h: number };
+export type AtlasCard = {
+  id: string;
+  title: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** The node's picture: the one it is, or the first in its note. */
+  picture: string | null;
+  glyph: string | null;
+};
 
 const INSIDE_RADIUS = 32;
 const LARGEST_CARD_SCALE = 0.15; // so a palace with one node is not all node
 
 /** The palace's own canvas in miniature, fitted inside its circle. */
-export function atlasCards(nodes: MemoryNode[], canvasObjects: CanvasObject[]): AtlasCard[] {
+export function atlasCards(nodes: MemoryNode[], canvasObjects: CanvasObject[], editorSnapshot?: string | null): AtlasCard[] {
   const objects = new Map(canvasObjects.map((object) => [object.id, object]));
   const placed = nodes.flatMap((node) => {
     const object = objects.get(node.objectId);
@@ -83,6 +98,7 @@ export function atlasCards(nodes: MemoryNode[], canvasObjects: CanvasObject[]): 
   const width = Math.max(...placed.map(({ object }) => object.x + object.width)) - left;
   const height = Math.max(...placed.map(({ object }) => object.y + object.height)) - top;
   const scale = Math.min(LARGEST_CARD_SCALE, INSIDE_RADIUS / Math.max(1, Math.hypot(width, height) / 2));
+  const pictures = savedPictures(editorSnapshot);
   return placed.map(({ node, object }) => ({
     id: node.id,
     title: node.title.trim() || "Untitled node",
@@ -90,6 +106,8 @@ export function atlasCards(nodes: MemoryNode[], canvasObjects: CanvasObject[]): 
     y: (object.y + object.height / 2 - top - height / 2) * scale,
     w: object.width * scale,
     h: object.height * scale,
+    picture: pictures.get(node.id) ?? pictureOf(node),
+    glyph: node.glyph ?? null,
   }));
 }
 
@@ -196,8 +214,8 @@ export function layoutAtlasNetwork(
   return bodies.map(toNode);
 }
 
-function toNode({ id, label, kind, atlasPath, count, x, y, z }: AtlasNetworkNode): AtlasNetworkNode {
-  return { id, label, kind, atlasPath, count, x, y, z };
+function toNode({ id, label, kind, atlasPath, count, emoji, x, y, z }: AtlasNetworkNode): AtlasNetworkNode {
+  return { id, label, kind, atlasPath, count, emoji, x, y, z };
 }
 
 /**

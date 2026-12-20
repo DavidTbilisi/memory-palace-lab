@@ -146,7 +146,7 @@ describe("AtlasEditorPage - Atlas Hierarchy Editor (#12)", () => {
       async (id) =>
         (id === "p3"
           ? {
-              nodes: ids.map((n) => ({ id: n, objectId: n, title: `Node ${n}` })),
+              nodes: ids.map((n) => ({ id: n, objectId: n, title: `Node ${n}`, content: "" })),
               canvasObjects: ids.map((n, i) => ({ id: n, x: i * 300, y: 0, width: 180, height: 100 })),
               edges: [link("a", "b"), link("b", "c", "confusion"), link("c", "d")],
             }
@@ -185,7 +185,7 @@ describe("AtlasEditorPage - Atlas Hierarchy Editor (#12)", () => {
     const due = (day: number) => `2026-02-0${day}T00:00:00.000Z`;
     const withNodes = (id: string, days: number[]) => {
       const snapshot = reviewed(id, days.map(due));
-      return { ...snapshot, nodes: days.map((_, i) => ({ id: `${id}-node${i}`, objectId: `${id}-o${i}`, title: `Secret ${id} ${i}`, content: "" })) } as unknown as DueQueueSnapshot;
+      return { ...snapshot, nodes: days.map((_, i) => ({ id: `${id}-node${i}`, objectId: `${id}-o${i}`, title: `Secret ${id} ${i}`, content: `<img src="secret-${id}-${i}.png">`, glyph: "🔦" })) } as unknown as DueQueueSnapshot;
     };
     // By date alone the flight would go p2, p3, p2.
     const snapshots = [withNodes("p2", [1, 3]), withNodes("p3", [2])];
@@ -209,7 +209,7 @@ describe("AtlasEditorPage - Atlas Hierarchy Editor (#12)", () => {
       const flight = screen.getByRole("region", { name: "Review flight" });
       expect(flight).toHaveTextContent("1 of 3 · p2");
       expect(screen.getAllByTestId("atlas-cover").map((cover) => cover.getAttribute("data-asked"))).toEqual(["true", null]);
-      expect(container.innerHTML).not.toContain("Secret");
+      expect(container.innerHTML).not.toMatch(/secret|🔦/i); // its name, its picture and its glyph
       expect(container.querySelector("[data-atlas-link]")).toBeNull();
       fireEvent.keyDown(window, { key: "3" }); // no rating before the answer is seen
       expect(rateDueStop).not.toHaveBeenCalled();
@@ -217,7 +217,8 @@ describe("AtlasEditorPage - Atlas Hierarchy Editor (#12)", () => {
       fireEvent.keyDown(window, { key: " " });
       expect(screen.getByTestId("flight-answer")).toHaveTextContent("Secret p2 0");
       expect(screen.getByRole("button", { name: "Choose node Secret p2 0" })).toBeInTheDocument();
-      expect(container.innerHTML).not.toContain("Secret p2 1");
+      expect(container.querySelector("image")).toHaveAttribute("href", "secret-p2-0.png");
+      expect(container.innerHTML).not.toMatch(/secret.p2.1/i);
       fireEvent.keyDown(window, { key: "1" });
       fireEvent.keyDown(window, { key: "1" }); // a double press rates once
       await waitFor(() => expect(flight).toHaveTextContent("2 of 4 · p2"));
@@ -238,8 +239,54 @@ describe("AtlasEditorPage - Atlas Hierarchy Editor (#12)", () => {
         fireEvent.keyDown(window, { key: "3" });
       }
       await waitFor(() => expect(screen.getByRole("region", { name: "Review flight" })).toHaveTextContent("Done: 4 cards reviewed"));
+      // The rating taken back does not count; the card asked again counts twice.
+      expect(screen.getByTestId("flight-results")).toHaveTextContent("Again 1Hard 0Good 3Easy 0");
+      expect(screen.getByRole("img", { name: "p2: 1 Again, 2 Good" })).toBeInTheDocument();
+      expect(screen.getByRole("img", { name: "p3: 1 Good" })).toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: "Close" }));
       expect(screen.queryByRole("region", { name: "Review flight" })).not.toBeInTheDocument();
+    } finally {
+      load.mockRestore();
+      vi.stubGlobal("matchMedia", undefined);
+    }
+  });
+
+  it("shows a palace's emoji on the map", async () => {
+    Object.assign(state, { palaces: [{ id: "p1", name: "Cells", atlasPath: null, emoji: "🧬" }] });
+    render(<AtlasEditorPage onOpenPalace={vi.fn()} />);
+    expect(await screen.findByRole("button", { name: "Choose palace Cells" })).toHaveTextContent("🧬");
+  });
+
+  it("keeps a picture back while a box that lies on it is hidden", async () => {
+    const snapshot = {
+      ...reviewed("p1", ["2026-02-01T00:00:00.000Z"]),
+      nodes: [
+        { id: "p1-node0", objectId: "box", title: "Nucleus", content: "" },
+        { id: "diagram", objectId: "diagram", title: "Cell diagram", content: '<img src="cell.png">' },
+      ],
+    } as unknown as DueQueueSnapshot;
+    setReview([snapshot]);
+    const load = vi.spyOn(getPalaceRepository(), "loadPalace").mockImplementation(
+      async (id) =>
+        (id === "p1"
+          ? {
+              nodes: snapshot.nodes,
+              canvasObjects: [
+                { id: "box", x: 250, y: 150, width: 180, height: 60 },
+                { id: "diagram", x: 0, y: 0, width: 600, height: 400 },
+              ],
+              edges: [],
+            }
+          : null) as never,
+    );
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    try {
+      const { container } = render(<AtlasEditorPage onOpenPalace={vi.fn()} />);
+      fireEvent.click(await screen.findByRole("button", { name: "Fly my reviews (1)" }));
+      expect(screen.getByRole("button", { name: "Choose node Cell diagram" })).toBeInTheDocument();
+      expect(container.querySelector("image")).toBeNull();
+      fireEvent.keyDown(window, { key: " " });
+      expect(container.querySelector("image")).toHaveAttribute("href", "cell.png");
     } finally {
       load.mockRestore();
       vi.stubGlobal("matchMedia", undefined);

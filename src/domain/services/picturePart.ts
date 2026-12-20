@@ -118,14 +118,31 @@ export function picturePart(records: readonly unknown[], nodeId: string): Pictur
   };
 }
 
-/** The same, from a palace's saved canvas. */
-export function savedPicturePart(editorSnapshot: string | null | undefined, nodeId: string): PicturePart | null {
+/** The records of a palace's saved canvas, when it holds a picture. */
+function savedPictureRecords(editorSnapshot: string | null | undefined): unknown[] {
   // Most palaces hold no picture, and a saved canvas can be megabytes.
-  if (!editorSnapshot?.includes('"image"')) return null;
+  if (!editorSnapshot?.includes('"image"')) return [];
   try {
     const saved = JSON.parse(editorSnapshot) as { document?: { store?: object }; store?: object };
-    return picturePart(Object.values(saved.document?.store ?? saved.store ?? {}), nodeId);
+    return Object.values(saved.document?.store ?? saved.store ?? {});
   } catch {
-    return null;
+    return [];
   }
+}
+
+/** The same, from a palace's saved canvas. */
+export function savedPicturePart(editorSnapshot: string | null | undefined, nodeId: string): PicturePart | null {
+  return picturePart(savedPictureRecords(editorSnapshot), nodeId);
+}
+
+/** The picture of each picture node on a saved canvas, by node. */
+export function savedPictures(editorSnapshot: string | null | undefined): Map<string, string> {
+  const records = savedPictureRecords(editorSnapshot) as TldrawRecord[];
+  const sources = new Map(records.map((record) => [record.id, record.props?.src]));
+  return new Map(
+    records.flatMap(({ typeName, type, meta, props }) => {
+      const src = typeName === "shape" && type === "image" && props?.assetId ? sources.get(props.assetId) : null;
+      return meta?.mpNodeId && src ? [[meta.mpNodeId, src] as const] : [];
+    }),
+  );
 }
