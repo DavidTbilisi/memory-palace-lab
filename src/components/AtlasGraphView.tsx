@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Maximize } from "lucide-react";
 import { startReviewAt } from "../app/reviewNavigation";
-import type { Palace } from "../domain/entities/types";
+import type { MemoryEdge, Palace } from "../domain/entities/types";
 import { splitAtlasPath } from "../domain/services/atlasHierarchy";
 import {
   FOCAL,
@@ -13,6 +13,7 @@ import {
   nodeRadius,
   project,
   projectLine,
+  rimPoint,
   toCameraSpace,
   type AtlasCard,
   type AtlasNetwork,
@@ -21,6 +22,7 @@ import {
   type ScreenPoint,
   type Vec3,
 } from "../domain/services/atlasNetwork";
+import { isConfusionEdge } from "../domain/services/confusion";
 import { buildMemoryStrengthDashboard, formatDashboardUrgency, urgencyFromScore } from "../domain/services/memoryStrengthService";
 import { getPalaceRepository } from "../infrastructure/palaceRepositoryProvider";
 import { usePalaceStore } from "../store/palaceStore";
@@ -64,6 +66,9 @@ function nodeColor(atlasPath: string): string {
   return "#0ea5e9"; // sky-500
 }
 
+const CONFUSION_COLOR = "#fb923c"; // orange-400, as confusion links are orange on the canvas
+const CHOSEN_COLOR = "#f4f4f5";
+
 const isWeak = (strength: number) => ["weak", "critical"].includes(urgencyFromScore(strength));
 
 const shorten = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
@@ -94,10 +99,11 @@ const CLICK_SLOP = 4; // px a press may wander and still be a click
 const MAP_NEAREST = 2;
 const MAP_FARTHEST = 12_000;
 const OPEN_SCALE = 2.5; // how large a palace must be drawn for its memory nodes to show
+const READABLE_PX = 54; // narrower memory nodes show no name, and an arrowhead would fill the gap between them
 const CARD_PX = 220; // how wide a chosen memory node is drawn
 
 /** What is inside a palace: its memory nodes, and which of them are linked. */
-type Inside = { cards: AtlasCard[]; links: { sourceNodeId: string; targetNodeId: string }[] };
+type Inside = { cards: AtlasCard[]; links: Pick<MemoryEdge, "sourceNodeId" | "targetNodeId" | "kind">[] };
 
 /** Flying slows down near a palace, or it would be crossed before its nodes could be seen. */
 function pace(camera: Camera, nodes: AtlasNetworkNode[]): number {
@@ -423,6 +429,7 @@ export function AtlasGraphView({ dimensions, palaces, currentPalaceId, onOpenPal
   const legend = [
     queue.items.length > 0 && "Glowing: reviews due",
     [...strengths.values()].some(isWeak) && "Faded: weak recall",
+    selectedOpen && selectedInside?.links.some(isConfusionEdge) && "Orange dashes: nodes you mix up",
   ].filter(Boolean);
   const options = useMemo(
     () => [...(network?.nodes ?? [])].sort((a, b) => a.label.localeCompare(b.label)),
@@ -457,6 +464,9 @@ export function AtlasGraphView({ dimensions, palaces, currentPalaceId, onOpenPal
           <defs>
             <marker id="atlas-arrow" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
               <polygon points="0 0, 8 3, 0 6" fill="#a1a1aa" />
+            </marker>
+            <marker id="atlas-arrow-chosen" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+              <polygon points="0 0, 8 3, 0 6" fill={CHOSEN_COLOR} />
             </marker>
             <radialGradient id="atlas-due">
               <stop offset="45%" stopColor="#fbbf24" stopOpacity={0.6} />
@@ -628,20 +638,58 @@ function PalaceInside({ inside, spot, view, selectedId, onChoose }: PalaceInside
   const visible = [...boxes.values()].filter(
     ({ x, y, w, h }) => Math.abs(x) < (view.w + w) / 2 && Math.abs(y) < (view.h + h) / 2,
   );
+  const lines = inside.links
+    .flatMap((link) => {
+      const from = boxes.get(link.sourceNodeId);
+      const to = boxes.get(link.targetNodeId);
+      const end = from && to && rimPoint(to, from);
+      if (
+        !end ||
+        Math.min(from.x, end.x) > view.w / 2 ||
+        Math.max(from.x, end.x) < -view.w / 2 ||
+        Math.min(from.y, end.y) > view.h / 2 ||
+        Math.max(from.y, end.y) < -view.h / 2
+      ) {
+        return [];
+      }
+      const chosen = from.card.id === selectedId || to.card.id === selectedId;
+      return [{ x1: from.x, y1: from.y, x2: end.x, y2: end.y, chosen, confusion: isConfusionEdge(link), arrow: to.w >= READABLE_PX }];
+    })
+    // Drawn last is drawn on top: mix-ups over ordinary links, the chosen node's links over the rest.
+    .sort((a, b) => Number(a.chosen) - Number(b.chosen) || Number(a.confusion) - Number(b.confusion));
+  /** How the chosen node's neighbours are linked to it. */
+  const neighbours = new Map<string, "linked" | "mixed up">();
+  for (const link of inside.links) {
+    if (link.sourceNodeId !== selectedId && link.targetNodeId !== selectedId) continue;
+    const other = link.sourceNodeId === selectedId ? link.targetNodeId : link.sourceNodeId;
+    if (isConfusionEdge(link)) neighbours.set(other, "mixed up");
+    else if (!neighbours.has(other)) neighbours.set(other, "linked");
+  }
+  const dimRest = boxes.has(selectedId);
   return (
     <g data-testid="atlas-inside" className="select-none">
-      {inside.links.map(({ sourceNodeId, targetNodeId }, i) => {
-        const from = boxes.get(sourceNodeId);
-        const to = boxes.get(targetNodeId);
-        return from && to && <line key={i} x1={from.x} y1={from.y} x2={to.x} y2={to.y} stroke="#52525b" />;
-      })}
+      {lines.map(({ chosen, confusion, arrow, ...line }, i) => (
+        <line
+          key={i}
+          {...line}
+          data-atlas-link={confusion ? "confusion" : "cast"}
+          data-chosen={chosen || undefined}
+          stroke={confusion ? CONFUSION_COLOR : chosen ? CHOSEN_COLOR : "#71717a"}
+          strokeWidth={chosen ? 2 : 1}
+          strokeDasharray={confusion ? "6 4" : undefined}
+          opacity={dimRest && !chosen ? 0.35 : 1}
+          // Mixing two nodes up has no direction.
+          markerEnd={confusion || !arrow ? undefined : `url(#${chosen ? "atlas-arrow-chosen" : "atlas-arrow"})`}
+        />
+      ))}
       {visible.map(({ card, x, y, w, h }) => {
         const font = Math.min(15, w / 9);
+        const neighbour = card.id === selectedId ? undefined : neighbours.get(card.id);
         return (
           <g
             key={card.id}
             role="button"
-            aria-label={`Choose node ${card.title}`}
+            aria-label={`Choose node ${card.title}${neighbour ? `, ${neighbour}` : ""}`}
             className="cursor-pointer"
             onClick={() => onChoose(card)}
           >
@@ -653,10 +701,10 @@ function PalaceInside({ inside, spot, view, selectedId, onChoose }: PalaceInside
               height={h}
               rx={Math.min(8, h / 6)}
               fill="#27272a"
-              stroke={card.id === selectedId ? "#f4f4f5" : "#71717a"}
+              stroke={neighbour === "mixed up" ? CONFUSION_COLOR : neighbour || card.id === selectedId ? CHOSEN_COLOR : "#71717a"}
               strokeWidth={card.id === selectedId ? 2 : 1}
             />
-            {font >= 6 && (
+            {w >= READABLE_PX && (
               <text x={x} y={y} fontSize={font} fill="#e4e4e7" textAnchor="middle" dominantBaseline="middle" pointerEvents="none">
                 {shorten(card.title, Math.floor((w * 0.92) / (font * 0.58)))}
               </text>

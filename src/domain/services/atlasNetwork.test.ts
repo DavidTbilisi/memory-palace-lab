@@ -9,6 +9,7 @@ import {
   nodeRadius,
   project,
   projectLine,
+  rimPoint,
   toCameraSpace,
   type Camera,
 } from "./atlasNetwork";
@@ -65,6 +66,21 @@ describe("atlasCards", () => {
     expect([card.x, card.y]).toEqual([0, 0]);
     expect(card.w).toBeLessThan(nodeRadius({ kind: "palace" }));
     expect(atlasCards([], [])).toEqual([]);
+  });
+});
+
+describe("rimPoint", () => {
+  const box = { x: 100, y: 50, w: 40, h: 20 };
+
+  it("stops a line at the side of the box it comes from", () => {
+    expect(rimPoint(box, { x: 0, y: 50 })).toEqual({ x: 80, y: 50 });
+    expect(rimPoint(box, { x: 100, y: 150 })).toEqual({ x: 100, y: 60 });
+    expect(rimPoint(box, { x: 200, y: 100 })).toEqual({ x: 120, y: 60 });
+  });
+
+  it("has no point for a line that starts inside the box", () => {
+    expect(rimPoint(box, { x: 100, y: 50 })).toBeNull();
+    expect(rimPoint(box, { x: 110, y: 55 })).toBeNull();
   });
 });
 

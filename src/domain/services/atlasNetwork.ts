@@ -93,6 +93,17 @@ export function atlasCards(nodes: MemoryNode[], canvasObjects: CanvasObject[]): 
   }));
 }
 
+/** Where a line from outside meets a box, so an arrowhead is not under it; null when it starts inside the box. */
+export function rimPoint(
+  box: { x: number; y: number; w: number; h: number },
+  from: { x: number; y: number },
+): { x: number; y: number } | null {
+  const dx = from.x - box.x;
+  const dy = from.y - box.y;
+  const t = Math.min(box.w / 2 / Math.abs(dx), box.h / 2 / Math.abs(dy));
+  return t < 1 ? { x: box.x + dx * t, y: box.y + dy * t } : null;
+}
+
 const REPULSION = 24_000;
 const SPRING = 0.04;
 const SPRING_LENGTH = 110;

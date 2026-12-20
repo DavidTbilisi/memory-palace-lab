@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { AtlasEditorPage } from "./AtlasEditorPage";
 import { startReviewAt } from "../app/reviewNavigation";
 import { buildDueQueue, type DueQueueSnapshot } from "../domain/services/dueQueue";
+import { getPalaceRepository } from "../infrastructure/palaceRepositoryProvider";
 import { usePalaceStore, type PalaceStore } from "../store/palaceStore";
 
 // Mock the store
@@ -133,6 +134,42 @@ describe("AtlasEditorPage - Atlas Hierarchy Editor (#12)", () => {
     expect(screen.getByRole("status")).toHaveTextContent("2 due");
     await user.click(screen.getByRole("button", { name: "Review now" }));
     expect(startReviewAt).toHaveBeenCalledWith(expect.objectContaining({ palaceId: "p2", locusId: "p2-stop1" }));
+  });
+
+  it("points links at their target, marks mix-ups, and lights up the chosen node's links", async () => {
+    const user = userEvent.setup();
+    const ids = ["a", "b", "c", "d"];
+    const link = (sourceNodeId: string, targetNodeId: string, kind = "") => ({ id: sourceNodeId + targetNodeId, sourceNodeId, targetNodeId, kind });
+    const load = vi.spyOn(getPalaceRepository(), "loadPalace").mockImplementation(
+      async (id) =>
+        (id === "p3"
+          ? {
+              nodes: ids.map((n) => ({ id: n, objectId: n, title: `Node ${n}` })),
+              canvasObjects: ids.map((n, i) => ({ id: n, x: i * 300, y: 0, width: 180, height: 100 })),
+              edges: [link("a", "b"), link("b", "c", "confusion"), link("c", "d")],
+            }
+          : null) as never,
+    );
+    vi.stubGlobal("matchMedia", () => ({ matches: true })); // reduced motion: arrive at once
+    try {
+      render(<AtlasEditorPage onOpenPalace={vi.fn()} />);
+      await screen.findByRole("button", { name: "Choose palace Study Hub" });
+      await user.selectOptions(screen.getByRole("combobox", { name: "Fly to" }), "Study Hub");
+      await user.click(screen.getByRole("button", { name: "Go inside" }));
+      const links = (selector: string) => [...screen.getByTestId("atlas-inside").querySelectorAll(selector)];
+      expect(links('[data-atlas-link="cast"][marker-end]')).toHaveLength(2);
+      expect(links('[data-atlas-link="confusion"][stroke-dasharray]:not([marker-end])')).toHaveLength(1);
+      expect(links("[data-chosen]")).toHaveLength(0);
+      expect(screen.getByText(/Orange dashes: nodes you mix up/)).toBeInTheDocument();
+
+      await user.selectOptions(screen.getByRole("combobox", { name: "Node in Study Hub" }), "Node b");
+      expect(links("[data-chosen]").map((line) => line.getAttribute("data-atlas-link"))).toEqual(["cast", "confusion"]);
+      expect(screen.getByRole("button", { name: "Choose node Node a, linked" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Choose node Node c, mixed up" })).toBeInTheDocument();
+    } finally {
+      load.mockRestore();
+      vi.stubGlobal("matchMedia", undefined);
+    }
   });
 
   it("should render the page without errors", () => {
