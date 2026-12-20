@@ -14,7 +14,7 @@ import type { LibrarySection } from "../content/library";
 const PANEL_WRAP = "min-h-0 flex-1 overflow-y-auto p-5";
 const PANEL_WRAP_HIDDEN = "min-h-0 flex-1 overflow-hidden p-5";
 const PANEL_CARD =
-  "relative h-full rounded-[30px] border border-zinc-800 bg-zinc-950/45 p-5";
+  "relative rounded-[30px] border border-zinc-800 bg-zinc-950/45 p-5";
 
 export type OpenLibraryTarget = {
   section?: LibrarySection;
@@ -61,9 +61,11 @@ function card(
   props: BodyProps,
   wrap = PANEL_WRAP,
 ) {
+  // A scrolling page's card grows with its content; a fixed height would end its border early.
+  const height = wrap === PANEL_WRAP_HIDDEN ? "h-full" : "min-h-full";
   return (
     <div className={wrap}>
-      <div className={PANEL_CARD}>
+      <div className={`${PANEL_CARD} ${height}`}>
         <AboutPageLink page={page} onOpenLibrary={props.onOpenLibrary} />
         {children}
       </div>
