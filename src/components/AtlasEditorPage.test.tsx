@@ -2,10 +2,40 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { AtlasEditorPage } from "./AtlasEditorPage";
+import { startReviewAt } from "../app/reviewNavigation";
+import { buildDueQueue, type DueQueueSnapshot } from "../domain/services/dueQueue";
 import { usePalaceStore, type PalaceStore } from "../store/palaceStore";
 
 // Mock the store
 vi.mock("../store/palaceStore");
+vi.mock("../app/reviewNavigation");
+
+const review = vi.hoisted(() => ({ snapshots: [] as unknown[], queue: {} as unknown }));
+vi.mock("./hooks/useDueQueue", () => ({ useDueQueue: () => review }));
+
+/** A palace with one stop per review time, all on one route. */
+function reviewed(id: string, nextReviewAts: string[]) {
+  return {
+    palace: { id, name: id, atlasPath: null },
+    routes: [{ id: `${id}-route`, name: "Route" }],
+    nodes: [],
+    loci: nextReviewAts.map((nextReviewAt, i) => ({
+      id: `${id}-stop${i}`, palaceId: id, routeId: `${id}-route`, nodeId: `${id}-node${i}`, label: "", orderIndex: i,
+      nextReviewAt, lastReviewedAt: "2026-01-01T00:00:00.000Z", interval: 5, repetitions: 2,
+    })),
+  } as unknown as DueQueueSnapshot;
+}
+
+const ratedEvent = (palaceId: string, rating: string) => ({
+  id: `${palaceId}-${rating}`, eventType: "walk_recall_rated", eventGroup: "review", sessionId: "s", palaceId,
+  routeId: `${palaceId}-route`, nodeId: `${palaceId}-node0`, createdAt: "2026-01-01T00:00:00.000Z",
+  payloadJson: JSON.stringify({ rating, locusId: `${palaceId}-stop0`, slot: null }),
+});
+
+function setReview(snapshots: DueQueueSnapshot[]) {
+  review.snapshots = snapshots;
+  review.queue = buildDueQueue(snapshots);
+}
 
 // jsdom has no layout, so nothing to observe.
 vi.stubGlobal("ResizeObserver", class {
@@ -23,6 +53,7 @@ describe("AtlasEditorPage - Atlas Hierarchy Editor (#12)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     window.localStorage.clear();
+    setReview([]);
     // One object for every call: the network reloads when the palaces change.
     const state = {
       palaces: [
@@ -31,6 +62,7 @@ describe("AtlasEditorPage - Atlas Hierarchy Editor (#12)", () => {
         { id: "p3", name: "Study Hub", atlasPath: null }, // No path = root
       ],
       nodes: [],
+      analyticsEvents: [ratedEvent("p1", "again"), ratedEvent("p2", "easy")],
       currentPalace: null,
       openPalace: vi.fn(),
     };
@@ -78,6 +110,29 @@ describe("AtlasEditorPage - Atlas Hierarchy Editor (#12)", () => {
     await user.selectOptions(screen.getByRole("combobox", { name: "Fly to" }), "Memory Master");
     await user.click(screen.getByRole("button", { name: "Open palace" }));
     expect(onOpenPalace).toHaveBeenCalledWith("p1");
+  });
+
+  it("marks palaces with reviews due and weak recall, and starts the most overdue review", async () => {
+    const user = userEvent.setup();
+    const later = "2999-01-01T00:00:00.000Z";
+    setReview([
+      reviewed("p1", [later]), // rated Again, nothing due
+      reviewed("p2", ["2026-02-02T00:00:00.000Z", "2026-02-01T00:00:00.000Z", later]),
+      reviewed("p3", [later]), // never rated: unknown, so not weak
+    ]);
+    render(<AtlasEditorPage onOpenPalace={vi.fn()} />);
+    const weak = await screen.findByRole("button", { name: "Choose palace Memory Master, weak recall" });
+    expect(screen.getByRole("button", { name: "Choose palace Study Hub" })).toBeInTheDocument();
+    expect(screen.getAllByTestId("atlas-due")).toHaveLength(1);
+
+    fireEvent.click(weak);
+    expect(screen.getByRole("status")).toHaveTextContent(/strength \d+ \((weak|critical)\)/);
+    expect(screen.queryByRole("button", { name: "Review now" })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /^Choose palace Learning Palace, 2 due/ }));
+    expect(screen.getByRole("status")).toHaveTextContent("2 due");
+    await user.click(screen.getByRole("button", { name: "Review now" }));
+    expect(startReviewAt).toHaveBeenCalledWith(expect.objectContaining({ palaceId: "p2", locusId: "p2-stop1" }));
   });
 
   it("should render the page without errors", () => {

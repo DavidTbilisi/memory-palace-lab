@@ -92,3 +92,22 @@ test("2D: zoom to the pointer, and keep a node where it was dragged", async ({ p
   await expect(cells).toBeVisible();
   expect(await gap()).toBeCloseTo(gapAfter, 1);
 });
+
+test("a palace with cards due glows, and its review starts from the map", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /create tutorial palace/i }).click();
+  await expect(page.getByRole("heading", { name: "Tutorial Palace" })).toBeVisible();
+  await page.getByRole("button", { name: /^import/i }).first().click();
+  await page.getByRole("button", { name: "Cards", exact: true }).click();
+  await page.getByLabel("Source").fill("Capital of Georgia; Tbilisi\nCapital of France; Paris");
+  await page.getByLabel("Add to").selectOption({ label: "New route" });
+  await page.getByRole("button", { name: "Import selected" }).click();
+  await expect(page.getByLabel("Source")).toBeHidden();
+
+  await page.getByRole("button", { name: "Atlas map" }).first().click();
+  await expect(page.getByTestId("atlas-due")).toHaveCount(1);
+  await page.getByRole("button", { name: "Choose palace Tutorial Palace, 2 due" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "2 due" })).toBeVisible();
+  await page.getByRole("button", { name: "Review now" }).click();
+  await expect(page.locator("#walk-cue")).toHaveText("Capital of Georgia");
+});
