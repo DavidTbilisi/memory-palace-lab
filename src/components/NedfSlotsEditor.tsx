@@ -21,6 +21,7 @@ import { usePalaceStore } from "../store/palaceStore";
 import { cn } from "../utils/cn";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
+import { OsnfStatus } from "./OsnfCheck";
 
 type Draft = {
   nameHook: string;
@@ -289,6 +290,7 @@ export function NedfSlotsEditor({ nodeId }: { nodeId: string }) {
               {status("failure", pairStatus(draft.scenario, draft.correction, "Needs the scenario too", "Needs the correction too"))}
             </p>
           </fieldset>
+          <OsnfStatus nodeId={nodeId} />
         </div>
       ) : null}
     </section>
