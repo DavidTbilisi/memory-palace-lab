@@ -719,3 +719,10 @@ test("the canvas's own controls stay under the app's dialogs", async ({ page }) 
   await page.getByRole("button", { name: "Close" }).click();
   await expect(page.getByRole("heading", { name: "CAST quick reference" })).toHaveCount(0);
 });
+
+test("the page is dark before the app has loaded", async ({ page }) => {
+  await page.route(/\.(js|css|tsx)(\?|$)/, (route) => route.abort());
+  await page.goto("/");
+  await expect(page.locator("#root")).toBeEmpty();
+  await expect(page.locator("html")).toHaveCSS("background-color", "rgb(9, 9, 11)");
+});
