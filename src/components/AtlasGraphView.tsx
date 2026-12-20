@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Maximize } from "lucide-react";
 import { startReviewAt } from "../app/reviewNavigation";
 import type { Palace } from "../domain/entities/types";
 import { splitAtlasPath } from "../domain/services/atlasHierarchy";
 import {
   FOCAL,
+  atlasCards,
   buildAtlasNetwork,
   fitCamera,
   layoutAtlasNetwork,
@@ -13,14 +14,17 @@ import {
   project,
   projectLine,
   toCameraSpace,
+  type AtlasCard,
   type AtlasNetwork,
   type AtlasNetworkNode,
   type Camera,
+  type ScreenPoint,
   type Vec3,
 } from "../domain/services/atlasNetwork";
 import { buildMemoryStrengthDashboard, formatDashboardUrgency, urgencyFromScore } from "../domain/services/memoryStrengthService";
 import { getPalaceRepository } from "../infrastructure/palaceRepositoryProvider";
 import { usePalaceStore } from "../store/palaceStore";
+import { openOnNode } from "../system/interventions";
 import { useDueQueue } from "./hooks/useDueQueue";
 import { Button } from "./ui/button";
 
@@ -87,8 +91,22 @@ const FLY_SPEED = 500; // world units a second; Shift triples it
 const FLIGHT_MS = 700;
 const ARRIVE_AT = 380; // how far in front of a chosen node the camera stops
 const CLICK_SLOP = 4; // px a press may wander and still be a click
-const MAP_NEAREST = 150;
+const MAP_NEAREST = 2;
 const MAP_FARTHEST = 12_000;
+const OPEN_SCALE = 2.5; // how large a palace must be drawn for its memory nodes to show
+const CARD_PX = 220; // how wide a chosen memory node is drawn
+
+/** What is inside a palace: its memory nodes, and which of them are linked. */
+type Inside = { cards: AtlasCard[]; links: { sourceNodeId: string; targetNodeId: string }[] };
+
+/** Flying slows down near a palace, or it would be crossed before its nodes could be seen. */
+function pace(camera: Camera, nodes: AtlasNetworkNode[]): number {
+  let nearest = Infinity;
+  for (const { kind, x, y, z } of nodes) {
+    if (kind !== "place") nearest = Math.min(nearest, Math.hypot(x - camera.x, y - camera.y, z - camera.z));
+  }
+  return Math.min(1, Math.max(0.02, nearest / 300));
+}
 
 /** Everything in view, clear of the controls along the top and the hint along the bottom. */
 const showAll = (nodes: AtlasNetworkNode[], view: { w: number; h: number }) =>
@@ -107,13 +125,16 @@ export function AtlasGraphView({ dimensions, palaces, currentPalaceId, onOpenPal
     );
   }, [snapshots, analyticsEvents]);
   const [network, setNetwork] = useState<AtlasNetwork | null>(null);
+  const [insides, setInsides] = useState(new Map<string, Inside>());
   const [selectedId, setSelectedId] = useState("");
+  const [selectedCardId, setSelectedCardId] = useState("");
   const [camera, setCameraState] = useState<Camera>({ x: 0, y: 0, z: -FOCAL, yaw: 0, pitch: 0 });
   const [view, setView] = useState({ w: 800, h: 600 });
   const [dragging, setDragging] = useState(false);
 
   const viewportRef = useRef<HTMLDivElement>(null);
   const cameraRef = useRef(camera);
+  const nodesRef = useRef<AtlasNetworkNode[]>([]);
   const fittedRef = useRef(false);
   const keysRef = useRef(new Set<string>());
   const flightRef = useRef<{ from: Camera; to: Camera; start: number } | null>(null);
@@ -147,7 +168,10 @@ export function AtlasGraphView({ dimensions, palaces, currentPalaceId, onOpenPal
       } else if (keys.size > 0) {
         // The farther out the map is zoomed, the faster it pans, so it moves evenly on screen.
         const speed =
-          FLY_SPEED * seconds * (keys.has("Shift") ? 3 : 1) * (flat ? -cameraRef.current.z / FOCAL : 1);
+          FLY_SPEED *
+          seconds *
+          (keys.has("Shift") ? 3 : 1) *
+          (flat ? -cameraRef.current.z / FOCAL : pace(cameraRef.current, nodesRef.current));
         const offset = { x: 0, y: 0, z: 0 };
         for (const key of keys) {
           const move = (flat ? PAN_KEYS : FLY_KEYS)[key];
@@ -205,13 +229,26 @@ export function AtlasGraphView({ dimensions, palaces, currentPalaceId, onOpenPal
       palaces.map(async (palace) => {
         // A palace that cannot be read still belongs on the map, without its portals.
         const snapshot = await repo.loadPalace(palace.id).catch(() => null);
-        return { palace, nodes: snapshot?.nodes ?? [] };
+        return {
+          palace,
+          nodes: snapshot?.nodes ?? [],
+          canvasObjects: snapshot?.canvasObjects ?? [],
+          links: snapshot?.edges ?? [],
+        };
       }),
     ).then((entries) => {
       if (stale) return;
       const built = buildAtlasNetwork(entries);
       const nodes = layoutAtlasNetwork(built, dimensions, flat ? loadSavedPositions() : {});
       setNetwork({ nodes, edges: built.edges });
+      setInsides(
+        new Map(
+          entries.map(({ palace, nodes: inside, canvasObjects, links }) => [
+            palace.id,
+            { cards: atlasCards(inside, canvasObjects), links },
+          ]),
+        ),
+      );
       if (fittedRef.current || nodes.length === 0) return;
       fittedRef.current = true;
       const box = viewportRef.current?.getBoundingClientRect();
@@ -222,12 +259,33 @@ export function AtlasGraphView({ dimensions, palaces, currentPalaceId, onOpenPal
     };
   }, [palaces, currentNodes, dimensions, flat, setCamera]);
 
+  useEffect(() => {
+    nodesRef.current = network?.nodes ?? [];
+  }, [network]);
+
+  /** Flies to a spot on a node, measured from its middle, and stops `distance` in front of it. */
+  const flyInFrontOf = (node: AtlasNetworkNode, distance: number, spot = { x: 0, y: 0 }) => {
+    const { yaw, pitch } = cameraRef.current;
+    flyTo(moveCamera({ x: node.x, y: node.y, z: node.z, yaw, pitch }, { ...spot, z: -distance }));
+  };
+
   const choose = (id: string) => {
     setSelectedId(id);
+    setSelectedCardId("");
     const node = network?.nodes.find((n) => n.id === id);
-    if (!node) return;
-    const { yaw, pitch } = cameraRef.current;
-    flyTo(moveCamera({ x: node.x, y: node.y, z: node.z, yaw, pitch }, { x: 0, y: 0, z: -ARRIVE_AT }));
+    if (node) flyInFrontOf(node, ARRIVE_AT);
+  };
+
+  /** Close enough for the palace to fill the view. */
+  const goInside = (node: AtlasNetworkNode) => {
+    const room = Math.max(100, Math.min(view.w, view.h - 100)) / 2;
+    flyInFrontOf(node, FOCAL / Math.max(OPEN_SCALE * 1.2, room / nodeRadius(node)));
+  };
+
+  const chooseCard = (node: AtlasNetworkNode, card: AtlasCard) => {
+    setSelectedId(node.id);
+    setSelectedCardId(card.id);
+    flyInFrontOf(node, Math.max(MAP_NEAREST, (FOCAL * card.w) / CARD_PX), card);
   };
 
   const onPointerDown = (e: React.PointerEvent) => {
@@ -236,7 +294,8 @@ export function AtlasGraphView({ dimensions, palaces, currentPalaceId, onOpenPal
     pressRef.current = {
       x: e.clientX,
       y: e.clientY,
-      nodeId: target?.getAttribute("data-atlas-node") ?? null,
+      // Inside a palace a drag moves the view, not the palace.
+      nodeId: -cameraRef.current.z * OPEN_SCALE > FOCAL ? (target?.getAttribute("data-atlas-node") ?? null) : null,
       moved: false,
     };
   };
@@ -295,7 +354,7 @@ export function AtlasGraphView({ dimensions, palaces, currentPalaceId, onOpenPal
       y: (e.clientY - box.top - box.height / 2) / FOCAL,
       z: 1,
     };
-    let distance = delta;
+    let distance = delta * pace(now, nodesRef.current);
     if (flat) {
       const z = Math.min(-MAP_NEAREST, Math.max(-MAP_FARTHEST, now.z * Math.exp(-delta / 600)));
       distance = z - now.z;
@@ -355,6 +414,9 @@ export function AtlasGraphView({ dimensions, palaces, currentPalaceId, onOpenPal
   }, [network, camera, view]);
 
   const selected = network?.nodes.find((n) => n.id === selectedId);
+  const selectedInside = insides.get(selectedId);
+  const selectedCard = selectedInside?.cards.find((card) => card.id === selectedCardId);
+  const selectedOpen = scene.shapes.some(({ node, spot }) => node.id === selectedId && spot.scale >= OPEN_SCALE);
   const selectedStrength = strengths.get(selectedId);
   // The queue runs most overdue first.
   const nextDue = queue.items.find((item) => item.palaceId === selectedId);
@@ -368,8 +430,8 @@ export function AtlasGraphView({ dimensions, palaces, currentPalaceId, onOpenPal
   );
   const empty = !network ? "Loading atlas…" : network.nodes.length === 0 ? "No palaces yet. Create one to build your atlas." : null;
   const hint = flat
-    ? "Drag to move · scroll to zoom · drag a node to place it · click a node to choose it"
-    : "Drag to look around · scroll or W A S D to fly · Q E down and up · click a node to fly to it";
+    ? "Drag to move · scroll to zoom · drag a node to place it · zoom into a palace to see inside"
+    : "Drag to look around · scroll or W A S D to fly · Q E down and up · fly up to a palace to see inside";
 
   return (
     <div className="relative min-h-0 min-w-0 flex-1">
@@ -411,22 +473,43 @@ export function AtlasGraphView({ dimensions, palaces, currentPalaceId, onOpenPal
               markerEnd={edge.kind === "portal" ? "url(#atlas-arrow)" : undefined}
             />
           ))}
-          {scene.shapes.map(({ node, spot }) => (
-            <NetworkNode
-              key={node.id}
-              node={node}
-              transform={`translate(${spot.x},${spot.y}) scale(${spot.scale})`}
-              // Distance fades nodes in 3D, down to a level where they can still be seen; less when reviews wait there.
-              opacity={flat ? 1 : Math.min(1, Math.max(queue.countByPalace.has(node.id) ? 0.75 : 0.35, spot.scale * 1.6))}
-              due={queue.countByPalace.get(node.id) ?? 0}
-              weak={isWeak(strengths.get(node.id) ?? 100)}
-              labelScale={Math.max(1, 0.85 / spot.scale)}
-              legible={spot.scale > 0.25}
-              current={node.id === currentPalaceId}
-              selected={node.id === selectedId}
-              onChoose={() => choose(node.id)}
-            />
-          ))}
+          {scene.shapes.map(({ node, spot }) => {
+            const inside = insides.get(node.id);
+            const open = spot.scale >= OPEN_SCALE && !!inside?.cards.length;
+            return (
+              <Fragment key={node.id}>
+                <NetworkNode
+                  node={node}
+                  open={open}
+                  scale={spot.scale}
+                  transform={`translate(${spot.x},${spot.y}) scale(${spot.scale})`}
+                  // Distance fades nodes in 3D, down to a level where they can still be seen; less when reviews wait there.
+                  opacity={flat ? 1 : Math.min(1, Math.max(queue.countByPalace.has(node.id) ? 0.75 : 0.35, spot.scale * 1.6))}
+                  due={queue.countByPalace.get(node.id) ?? 0}
+                  weak={isWeak(strengths.get(node.id) ?? 100)}
+                  labelScale={Math.max(1, 0.85 / spot.scale)}
+                  legible={spot.scale > 0.25}
+                  current={node.id === currentPalaceId}
+                  selected={node.id === selectedId}
+                  onChoose={() => {
+                    if (!open) return choose(node.id);
+                    // Already inside: flying to the palace would throw the learner back out.
+                    setSelectedId(node.id);
+                    setSelectedCardId("");
+                  }}
+                />
+                {open && (
+                  <PalaceInside
+                    inside={inside}
+                    spot={spot}
+                    view={view}
+                    selectedId={selectedCardId}
+                    onChoose={(card) => chooseCard(node, card)}
+                  />
+                )}
+              </Fragment>
+            );
+          })}
         </svg>
       </div>
 
@@ -459,11 +542,12 @@ export function AtlasGraphView({ dimensions, palaces, currentPalaceId, onOpenPal
             {selected && (
               <div
                 role="status"
-                className="pointer-events-auto flex max-w-full items-center gap-4 rounded-md border border-zinc-700 bg-zinc-900/95 px-3 py-2"
+                className="pointer-events-auto flex max-w-full flex-wrap items-center gap-x-4 gap-y-2 rounded-md border border-zinc-700 bg-zinc-900/95 px-3 py-2"
               >
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-zinc-100">{selected.label}</p>
+                  <p className="truncate text-sm font-semibold text-zinc-100">{selectedCard?.title ?? selected.label}</p>
                   <p className="truncate text-xs text-zinc-400">
+                    {selectedCard && `${selected.label} · `}
                     {selected.atlasPath && `${selected.atlasPath} · `}
                     {selected.count} {selected.kind === "place" ? "palace" : "node"}
                     {selected.count === 1 ? "" : "s"}
@@ -472,12 +556,42 @@ export function AtlasGraphView({ dimensions, palaces, currentPalaceId, onOpenPal
                       ` · strength ${selectedStrength} (${formatDashboardUrgency(urgencyFromScore(selectedStrength)).toLowerCase()})`}
                   </p>
                 </div>
-                {nextDue && (
+                {selectedOpen && !!selectedInside?.cards.length && (
+                  <select
+                    aria-label={`Node in ${selected.label}`}
+                    value={selectedCard?.id ?? ""}
+                    onChange={(e) => {
+                      const card = selectedInside.cards.find(({ id }) => id === e.target.value);
+                      if (card) chooseCard(selected, card);
+                    }}
+                    className="h-8 w-40 rounded-md border border-zinc-700 bg-zinc-900 px-2 text-xs text-zinc-200"
+                  >
+                    <option value="">Choose a node…</option>
+                    {[...selectedInside.cards]
+                      .sort((a, b) => a.title.localeCompare(b.title))
+                      .map((card) => (
+                        <option key={card.id} value={card.id}>
+                          {card.title}
+                        </option>
+                      ))}
+                  </select>
+                )}
+                {selectedCard && (
+                  <Button size="sm" onClick={() => void openOnNode(selected.id, selectedCard.id)}>
+                    Open node
+                  </Button>
+                )}
+                {!selectedOpen && !!selectedInside?.cards.length && (
+                  <Button size="sm" variant="secondary" onClick={() => goInside(selected)}>
+                    Go inside
+                  </Button>
+                )}
+                {nextDue && !selectedCard && (
                   <Button size="sm" onClick={() => void startReviewAt(nextDue)}>
                     Review now
                   </Button>
                 )}
-                {selected.kind !== "place" && (
+                {selected.kind !== "place" && !selectedCard && (
                   <Button size="sm" variant={nextDue ? "secondary" : "default"} onClick={() => onOpenPalace(selected.id)}>
                     {selected.kind === "store" ? "Open store" : "Open palace"}
                   </Button>
@@ -495,8 +609,71 @@ export function AtlasGraphView({ dimensions, palaces, currentPalaceId, onOpenPal
   );
 }
 
+type PalaceInsideProps = {
+  inside: Inside;
+  spot: ScreenPoint;
+  view: { w: number; h: number };
+  selectedId: string;
+  onChoose: (card: AtlasCard) => void;
+};
+
+/** A palace's memory nodes and links, laid out as on its own canvas. Drawn in pixels, so text stays sharp. */
+function PalaceInside({ inside, spot, view, selectedId, onChoose }: PalaceInsideProps) {
+  const boxes = new Map(
+    inside.cards.map((card) => [
+      card.id,
+      { card, x: spot.x + card.x * spot.scale, y: spot.y + card.y * spot.scale, w: card.w * spot.scale, h: card.h * spot.scale },
+    ]),
+  );
+  const visible = [...boxes.values()].filter(
+    ({ x, y, w, h }) => Math.abs(x) < (view.w + w) / 2 && Math.abs(y) < (view.h + h) / 2,
+  );
+  return (
+    <g data-testid="atlas-inside" className="select-none">
+      {inside.links.map(({ sourceNodeId, targetNodeId }, i) => {
+        const from = boxes.get(sourceNodeId);
+        const to = boxes.get(targetNodeId);
+        return from && to && <line key={i} x1={from.x} y1={from.y} x2={to.x} y2={to.y} stroke="#52525b" />;
+      })}
+      {visible.map(({ card, x, y, w, h }) => {
+        const font = Math.min(15, w / 9);
+        return (
+          <g
+            key={card.id}
+            role="button"
+            aria-label={`Choose node ${card.title}`}
+            className="cursor-pointer"
+            onClick={() => onChoose(card)}
+          >
+            <title>{card.title}</title>
+            <rect
+              x={x - w / 2}
+              y={y - h / 2}
+              width={w}
+              height={h}
+              rx={Math.min(8, h / 6)}
+              fill="#27272a"
+              stroke={card.id === selectedId ? "#f4f4f5" : "#71717a"}
+              strokeWidth={card.id === selectedId ? 2 : 1}
+            />
+            {font >= 6 && (
+              <text x={x} y={y} fontSize={font} fill="#e4e4e7" textAnchor="middle" dominantBaseline="middle" pointerEvents="none">
+                {shorten(card.title, Math.floor((w * 0.92) / (font * 0.58)))}
+              </text>
+            )}
+          </g>
+        );
+      })}
+    </g>
+  );
+}
+
 type NetworkNodeProps = {
   node: AtlasNetworkNode;
+  /** Near enough that its memory nodes are drawn in place of its name. */
+  open: boolean;
+  /** Pixels per world unit where it is drawn. */
+  scale: number;
   transform: string;
   opacity: number;
   labelScale: number;
@@ -512,6 +689,8 @@ type NetworkNodeProps = {
 
 function NetworkNode({
   node,
+  open,
+  scale,
   transform,
   opacity,
   labelScale,
@@ -527,6 +706,8 @@ function NetworkNode({
   const square = node.kind === "store";
   const ring = selected ? "#f4f4f5" : current ? "#8b5cf6" : null;
   const nameScale = Math.min(1.6, labelScale); // any larger and a name outgrows its palace
+  // Up close, outlines and the due badge keep their size instead of growing with the palace.
+  const steady = open ? ({ vectorEffect: "non-scaling-stroke" } as const) : {};
   const text = { textAnchor: "middle", dominantBaseline: "middle", pointerEvents: "none" } as const;
   return (
     <g
@@ -544,14 +725,14 @@ function NetworkNode({
       {square ? (
         <>
           <rect x={-r} y={-r} width={r * 2} height={r * 2} rx={6} fill="#0f0f12" />
-          {ring && <rect x={-r - 5} y={-r - 5} width={(r + 5) * 2} height={(r + 5) * 2} rx={8} fill="none" stroke={ring} strokeWidth={2} />}
-          <rect data-testid="atlas-store" x={-r} y={-r} width={r * 2} height={r * 2} rx={6} fill={color} fillOpacity={weak ? 0.04 : 0.18} stroke={color} strokeOpacity={weak ? 0.35 : 1} strokeWidth={1.5} strokeDasharray="4 2" />
+          {ring && <rect x={-r - 5} y={-r - 5} width={(r + 5) * 2} height={(r + 5) * 2} rx={8} fill="none" stroke={ring} strokeWidth={2} {...steady} />}
+          <rect data-testid="atlas-store" x={-r} y={-r} width={r * 2} height={r * 2} rx={6} fill={color} fillOpacity={weak ? 0.04 : 0.18} stroke={color} strokeOpacity={weak ? 0.35 : 1} strokeWidth={1.5} strokeDasharray="4 2" {...steady} />
         </>
       ) : (
         <>
           <circle r={r} fill="#0f0f12" />
-          {ring && <circle r={r + 5} fill="none" stroke={ring} strokeWidth={2} />}
-          <circle r={r} fill={color} fillOpacity={node.kind === "place" ? 0.75 : weak ? 0.04 : 0.18} stroke={color} strokeOpacity={weak ? 0.35 : 1} strokeWidth={1.5} />
+          {ring && <circle r={r + 5} fill="none" stroke={ring} strokeWidth={2} {...steady} />}
+          <circle r={r} fill={color} fillOpacity={node.kind === "place" ? 0.75 : weak ? 0.04 : 0.18} stroke={color} strokeOpacity={weak ? 0.35 : 1} strokeWidth={1.5} {...steady} />
         </>
       )}
       {node.kind === "place" ? (
@@ -561,16 +742,21 @@ function NetworkNode({
         </text>
       ) : legible && (
         <>
-          <text {...text} fontSize={11 * nameScale} fill={weak ? "#a1a1aa" : "#e4e4e7"} fontWeight={current ? 700 : 400}>
+          <text
+            {...text}
+            y={open ? -r - 14 / scale : 0}
+            fontSize={open ? 16 / scale : 11 * nameScale}
+            fill={weak ? "#a1a1aa" : "#e4e4e7"} fontWeight={current ? 700 : 400}
+          >
             {shorten(node.label, 12)}
           </text>
-          {node.count > 0 && (
+          {node.count > 0 && !open && (
             <text {...text} y={14 * nameScale} fontSize={8 * nameScale} fill={color}>
               {node.count}
             </text>
           )}
           {due > 0 && (
-            <g transform={`translate(${r * 0.75},${-r * 0.75}) scale(${nameScale})`} pointerEvents="none">
+            <g transform={`translate(${r * 0.75},${-r * 0.75}) scale(${open ? OPEN_SCALE / scale : nameScale})`} pointerEvents="none">
               <circle r={9} fill="#fbbf24" />
               <text {...text} fontSize={9} fontWeight={700} fill="#18181b">
                 {due > 99 ? "99+" : due}

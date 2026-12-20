@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { MemoryNode, Palace } from "../entities/types";
+import type { CanvasObject, MemoryNode, Palace } from "../entities/types";
 import {
+  atlasCards,
   buildAtlasNetwork,
   fitCamera,
   layoutAtlasNetwork,
@@ -41,6 +42,29 @@ describe("buildAtlasNetwork", () => {
 
   it("draws one portal per pair of palaces, and none to a palace that is gone", () => {
     expect(network.edges.filter((e) => e.kind === "portal")).toEqual([{ from: "spain", to: "loose", kind: "portal" }]);
+  });
+});
+
+describe("atlasCards", () => {
+  const node = (id: string) => ({ id, objectId: `o-${id}`, title: id === "c" ? " " : id }) as MemoryNode;
+  const object = (id: string, x: number, y: number) => ({ id: `o-${id}`, x, y, width: 180, height: 100 }) as CanvasObject;
+
+  it("keeps the canvas layout and fits it inside the palace's circle", () => {
+    const cards = atlasCards([node("a"), node("b"), node("c"), node("unplaced")], [object("a", 5000, 0), object("b", 7000, 0), object("c", 5000, 900)]);
+    expect(cards.map((card) => card.title)).toEqual(["a", "b", "Untitled node"]);
+    const [a, b, c] = cards;
+    expect((b.x - a.x) / (c.y - a.y)).toBeCloseTo(2000 / 900);
+    expect(a.y).toBeCloseTo(b.y);
+    for (const { x, y, w, h } of cards) {
+      expect(Math.hypot(Math.abs(x) + w / 2, Math.abs(y) + h / 2)).toBeLessThan(nodeRadius({ kind: "palace" }));
+    }
+  });
+
+  it("puts a lone node in the middle, smaller than its palace", () => {
+    const [card] = atlasCards([node("a")], [object("a", -400, 250)]);
+    expect([card.x, card.y]).toEqual([0, 0]);
+    expect(card.w).toBeLessThan(nodeRadius({ kind: "palace" }));
+    expect(atlasCards([], [])).toEqual([]);
   });
 });
 

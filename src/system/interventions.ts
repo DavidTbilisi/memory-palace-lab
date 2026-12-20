@@ -13,8 +13,8 @@ async function openPalace(palaceId: string) {
   await waitForEditorReady({ previousEditor }).catch(() => undefined);
 }
 
-/** Open the palace an intervention is about, on the canvas, with `nodeId` selected in the inspector. */
-async function openOnNode(palaceId: string, nodeId: string) {
+/** Open a palace on the canvas, with `nodeId` selected in the inspector. */
+export async function openOnNode(palaceId: string, nodeId: string) {
   await openPalace(palaceId);
   const store = usePalaceStore.getState();
   store.setAppMode("encode");

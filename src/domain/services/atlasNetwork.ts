@@ -1,4 +1,4 @@
-import type { MemoryNode, Palace } from "../entities/types";
+import type { CanvasObject, MemoryNode, Palace } from "../entities/types";
 import { composeAtlasPath, splitAtlasPath } from "./atlasHierarchy";
 import { parseStore } from "./generatedStore";
 
@@ -62,6 +62,35 @@ export function buildAtlasNetwork(entries: { palace: Palace; nodes: MemoryNode[]
     }
   }
   return { nodes: [...places.values(), ...nodes], edges };
+}
+
+/** A memory node as drawn inside its palace's circle: middle and size, measured from the palace's middle. */
+export type AtlasCard = { id: string; title: string; x: number; y: number; w: number; h: number };
+
+const INSIDE_RADIUS = 32;
+const LARGEST_CARD_SCALE = 0.15; // so a palace with one node is not all node
+
+/** The palace's own canvas in miniature, fitted inside its circle. */
+export function atlasCards(nodes: MemoryNode[], canvasObjects: CanvasObject[]): AtlasCard[] {
+  const objects = new Map(canvasObjects.map((object) => [object.id, object]));
+  const placed = nodes.flatMap((node) => {
+    const object = objects.get(node.objectId);
+    return object ? [{ node, object }] : [];
+  });
+  if (placed.length === 0) return [];
+  const left = Math.min(...placed.map(({ object }) => object.x));
+  const top = Math.min(...placed.map(({ object }) => object.y));
+  const width = Math.max(...placed.map(({ object }) => object.x + object.width)) - left;
+  const height = Math.max(...placed.map(({ object }) => object.y + object.height)) - top;
+  const scale = Math.min(LARGEST_CARD_SCALE, INSIDE_RADIUS / Math.max(1, Math.hypot(width, height) / 2));
+  return placed.map(({ node, object }) => ({
+    id: node.id,
+    title: node.title.trim() || "Untitled node",
+    x: (object.x + object.width / 2 - left - width / 2) * scale,
+    y: (object.y + object.height / 2 - top - height / 2) * scale,
+    w: object.width * scale,
+    h: object.height * scale,
+  }));
 }
 
 const REPULSION = 24_000;
@@ -168,7 +197,7 @@ export type Camera = Vec3 & { yaw: number; pitch: number };
 
 /** Pixels per world unit at a depth of 1; a node this far away is drawn at its own size. */
 export const FOCAL = 600;
-const NEAR = 20;
+const NEAR = 1;
 
 /** World point → camera space: x right, y down, z forward. */
 export function toCameraSpace(camera: Camera, p: Vec3): Vec3 {

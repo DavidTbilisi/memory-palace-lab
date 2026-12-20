@@ -93,7 +93,8 @@ test("2D: zoom to the pointer, and keep a node where it was dragged", async ({ p
   expect(await gap()).toBeCloseTo(gapAfter, 1);
 });
 
-test("a palace with cards due glows, and its review starts from the map", async ({ page }) => {
+/** A palace with two imported cards, both due. */
+async function openAtlasWithCards(page: Page) {
   await page.goto("/");
   await page.getByRole("button", { name: /create tutorial palace/i }).click();
   await expect(page.getByRole("heading", { name: "Tutorial Palace" })).toBeVisible();
@@ -103,11 +104,48 @@ test("a palace with cards due glows, and its review starts from the map", async 
   await page.getByLabel("Add to").selectOption({ label: "New route" });
   await page.getByRole("button", { name: "Import selected" }).click();
   await expect(page.getByLabel("Source")).toBeHidden();
-
   await page.getByRole("button", { name: "Atlas map" }).first().click();
+}
+
+test("a palace with cards due glows, and its review starts from the map", async ({ page }) => {
+  await openAtlasWithCards(page);
   await expect(page.getByTestId("atlas-due")).toHaveCount(1);
   await page.getByRole("button", { name: "Choose palace Tutorial Palace, 2 due" }).click();
   await expect(page.getByRole("status").filter({ hasText: "2 due" })).toBeVisible();
   await page.getByRole("button", { name: "Review now" }).click();
   await expect(page.locator("#walk-cue")).toHaveText("Capital of Georgia");
+});
+
+test("a palace shows its memory nodes up close, and one can be chosen and opened", async ({ page }) => {
+  await openAtlasWithCards(page);
+  const palace = page.getByRole("button", { name: /^Choose palace Tutorial Palace/ });
+  const inside = page.getByTestId("atlas-inside");
+  const paris = page.getByRole("button", { name: "Choose node Paris" });
+
+  // 2D: zooming in opens the palace, and a drag in there moves the view, not the palace.
+  await page.getByRole("button", { name: "2D", exact: true }).click();
+  await expect(palace).toBeVisible();
+  await expect(inside).toHaveCount(0);
+  const viewport = (await page.getByRole("group", { name: "Atlas network, 2D map" }).boundingBox())!;
+  await page.mouse.move(viewport.x + viewport.width / 2, viewport.y + viewport.height / 2);
+  await expect(async () => {
+    await page.mouse.wheel(0, -300);
+    await expect(paris).toBeVisible({ timeout: 300 });
+  }).toPass();
+  const before = (await paris.boundingBox())!;
+  await page.mouse.down();
+  await page.mouse.move(viewport.x + viewport.width / 2 + 60, viewport.y + viewport.height / 2, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(async () => (await paris.boundingBox())!.x - before.x).toBeCloseTo(60, 0);
+  expect(await page.evaluate(() => window.localStorage.getItem("mp-atlas-graph-positions"))).toBeNull();
+
+  // 3D: go in with the button, choose a node, and open it.
+  await page.getByRole("button", { name: "3D", exact: true }).click();
+  await palace.click();
+  await page.getByRole("button", { name: "Go inside" }).click();
+  await paris.click();
+  await expect(page.getByRole("combobox", { name: "Node in Tutorial Palace" })).toHaveValue(/.+/);
+  await expect.poll(async () => Math.round((await paris.locator("rect").boundingBox())!.width)).toBeGreaterThan(200);
+  await page.getByRole("button", { name: "Open node" }).click();
+  await expect(page.locator("#mp-title")).toHaveValue("Paris");
 });
