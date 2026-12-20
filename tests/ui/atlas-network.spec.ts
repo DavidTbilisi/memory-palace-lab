@@ -1,0 +1,94 @@
+/** Atlas map: palaces and the places that hold them, as a 2D map or a 3D space to fly through. */
+import { expect, test, type Locator, type Page } from "@playwright/test";
+
+async function openAtlas(page: Page) {
+  await page.goto("/");
+  for (const [name, path] of [
+    ["Auth", "Engineering/Backend"],
+    ["Cells", "Science/Biology"],
+  ] as const) {
+    await page.getByRole("textbox", { name: "Name", exact: true }).fill(name);
+    await page.getByRole("textbox", { name: "Atlas path", exact: true }).fill(path);
+    await page.getByRole("button", { name: "Create palace" }).click();
+    await expect(page.getByRole("heading", { name })).toBeVisible();
+  }
+  await page.getByRole("button", { name: "Atlas map" }).first().click();
+}
+
+/** How far a node's middle is from the middle of the view, in pixels. */
+async function offCenter(node: Locator, viewport: Locator) {
+  const [a, b] = await Promise.all([node.locator("circle").first().boundingBox(), viewport.boundingBox()]);
+  return Math.hypot(a!.x + a!.width / 2 - b!.x - b!.width / 2, a!.y + a!.height / 2 - b!.y - b!.height / 2);
+}
+
+const nodeWidth = async (node: Locator) => (await node.locator("circle").first().boundingBox())!.width;
+
+test("3D: fly with the keyboard, look around, choose a node, and open it", async ({ page }) => {
+  await openAtlas(page);
+  const viewport = page.getByRole("group", { name: "Atlas network, 3D space" });
+  const auth = page.getByRole("button", { name: "Choose palace Auth" });
+  await expect(page.locator("[data-atlas-node]")).toHaveCount(6);
+  const box = (await viewport.boundingBox())!;
+  expect(box.height).toBeGreaterThan(300);
+
+  const before = await nodeWidth(auth);
+  await viewport.focus();
+  await page.keyboard.down("w");
+  await expect.poll(() => nodeWidth(auth)).toBeGreaterThan(before * 1.1);
+  await page.keyboard.up("w");
+
+  const ahead = await offCenter(auth, viewport);
+  await page.mouse.move(box.x + box.width - 40, box.y + 40);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width - 160, box.y + 100, { steps: 4 });
+  await page.mouse.up();
+  expect(Math.abs((await offCenter(auth, viewport)) - ahead)).toBeGreaterThan(10);
+  await expect(page.getByRole("status")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Show all" }).click();
+  await expect.poll(() => nodeWidth(auth)).toBeCloseTo(before, 0);
+  await auth.click();
+  await expect(page.getByRole("status")).toContainText("Engineering/Backend");
+  await expect.poll(() => offCenter(auth, viewport)).toBeLessThan(2);
+
+  await page.getByRole("button", { name: "Open palace" }).click();
+  await expect(page.getByRole("heading", { name: "Auth" })).toBeVisible();
+});
+
+test("2D: zoom to the pointer, and keep a node where it was dragged", async ({ page }) => {
+  await openAtlas(page);
+  await page.getByRole("button", { name: "2D", exact: true }).click();
+  const cells = page.getByRole("button", { name: "Choose palace Cells" });
+  const science = page.getByRole("button", { name: "Choose place Science" });
+  await expect(cells).toBeVisible();
+  const middle = async (node: Locator) => {
+    const box = (await node.locator("circle").first().boundingBox())!;
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  };
+  const gap = async () => {
+    const [a, b] = [await middle(cells), await middle(science)];
+    return Math.hypot(a.x - b.x, a.y - b.y) / (await nodeWidth(cells));
+  };
+
+  const at = await middle(cells);
+  const width = await nodeWidth(cells);
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.wheel(0, 200);
+  await expect.poll(() => nodeWidth(cells)).toBeLessThan(width * 0.9);
+  const after = await middle(cells);
+  expect(Math.hypot(after.x - at.x, after.y - at.y)).toBeLessThan(2);
+
+  const gapBefore = await gap();
+  const away = await middle(science);
+  await page.mouse.down();
+  await page.mouse.move(after.x + (after.x - away.x), after.y + (after.y - away.y), { steps: 4 });
+  await page.mouse.up();
+  const gapAfter = await gap();
+  expect(gapAfter).toBeGreaterThan(gapBefore * 1.5);
+  await expect(page.getByRole("status")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "3D", exact: true }).click();
+  await page.getByRole("button", { name: "2D", exact: true }).click();
+  await expect(cells).toBeVisible();
+  expect(await gap()).toBeCloseTo(gapAfter, 1);
+});
