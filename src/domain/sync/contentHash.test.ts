@@ -110,6 +110,15 @@ describe("palaceContentHash", () => {
     expect(await palaceContentHash(store)).not.toBe(await palaceContentHash(plain));
   });
 
+  it("keeps the hash of a palace without an emoji, and changes when one is picked", async () => {
+    const unset = snapshot();
+    unset.palace.emoji = null;
+    expect(canonicalPalaceContent(unset)).toBe(canonicalPalaceContent(snapshot()));
+    const picked = snapshot();
+    picked.palace.emoji = "🧬";
+    expect(await palaceContentHash(picked)).not.toBe(await palaceContentHash(unset));
+  });
+
   it("changes when the canvas blob changes", async () => {
     const a = snapshot();
     const b = snapshot();

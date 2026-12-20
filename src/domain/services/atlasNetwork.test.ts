@@ -48,7 +48,7 @@ describe("buildAtlasNetwork", () => {
 });
 
 describe("atlasCards", () => {
-  const node = (id: string) => ({ id, objectId: `o-${id}`, title: id === "c" ? " " : id }) as MemoryNode;
+  const node = (id: string) => ({ id, objectId: `o-${id}`, title: id === "c" ? " " : id, content: "" }) as MemoryNode;
   const object = (id: string, x: number, y: number) => ({ id: `o-${id}`, x, y, width: 180, height: 100 }) as CanvasObject;
 
   it("keeps the canvas layout and fits it inside the palace's circle", () => {

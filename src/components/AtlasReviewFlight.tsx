@@ -8,6 +8,7 @@ import { asksForLabel, dueStopName, walkCardCover, walkHiddenNodeIds } from "../
 import { OccludedPicture } from "../lite/OccludedPicture";
 import { usePalaceStore } from "../store/palaceStore";
 import { CueMedia } from "./CueMedia";
+import { FlightResults, type FlightRating } from "./FlightResults";
 import { invalidateDueQueueCache } from "./hooks/useDueQueue";
 import { MathText } from "./MathText";
 import { NoteSoundButton } from "./NoteSounds";
@@ -22,6 +23,8 @@ type FlightState = {
   revealed: boolean;
   /** Nodes revealed so far in this flight. */
   revealedNodeIds: string[];
+  /** One for each rating given, in order. */
+  ratings: FlightRating[];
   undo: { item: GlobalDueItem; before: Locus; rating: RecallRating; asksAgain: boolean } | null;
 };
 
@@ -66,6 +69,7 @@ export function useReviewFlight() {
           index: 0,
           revealed: false,
           revealedNodeIds: [],
+          ratings: [],
           undo: null,
         });
       },
@@ -99,6 +103,7 @@ export function useReviewFlight() {
               items: asksAgain ? [...now.items, stop] : now.items,
               index: now.index + 1,
               revealed: false,
+              ratings: [...now.ratings, { palaceId: stop.palaceId, palaceName: stop.palaceName, rating }],
               undo: { item: stop, before: rated.before, rating, asksAgain },
             },
         );
@@ -121,6 +126,7 @@ export function useReviewFlight() {
               items: asksAgain ? now.items.slice(0, -1) : now.items,
               index: now.index - 1,
               revealed: true,
+              ratings: now.ratings.slice(0, -1),
               undo: null,
             },
         );
@@ -245,8 +251,14 @@ export function ReviewFlightPanel({ flight, snapshots }: { flight: ReviewFlight;
             </>
           ) : (
             <p className="text-sm text-zinc-300">
-              {finished ? `Done: ${total} ${total === 1 ? "card" : "cards"} reviewed.` : "This stop is no longer there. End the flight and start it again."}
+              {finished ? `🎉 Done: ${total} ${total === 1 ? "card" : "cards"} reviewed.` : "This stop is no longer there. End the flight and start it again."}
             </p>
+          )}
+          {finished && (
+            <FlightResults
+              ratings={flight.state!.ratings}
+              emojis={new Map(snapshots.flatMap(({ palace }) => (palace.emoji ? [[palace.id, palace.emoji] as const] : [])))}
+            />
           )}
         </div>
         {stop && revealed && (

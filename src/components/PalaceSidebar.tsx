@@ -45,6 +45,7 @@ import {
   DEFAULT_ATLAS_LEVEL_LABELS,
   splitAtlasPath,
 } from "../domain/services/atlasHierarchy";
+import { normalizeGlyph } from "../domain/services/conceptGlyph";
 import { usePalaceStore } from "../store/palaceStore";
 import { AtlasLevelLabelsEditor } from "./AtlasLevelLabelsEditor";
 import { Button } from "./ui/button";
@@ -315,6 +316,9 @@ type AtlasTreeControls = {
   startDrag: (event: ReactPointerEvent, item: PalaceTreeDragItem) => void;
 };
 
+/** A first few to pick from; any other emoji can be typed. */
+const PALACE_EMOJIS = ["🧬", "🧪", "🔭", "🧠", "💻", "📐", "🌍", "🏛️", "🗣️", "🎨", "🎵", "⚖️"];
+
 const dropTargetClass = "bg-violet-500/10 ring-1 ring-violet-500/50";
 
 function PalaceListItem({
@@ -352,6 +356,7 @@ function PalaceListItem({
         } ${beingDragged ? "opacity-40" : ""}`}
       >
         <div>
+          {palace.emoji ? `${palace.emoji} ` : null}
           {palace.name}
           <StoreBadge storeJson={palace.storeJson} />
         </div>
@@ -476,6 +481,8 @@ export function PalaceSidebar({ onOpenImport }: { onOpenImport?: () => void }) {
   const [currentName, setCurrentName] = useState("");
   const [currentAlias, setCurrentAlias] = useState("");
   const [currentAtlasPath, setCurrentAtlasPath] = useState("");
+  const [currentEmoji, setCurrentEmoji] = useState("");
+  const emojiRefused = !!currentEmoji.trim() && !normalizeGlyph(currentEmoji);
   const levelLabels = usePalaceStore((s) => s.atlasLevelLabels);
   const atlasGroups = usePalaceStore((s) => s.atlasGroups);
   const addAtlasGroup = usePalaceStore((s) => s.addAtlasGroup);
@@ -497,8 +504,9 @@ export function PalaceSidebar({ onOpenImport }: { onOpenImport?: () => void }) {
     setCurrentName(currentPalace?.name ?? "");
     setCurrentAlias(currentPalace?.alias ?? "");
     setCurrentAtlasPath(currentPalace?.atlasPath ?? "");
+    setCurrentEmoji(currentPalace?.emoji ?? "");
     setHierarchySegments(splitAtlasPath(currentPalace?.atlasPath));
-  }, [currentPalace?.alias, currentPalace?.atlasPath, currentPalace?.name]);
+  }, [currentPalace?.alias, currentPalace?.atlasPath, currentPalace?.emoji, currentPalace?.id, currentPalace?.name]);
 
   const groupedPalaces = useMemo(
     () => buildAtlasTree(palaces, atlasGroups),
@@ -683,16 +691,45 @@ export function PalaceSidebar({ onOpenImport }: { onOpenImport?: () => void }) {
                 placeholder="Atlas path"
                 className="h-8 text-xs"
               />
+              <div className="flex flex-wrap items-center gap-1">
+                <Input
+                  aria-label="Current palace emoji"
+                  aria-describedby={emojiRefused ? "mp-palace-emoji-error" : undefined}
+                  value={currentEmoji}
+                  onChange={(e) => setCurrentEmoji(e.target.value)}
+                  placeholder="Emoji"
+                  className="h-8 w-16 text-center text-xs"
+                />
+                {PALACE_EMOJIS.map((emoji) => (
+                  <button
+                    key={emoji}
+                    type="button"
+                    aria-label={`Use ${emoji}`}
+                    aria-pressed={currentEmoji === emoji}
+                    onClick={() => setCurrentEmoji(currentEmoji === emoji ? "" : emoji)}
+                    className={`h-7 w-7 rounded-md text-base hover:bg-zinc-800 ${currentEmoji === emoji ? "bg-violet-900/60" : ""}`}
+                  >
+                    {emoji}
+                  </button>
+                ))}
+              </div>
+              {emojiRefused ? (
+                <p id="mp-palace-emoji-error" role="alert" className="text-[11px] text-amber-300">
+                  Use a single emoji, such as 🧬.
+                </p>
+              ) : null}
               <Button
                 size="sm"
                 variant="secondary"
                 className="w-full justify-center"
                 type="button"
+                disabled={emojiRefused}
                 onClick={() => {
                   setCurrentPalaceMeta({
                     name: currentName,
                     alias: currentAlias,
                     atlasPath: currentAtlasPath,
+                    emoji: currentEmoji,
                   });
                   void saveCurrent();
                 }}

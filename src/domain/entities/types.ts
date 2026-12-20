@@ -19,6 +19,8 @@ export interface Palace {
   updatedAt?: string | null;
   /** Set on a generated loci store: its kind and parameters, as JSON. Read it with `parseStore`. */
   storeJson?: string | null;
+  /** One symbol to spot the palace by, on the atlas map and in the sidebar. */
+  emoji?: string | null;
 }
 
 export interface CanvasObject {

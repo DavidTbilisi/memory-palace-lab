@@ -67,6 +67,7 @@ export function canonicalPalaceContent(snapshot: PalaceSnapshot): string {
     loci,
     // Only when set, so every palace hashed before stores existed keeps its hash.
     ...(palace.storeJson ? { storeJson: palace.storeJson } : {}),
+    ...(palace.emoji ? { emoji: palace.emoji } : {}),
   });
 }
 

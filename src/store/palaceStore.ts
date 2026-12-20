@@ -62,6 +62,7 @@ import {
   uniqueRouteName,
 } from "../domain/services/routeBuilder";
 import { defaultLocusSchedule, newCardSchedule, reviewStateOf } from "../domain/services/spacedRepetition";
+import { normalizeGlyph } from "../domain/services/conceptGlyph";
 import type { DeckLimits, GlobalDueItem, ReviewLimits } from "../domain/services/dueQueue";
 import {
   normalizeNedf,
@@ -355,7 +356,7 @@ export type PalaceStore = {
   queueDraftSave: () => void;
   flushDraftSave: () => Promise<void>;
   setCurrentPalaceMeta: (
-    patch: Partial<Pick<Palace, "name" | "alias" | "atlasPath">>,
+    patch: Partial<Pick<Palace, "name" | "alias" | "atlasPath" | "emoji">>,
   ) => void;
   /** Mark the open palace as a generated store (or, with null, an ordinary palace again). */
   setCurrentStore: (
@@ -1416,6 +1417,7 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
           patch.atlasPath === undefined
             ? (currentPalace.atlasPath ?? null)
             : patch.atlasPath?.trim() || null,
+        emoji: patch.emoji === undefined ? (currentPalace.emoji ?? null) : normalizeGlyph(patch.emoji),
       };
       set({
         currentPalace: nextPalace,

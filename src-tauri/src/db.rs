@@ -29,6 +29,9 @@ pub struct PalaceDto {
     /// Set on a generated loci store: its kind and the parameters it was generated from, as JSON.
     #[serde(default)]
     pub store_json: Option<String>,
+    /// One symbol to spot the palace by.
+    #[serde(default)]
+    pub emoji: Option<String>,
 }
 
 /// What this device last agreed on with the vault, per palace. Absent means "never synced",
@@ -214,7 +217,8 @@ pub fn init_db(path: &Path) -> rusqlite::Result<()> {
             purge_at TEXT,
             rev INTEGER NOT NULL DEFAULT 0,
             updated_at TEXT,
-            store_json TEXT
+            store_json TEXT,
+            emoji TEXT
         );
 
         -- What this device last agreed on with the vault, per palace. `base_hash` is the
@@ -408,6 +412,13 @@ pub fn init_db(path: &Path) -> rusqlite::Result<()> {
             _ => return Err(err),
         }
     }
+    // A palace's emoji; mcp-server/src/palaceDb.ts adds the same column.
+    if let Err(err) = conn.execute("ALTER TABLE palaces ADD COLUMN emoji TEXT", []) {
+        match err {
+            rusqlite::Error::SqliteFailure(_, Some(msg)) if msg.contains("duplicate column name") => {}
+            _ => return Err(err),
+        }
+    }
     if let Err(err) =
         conn.execute("ALTER TABLE nodes ADD COLUMN node_kind TEXT NOT NULL DEFAULT 'memory'", [])
     {
@@ -507,7 +518,7 @@ pub fn init_db(path: &Path) -> rusqlite::Result<()> {
 pub fn list_palaces(conn: &Connection) -> rusqlite::Result<Vec<PalaceDto>> {
     purge_expired_palaces(conn)?;
     let mut stmt = conn.prepare(
-        "SELECT id, name, created_at, alias, atlas_path, deleted_at, purge_at, rev, updated_at, store_json
+        "SELECT id, name, created_at, alias, atlas_path, deleted_at, purge_at, rev, updated_at, store_json, emoji
          FROM palaces
          WHERE deleted_at IS NULL
          ORDER BY COALESCE(atlas_path, ''), created_at DESC",
@@ -526,6 +537,7 @@ pub fn list_palaces(conn: &Connection) -> rusqlite::Result<Vec<PalaceDto>> {
                 rev: r.get(7)?,
                 updated_at: r.get(8)?,
                 store_json: r.get(9)?,
+                emoji: r.get(10)?,
             })
         })?
         .collect::<Result<Vec<_>, _>>()?;
@@ -535,7 +547,7 @@ pub fn list_palaces(conn: &Connection) -> rusqlite::Result<Vec<PalaceDto>> {
 pub fn list_trashed_palaces(conn: &Connection) -> rusqlite::Result<Vec<PalaceDto>> {
     purge_expired_palaces(conn)?;
     let mut stmt = conn.prepare(
-        "SELECT id, name, created_at, alias, atlas_path, deleted_at, purge_at, rev, updated_at, store_json
+        "SELECT id, name, created_at, alias, atlas_path, deleted_at, purge_at, rev, updated_at, store_json, emoji
          FROM palaces
          WHERE deleted_at IS NOT NULL
          ORDER BY purge_at ASC, created_at DESC",
@@ -554,6 +566,7 @@ pub fn list_trashed_palaces(conn: &Connection) -> rusqlite::Result<Vec<PalaceDto
                 rev: r.get(7)?,
                 updated_at: r.get(8)?,
                 store_json: r.get(9)?,
+                emoji: r.get(10)?,
             })
         })?
         .collect::<Result<Vec<_>, _>>()?;
@@ -584,6 +597,7 @@ pub fn create_palace(
         rev: 1,
         updated_at: Some(created_at.to_string()),
         store_json: None,
+        emoji: None,
     })
 }
 
@@ -591,7 +605,7 @@ pub fn load_palace(conn: &Connection, palace_id: &str) -> rusqlite::Result<Optio
     purge_expired_palaces(conn)?;
     let palace: Option<PalaceDto> = conn
         .query_row(
-            "SELECT id, name, created_at, alias, atlas_path, editor_snapshot, deleted_at, purge_at, rev, updated_at, store_json
+            "SELECT id, name, created_at, alias, atlas_path, editor_snapshot, deleted_at, purge_at, rev, updated_at, store_json, emoji
              FROM palaces
              WHERE id = ?1 AND deleted_at IS NULL",
             params![palace_id],
@@ -608,6 +622,7 @@ pub fn load_palace(conn: &Connection, palace_id: &str) -> rusqlite::Result<Optio
                     rev: r.get(8)?,
                     updated_at: r.get(9)?,
                     store_json: r.get(10)?,
+                    emoji: r.get(11)?,
                 })
             },
         )
@@ -833,8 +848,8 @@ pub fn save_snapshot(conn: &mut Connection, snap: &PalaceSnapshot) -> rusqlite::
     // bumps it here; mcp-server/src/palaceDb.ts does the same in its saveSnapshot.
     let now = Utc::now().to_rfc3339();
     tx.execute(
-        "INSERT INTO palaces (id, name, created_at, alias, atlas_path, editor_snapshot, deleted_at, purge_at, rev, updated_at, store_json)
-         VALUES (?1, ?2, ?6, ?3, ?4, ?5, NULL, NULL, 1, ?7, ?8)
+        "INSERT INTO palaces (id, name, created_at, alias, atlas_path, editor_snapshot, deleted_at, purge_at, rev, updated_at, store_json, emoji)
+         VALUES (?1, ?2, ?6, ?3, ?4, ?5, NULL, NULL, 1, ?7, ?8, ?9)
          ON CONFLICT(id) DO UPDATE SET
              name = ?2,
              alias = ?3,
@@ -842,7 +857,8 @@ pub fn save_snapshot(conn: &mut Connection, snap: &PalaceSnapshot) -> rusqlite::
              editor_snapshot = ?5,
              rev = palaces.rev + 1,
              updated_at = ?7,
-             store_json = ?8",
+             store_json = ?8,
+             emoji = ?9",
         params![
             palace_id,
             snap.palace.name,
@@ -851,7 +867,8 @@ pub fn save_snapshot(conn: &mut Connection, snap: &PalaceSnapshot) -> rusqlite::
             snap.palace.editor_snapshot.as_deref(),
             snap.palace.created_at,
             now,
-            snap.palace.store_json.as_deref()
+            snap.palace.store_json.as_deref(),
+            snap.palace.emoji.as_deref()
         ],
     )?;
 
@@ -1178,6 +1195,26 @@ mod tests {
         // A palace saved without one is an ordinary palace again.
         save_snapshot(&mut conn, &snapshot(None)).unwrap();
         assert_eq!(load_palace(&conn, "p1").unwrap().unwrap().palace.store_json, None);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn a_palace_emoji_survives_save_and_load_and_shows_in_the_list() {
+        let path = temp_db();
+        init_db(&path).unwrap();
+        let mut conn = Connection::open(&path).unwrap();
+        // A database from before emojis gains the column.
+        conn.execute("ALTER TABLE palaces DROP COLUMN emoji", []).unwrap();
+        init_db(&path).unwrap();
+        let mut snap = snapshot(None);
+        snap.palace.emoji = Some("🧬".into());
+        save_snapshot(&mut conn, &snap).unwrap();
+        assert_eq!(load_palace(&conn, "p1").unwrap().unwrap().palace.emoji.as_deref(), Some("🧬"));
+        assert_eq!(list_palaces(&conn).unwrap()[0].emoji.as_deref(), Some("🧬"));
+
+        snap.palace.emoji = None;
+        save_snapshot(&mut conn, &snap).unwrap();
+        assert_eq!(load_palace(&conn, "p1").unwrap().unwrap().palace.emoji, None);
         let _ = std::fs::remove_file(&path);
     }
 

@@ -20,8 +20,12 @@ const palaces = [
 ];
 
 describe("PalaceSidebar - search and collapse-all", () => {
+  let currentPalace: object | null;
+  const setCurrentPalaceMeta = vi.fn();
+
   beforeEach(() => {
     vi.clearAllMocks();
+    currentPalace = null;
     vi.mocked(usePalaceStore).mockImplementation((selector) => {
       const state = {
         palaces,
@@ -33,8 +37,8 @@ describe("PalaceSidebar - search and collapse-all", () => {
         restorePalace: vi.fn(),
         purgePalace: vi.fn(),
         saveCurrent: vi.fn(),
-        setCurrentPalaceMeta: vi.fn(),
-        currentPalace: null,
+        setCurrentPalaceMeta,
+        currentPalace,
         editorRef: null,
         atlasLevelLabels: [],
       };
@@ -47,6 +51,27 @@ describe("PalaceSidebar - search and collapse-all", () => {
     expect(screen.getByLabelText("Search palaces")).toBeInTheDocument();
     expect(screen.getByLabelText("Collapse all folders")).toBeInTheDocument();
     expect(screen.getByLabelText("Expand all folders")).toBeInTheDocument();
+  });
+
+  it("picks, types or clears the palace's emoji, and refuses more than one symbol", () => {
+    currentPalace = { ...palaces[0], emoji: "🧠" };
+    render(<PalaceSidebar />);
+    const field = screen.getByLabelText("Current palace emoji");
+    const save = screen.getByRole("button", { name: "Save details" });
+    const saved = () => setCurrentPalaceMeta.mock.lastCall?.[0] as { emoji: string };
+    expect(field).toHaveValue("🧠");
+
+    fireEvent.click(screen.getByRole("button", { name: "Use 🧬" }));
+    fireEvent.click(save);
+    expect(saved()).toMatchObject({ name: "Alpha", emoji: "🧬" });
+
+    fireEvent.change(field, { target: { value: "🧬🧠" } });
+    expect(screen.getByRole("alert")).toHaveTextContent("single emoji");
+    expect(save).toBeDisabled();
+
+    fireEvent.change(field, { target: { value: "" } });
+    fireEvent.click(save);
+    expect(saved().emoji).toBe("");
   });
 
   it("filters the list to palaces matching the search text", () => {
