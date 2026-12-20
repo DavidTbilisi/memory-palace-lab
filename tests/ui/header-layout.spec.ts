@@ -41,3 +41,15 @@ test("header controls never overlap, from the desktop default width up", async (
   await page.getByRole("tab", { name: "Difficulty", exact: true }).click();
   await expect(page.getByRole("tab", { name: "Difficulty", exact: true })).toHaveAttribute("aria-selected", "true");
 });
+
+test("the Settings page's border encloses all of its sections", async ({ page }) => {
+  await openTutorialPalace(page);
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  const heading = page.getByRole("heading", { name: "Keyboard shortcuts" });
+  await expect(heading).toBeVisible();
+  const overflow = await heading.evaluate((el) => {
+    const card = el.closest<HTMLElement>(".rounded-\\[30px\\]")!;
+    return card.scrollHeight - card.clientHeight;
+  });
+  expect(overflow).toBeLessThanOrEqual(0);
+});
